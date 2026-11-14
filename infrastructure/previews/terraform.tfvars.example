@@ -6,9 +6,6 @@ environment = "dev"
 vpc_id           = "vpc-REPLACE"
 public_subnet_ids = ["subnet-REPLACE-1", "subnet-REPLACE-2"]
 
-# Review gate: do not apply until reusable browser-origin isolation is approved.
-preview_slot_count = 10
-
 tags = {
   Owner = "HasanHijazi"
 }

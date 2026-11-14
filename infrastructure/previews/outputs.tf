@@ -77,12 +77,3 @@ output "preview_task_security_group_id" {
 output "preview_http_listener_arn" {
   value = aws_lb_listener.preview_http.arn
 }
-
-output "preview_slots" {
-  value = [
-    for index, distribution in aws_cloudfront_distribution.preview_slot : {
-      slot_id = format("slot-%02d", index + 1)
-      domain  = distribution.domain_name
-    }
-  ]
-}

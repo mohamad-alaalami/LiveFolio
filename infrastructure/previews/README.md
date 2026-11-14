@@ -7,8 +7,8 @@ route table. It owns the preview ALB/security groups/CloudFront proposal plus
 DynamoDB, SQS/DLQ, Lambda workers, ECR, CodeBuild, ECS/Fargate, EventBridge,
 CloudWatch Logs, SSM runtime policy, and preview-specific IAM.
 
-Do not apply it until the team approves the API/IAM and secret contracts, a
-safe reusable-CloudFront-origin design, the cost limit, and the Terraform plan.
+Do not apply it until the team approves the API/IAM and secret contracts, the
+permanent per-project CloudFront lifecycle, the cost limit, and the Terraform plan.
 See `docs/proposals/aws-preview-integration-revision.md`. No backend block is
 committed because the state key and GitHub OIDC workflow require Mohamad's
 review.

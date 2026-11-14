@@ -35,7 +35,7 @@ Hijazi provides these reviewed integration outputs:
 | `preview_ecr_repository_url` | Operations/CI visibility |
 | `ecs_cluster_arn` | Admin operations/monitoring integration |
 | `preview_task_log_group_name` | Authorized log-query integration |
-| `preview_slots` | Internal preview routing; never promoted as portfolio URLs |
+| `project_preview_domain` | One permanent AWS-generated CloudFront domain per project; pending lifecycle implementation |
 
 ## Preview control API and IAM contract
 
@@ -85,27 +85,89 @@ The ECS execution role is limited to the project-secret ARN namespace. Exact
 per-project execution-role creation and version pinning are not implemented yet
 and remain an apply blocker.
 
-## Reusable CloudFront pool review gate
+## Permanent per-project CloudFront plan
 
-The current proposal pre-creates ten AWS-generated CloudFront domains and
-routes each one to the preview ALB with an origin-only slot header. Network and
-container routing are isolated, but reassigning a domain to another project can
-leave browser cookies, local storage, IndexedDB, cache, or a service worker from
-the previous project. Therefore the pool is **not approved for apply yet**.
+The reusable ten-domain pool is rejected. Each successfully deployed project
+receives one standard CloudFront distribution and AWS-generated HTTPS domain.
+That domain is permanently bound to the project and is never reassigned to an
+unrelated project. The browser can retain project-local cookies, storage and
+service workers without crossing into another project's origin.
 
-The team must validate one of these before deployment:
+### Account and ALB capacity
 
-1. a reliable browser-origin reset that also removes hostile service workers;
-2. iframe sandboxing strict enough to prevent persistent origin state while
-   still supporting the agreed demo applications; or
-3. permanent per-project CloudFront origins instead of reusable domains.
+The account's applied quotas were read on 2026-11-14:
 
-Until that validation is recorded with tests, Terraform plan is permitted but
-Terraform apply is blocked.
+- 500 CloudFront web distributions per account, adjustable;
+- 100 non-default rules per ALB, adjustable; and
+- 100 target groups per ALB, not adjustable.
+
+The account currently has zero CloudFront distributions and zero ALBs. A
+permanent domain consumes distribution quota even while its container is
+stopped, but it consumes no ALB rule or target group while stopped. Running
+preview capacity therefore remains independently bounded by the runtime policy
+and the 100-target-group ALB ceiling.
+
+The provisioning service must stop accepting new live-project deployments at
+450 distributions, emit an operational alarm at 400, and leave 50 entries of
+headroom for deployment/replacement operations. A quota increase must be
+requested before raising that application ceiling.
+
+### Provisioning state machine
+
+1. The first successful project build writes `DOMAIN_REQUIRED` idempotently.
+2. A dedicated lifecycle Lambda creates one distribution using a deterministic
+   caller reference derived from the project UUID. Concurrency is limited to
+   two creations.
+3. The distribution uses the preview ALB as its HTTP origin, caching disabled,
+   all required methods forwarded, HTTPS viewer redirect, and a random
+   256-bit `X-Livefolio-Route` origin header. The value is stored only in
+   protected runtime state and the CloudFront configuration.
+4. State becomes `PROVISIONING` with distribution ID/domain/ETag. A scheduled
+   reconciler polls rather than holding a Lambda invocation open. AWS says
+   propagation usually completes within minutes.
+5. State becomes `READY` only when CloudFront reports `Deployed`. Launch is
+   rejected with a retryable status until then.
+6. When a task runs, its temporary ALB rule matches that project's route token
+   and forwards to the task target group. On idle stop, the rule/target group
+   are deleted; the permanent domain remains and receives the ALB default 404
+   until the next launch.
+
+### Retirement and deletion
+
+Removing a project from a draft is not sufficient to delete its distribution,
+because a published snapshot may still reference it. HH must send an explicit
+retirement event only after no published slot references the project.
+
+The lifecycle worker marks the domain `RETIRING`, waits a seven-day recovery
+window, disables the distribution using its current ETag, waits for `Deployed`,
+then deletes it using the new ETag. AWS requires disable-and-propagate before
+deletion, and a deleted distribution cannot be recovered. Failed cleanup is
+retried and surfaced in admin operations. The domain is never reused.
+
+### Security implications
+
+- Permanent origins eliminate cross-project cookie, local-storage, IndexedDB,
+  cache and service-worker reuse.
+- The ALB accepts traffic only from the AWS CloudFront origin-facing prefix
+  list; tasks accept traffic only from the ALB security group.
+- A random origin-only route token prevents routing by a user-chosen project
+  identifier. It is never a browser authentication credential.
+- CloudFront forwards application cookies and authorization headers only to the
+  bound project. Caching remains disabled to prevent user-specific responses
+  from being shared.
+- The frontend iframe still requires a restrictive sandbox and tests for CSP,
+  `X-Frame-Options`, cookies, WebSockets and absolute asset paths. Permanent
+  origins solve cross-project persistence but do not make arbitrary containers
+  safe to embed.
+
+CloudFront provisioning/deletion IAM is limited to the lifecycle Lambda and
+specific tagged LiveFolio distributions. This lifecycle is not implemented
+yet; CloudFront resources were removed from Terraform so the old pool cannot
+be applied accidentally.
 
 ## Cost estimate — us-east-1, November 2026
 
-Assumptions: 730-hour month, two AZs, 10 CloudFront slots, 0.25 vCPU/0.5 GB
+Assumptions: 730-hour month, two AZs, permanent per-project CloudFront domains, 0.25 vCPU/0.5 GB
 Linux/x86 Fargate tasks, 10-minute average preview session, 20 builds/month at
 five minutes each, ten project secrets, 5 GB of ECR images, 1 GB of logs, and
 traffic below AWS always-free request/data allowances. Taxes are excluded.
@@ -114,7 +176,7 @@ traffic below AWS always-free request/data allowances. Taxes are excluded.
 | --- | ---: | --- |
 | Preview ALB hourly charge | $16.43/month | `$0.0225 × 730`; LCU usage is additional |
 | ALB public IPv4 | about $7.30/month | two AZ addresses × `$0.005/hour × 730` |
-| CloudFront | $0 at assumed usage | AWS pay-as-you-go free tier includes 1 TB and 10M HTTP(S) requests monthly; distributions have no fixed hourly fee |
+| CloudFront | $0 at assumed usage | Standard distributions have no fixed hourly fee; aggregate pay-as-you-go free tier includes 1 TB and 10M HTTP(S) requests monthly |
 | CodeBuild | $0 at assumed usage | 100 general1.small minutes/month are free; then `$0.005/minute` |
 | Fargate compute | about $0.0021 per 10-minute task | 0.25 vCPU + 0.5 GB at current Linux/x86 rates |
 | Fargate public IPv4 | about $0.00083 per 10-minute task | `$0.005/hour`; total task cost about `$0.0029` per 10 minutes |
@@ -153,6 +215,6 @@ Official pricing references:
 - Dokmak confirms the exact `vpc_id` and two `public_subnet_ids` outputs.
 - HH and Dokmak approve the API Gateway route/IAM contract.
 - HH and Hijazi approve the project-secret request/version contract.
-- The team approves and tests one CloudFront browser-origin isolation option.
+- Dokmak/HH approve this permanent-domain lifecycle and the retirement event.
 - Mohamad approves the Terraform state/OIDC workflow and apply plan.
 - The team selects the monthly budget and notification recipients.

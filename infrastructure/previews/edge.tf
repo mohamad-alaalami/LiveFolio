@@ -2,14 +2,6 @@ data "aws_ec2_managed_prefix_list" "cloudfront_origin_facing" {
   name = "com.amazonaws.global.cloudfront.origin-facing"
 }
 
-data "aws_cloudfront_cache_policy" "caching_disabled" {
-  name = "Managed-CachingDisabled"
-}
-
-data "aws_cloudfront_origin_request_policy" "all_viewer" {
-  name = "Managed-AllViewer"
-}
-
 resource "aws_security_group" "preview_alb" {
   name        = "${local.name}-alb"
   description = "Preview ALB traffic restricted to CloudFront origins"
@@ -79,51 +71,6 @@ resource "aws_lb_listener" "preview_http" {
   }
 }
 
-# Review gate: this reusable pool must not be applied until the team approves a
-# browser-origin isolation strategy for cookies, storage, and service workers.
-resource "aws_cloudfront_distribution" "preview_slot" {
-  count = var.preview_slot_count
-
-  enabled         = true
-  is_ipv6_enabled = true
-  comment         = "LiveFolio preview ${format("slot-%02d", count.index + 1)}"
-  price_class     = "PriceClass_100"
-
-  origin {
-    domain_name = aws_lb.preview.dns_name
-    origin_id   = "preview-alb"
-
-    custom_header {
-      name  = "X-Livefolio-Slot"
-      value = format("slot-%02d", count.index + 1)
-    }
-
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "http-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
-    }
-  }
-
-  default_cache_behavior {
-    target_origin_id         = "preview-alb"
-    viewer_protocol_policy   = "redirect-to-https"
-    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
-    cached_methods           = ["GET", "HEAD", "OPTIONS"]
-    cache_policy_id          = data.aws_cloudfront_cache_policy.caching_disabled.id
-    origin_request_policy_id = data.aws_cloudfront_origin_request_policy.all_viewer.id
-    compress                 = true
-  }
-
-  restrictions {
-    geo_restriction {
-      restriction_type = "none"
-    }
-  }
-
-  viewer_certificate {
-    cloudfront_default_certificate = true
-    minimum_protocol_version       = "TLSv1.2_2021"
-  }
-}
+# CloudFront is intentionally absent from Terraform until the approved
+# permanent-per-project lifecycle worker is implemented and tested. See
+# docs/proposals/aws-preview-integration-revision.md.

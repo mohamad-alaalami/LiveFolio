@@ -65,17 +65,6 @@ variable "public_subnet_ids" {
   }
 }
 
-variable "preview_slot_count" {
-  description = "Reusable CloudFront preview slots; deployment remains blocked until browser-origin isolation is approved."
-  type        = number
-  default     = 10
-
-  validation {
-    condition     = var.preview_slot_count >= 5 && var.preview_slot_count <= 20
-    error_message = "preview_slot_count must be between 5 and 20."
-  }
-}
-
 variable "fargate_cpu" {
   description = "Default Fargate CPU units for one preview."
   type        = number
