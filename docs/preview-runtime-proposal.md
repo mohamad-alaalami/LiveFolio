@@ -38,6 +38,25 @@ Normal environment-variable values may appear in the request. Secret values
 must not. `secretNames` refers to project-scoped values handled separately
 through Secrets Manager. Exact secret revision behavior remains under review.
 
+## External project databases
+
+LiveFolio does not provision, clone, reset, monitor, size, or clean project
+databases. A developer whose application needs a database must create and
+maintain a separate demo database or sandbox service and provide its required
+configuration as environment variables and secret values.
+
+Visitors use the demo application normally, including read/write operations
+permitted by the application and database policies. The developer is
+responsible for demo data, access rules, quotas, storage growth, provider
+charges, resets, cleanup, email/payment sandbox configuration, and ensuring
+that production data and credentials are never supplied.
+
+LiveFolio stores submitted secret values in project-scoped AWS Secrets Manager
+entries and injects them only into the runtime container. Secret values must
+not enter Git, deployment JSON, SQS messages, logs, status responses, or the
+browser. Browser-safe publishable keys may be ordinary environment values;
+administrative or database secret keys remain server-side.
+
 ## Runtime ownership
 
 Hasan Hijazi owns preview-specific SQS, CodeBuild, ECR, ECS/Fargate, runtime

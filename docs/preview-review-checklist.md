@@ -8,6 +8,7 @@
 - [ ] Approve private preview API operations, responses, errors, and timeouts.
 - [ ] Approve the deployment status enum and frontend behavior.
 - [ ] Approve non-secret environment and project-secret handling.
+- [ ] Expose a developer acknowledgement that databases must be separate demo/sandbox resources and may receive visitor writes.
 
 ## Hasan Dokmak
 
@@ -29,6 +30,7 @@
 - [x] Provide a concrete single-container JSON contract proposal and validator.
 - [x] Reject non-GitHub URLs, repository path escape, malformed JSON, and secret overlap.
 - [x] Provide a Dockerized FastAPI preview-service draft with idempotent deploy and start/stop operations.
+- [x] Keep database providers outside LiveFolio; accept only generic environment configuration and secret references.
 - [ ] Implement CodeBuild/ECR only after the build inputs and limits are approved.
 - [ ] Implement ECS/routing only after shared networking and routing are approved.
 - [ ] Implement the private HTTP API only after its contract and IAM design are approved.
