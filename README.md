@@ -440,3 +440,22 @@ for an existing published label. Without a configured suffix, use
 For Dokmak, I04 supplies the HTTPS wildcard and routes the public API to
 FastAPI. Keep the public snapshot and media API responses uncached so
 unpublish and rollback take effect on the next request.
+
+### Live project builds (A18, issue #30)
+
+Owners can select Deploy or Redeploy after saving a live project. The editor
+polls the platform API while a build is queued or running. FastAPI forwards
+explicit requests to Hijazi's `POST /v1/deployments` and checks status with
+`GET /v1/deployments/{jobId}`. Retries reuse the saved request ID and payload.
+Only an IMAGE_READY result with artifact details changes the project's current
+image. GitHub pushes, portfolio publishing, and visitor Launch do not start
+builds through this feature.
+
+For Dokmak, apply migration `0003_project_build_jobs` before starting the API.
+The existing IAM preview adapter uses `PREVIEW_API_BASE_URL` and
+`PREVIEW_API_REGION`. After the connection is approved, grant the platform role
+access to the two deployment routes and forward Authorization on the platform
+route `/api/portfolio/projects/{projectId}/deployment` with caching disabled.
+No platform AWS resources are created by this branch. This is the explicit
+single-project build flow. The portfolio-wide publishing queue, staged secret
+changes, and project domain readiness use separate integration contracts.

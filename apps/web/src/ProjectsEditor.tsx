@@ -1,3 +1,4 @@
+import { ProjectDeployment } from './ProjectDeployment';
 import React, { useEffect, useRef, useState } from 'react';
 import { ImageUpload, useImageAsset } from './ImageAsset';
 
@@ -172,6 +173,8 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
       {projects.map(item => <li key={item.id}>
         <span>{item.name || 'Untitled project'} · {item.kind === 'live' ? 'Live' : 'Regular'}</span>
         <button type="button" disabled={busy} onClick={() => open(item)} aria-label={`Edit ${item.name || 'untitled project'}`}>Edit</button>
+        {!selected && item.kind === 'live' && accessToken &&
+          <ProjectDeployment id={item.id} token={accessToken} />}
         <label className="project-video-upload">
           {item.hasVideo ? 'Replace demo video' : 'Upload demo video'}
           <input type="file" accept="video/mp4,video/webm" disabled={busy}
@@ -214,7 +217,7 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
           <label>Dockerfile path<input name="dockerfilePath" required maxLength={512} placeholder="Dockerfile" defaultValue={project?.source?.dockerfilePath} /></label>
           <label>Container port<input name="containerPort" type="number" min={1} max={65535} required defaultValue={project?.source?.containerPort} /></label>
           <label>Health check path<input name="healthCheckPath" required maxLength={256} placeholder="/health" defaultValue={project?.source?.healthCheckPath} /></label>
-          <p>{project?.hasDeployment ? 'A working deployment exists.' : 'This project has no deployment yet.'} Deploy controls require the preview service connection.</p>
+          <p>Save these settings before deploying from the project list.</p>
         </>}
         <div className="record-actions">
           <button className="button button-primary">Save project</button>
