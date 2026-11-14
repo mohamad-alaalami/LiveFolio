@@ -129,3 +129,17 @@ def test_missing_configuration_fails_closed():
     assert client.get("/health").status_code == 200
     response = client.get("/test/admin", headers=auth_header("any-value"))
     assert response.status_code == 503
+
+
+def test_account_session_reports_only_verified_identity_and_role(verifier, token):
+    client = TestClient(create_app(verifier))
+    assert client.get("/api/session").status_code == 401
+    assert client.get("/api/session", headers=auth_header(token(token_use="id"))).status_code == 401
+
+    for groups, role in [([], "developer"), (["test-admins"], "admin")]:
+        result = client.get(
+            "/api/session", headers=auth_header(token(**{"cognito:groups": groups}))
+        )
+        assert result.status_code == 200
+        assert result.json() == {"subject": "developer", "role": role}
+        assert result.headers["Cache-Control"] == "no-store"
