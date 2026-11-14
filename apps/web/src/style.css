@@ -92,3 +92,10 @@ h1, h2, h3, p { margin: 0; }
 .reset-link { color: inherit; background: none; border: 0; padding: 8px; cursor: pointer; }
 button:disabled { cursor: wait; opacity: .65; }
 .site-footer { flex-wrap: wrap; }
+
+.portfolio-entry { min-height: 60vh; padding-block: 64px; }
+.portfolio-entry h1 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.1; letter-spacing: -.05em; }
+.portfolio-entry p { margin-block: 12px; color: var(--muted); }
+.portfolio-entry form { display: grid; justify-items: start; gap: 12px; margin-top: 24px; }
+.portfolio-entry input { width: min(100%, 24rem); padding: 12px; border: 1px solid #7c7085; border-radius: 8px; font: inherit; }
+.portfolio-entry form p { margin: 0; }

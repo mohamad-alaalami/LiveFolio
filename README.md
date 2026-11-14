@@ -258,3 +258,21 @@ Planned validation includes:
 - Basic AWS cost estimation.
 
 As implementation progresses, this README will be updated with the actual architecture, setup instructions, supported application configurations, and deployment procedures.
+
+### Portfolio entry after sign-in (A06, issue #18)
+
+FastAPI uses the verified Cognito issuer and subject to find the signed-in
+user's portfolio in PostgreSQL. `GET /api/portfolio` returns the owner's
+portfolio ID and subdomain, or null for a new account. `POST /api/portfolio`
+takes a subdomain and creates an empty draft, or returns the account's existing
+portfolio. The edit entry is where A07 will attach the editor.
+
+**AWS handoff for Dokmak.** Use the same migrated schema on private RDS
+PostgreSQL and inject `DATABASE_URL` into FastAPI through the approved
+configuration mechanism. Route `/api/portfolio` to FastAPI on the same
+origin as the signed-in app, forward Authorization, allow GET and POST, and
+disable CloudFront caching on this path. Supply reserved platform labels in
+`RESERVED_PORTFOLIO_SUBDOMAINS` as a comma-separated list before enabling
+portfolio address claims. A06 saves the address label only. Wildcard routing
+and static publishing are handled by their own tasks. Review the proposed API
+shape and reserved labels with the platform team before deployment.

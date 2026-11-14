@@ -226,3 +226,46 @@ def test_portfolio_owner_uses_verified_identity(db):
         with pytest.raises(HTTPException) as denied:
             require_portfolio_owner(db, identity, portfolio)
         assert denied.value.status_code == 404
+
+
+def test_portfolio_entry_creates_once_and_only_returns_the_signed_in_account(database, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    monkeypatch.setenv("DATABASE_URL", psycopg.conninfo.make_conninfo(
+        url, options=f"-c search_path={schema}"
+    ))
+    monkeypatch.setenv("RESERVED_PORTFOLIO_SUBDOMAINS", "platform")
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    with TestClient(create_app(TestVerifier())) as client:
+        owner = {"Authorization": "Bearer entry-owner"}
+        other = {"Authorization": "Bearer entry-other"}
+        assert client.get("/api/portfolio").status_code == 401
+        assert client.post("/api/portfolio", json={"subdomain": "example"}).status_code == 401
+        assert client.get("/api/portfolio", headers=owner).json() is None
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "Not Valid"}).status_code == 422
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "example", "owner_id": "other"}).status_code == 422
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "platform"}).status_code == 409
+
+        def create(name):
+            return client.post("/api/portfolio", headers=owner, json={"subdomain": name})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = list(pool.map(create, ["entry-one", "entry-two"]))
+        assert sorted([first.status_code, second.status_code]) == [200, 201]
+        assert first.json() == second.json()
+        returning = client.get("/api/portfolio", headers=owner)
+        assert returning.json() == first.json()
+        assert returning.headers["Cache-Control"] == "no-store"
+        assert client.get("/api/portfolio", headers=other).json() is None
+        collision = client.post("/api/portfolio", headers=other, json={"subdomain": first.json()["subdomain"]})
+        assert collision.status_code == 409

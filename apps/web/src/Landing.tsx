@@ -1,4 +1,5 @@
 import React from 'react';
+import { PortfolioEntry } from './PortfolioEntry';
 import { useAccount } from './useAccount';
 
 const examples = [
@@ -73,10 +74,10 @@ export function App() {
           <span className="brand-mark" aria-hidden="true">▱</span>
           LiveFolio
         </a>
-        <nav className="site-nav" aria-label="Main navigation">
+        {!session && <nav className="site-nav" aria-label="Main navigation">
           <a href="#how-it-works">How it works</a>
           <a href="#examples">Examples</a>
-        </nav>
+        </nav>}
         <div className="header-actions">
           {session ? (
             <>
@@ -92,7 +93,7 @@ export function App() {
         </div>
       </header>
 
-      <main id="main">
+      {session ? <PortfolioEntry key={session.subject} accessToken={session.accessToken} /> : <main id="main">
         {(message || busy) && <p className="account-status shell" role="status">{busy ? 'Connecting to Cognito…' : message}</p>}
         <section className="hero shell" aria-labelledby="hero-title">
           <div className="hero-copy">
@@ -125,7 +126,7 @@ export function App() {
             </div>
           </div>
         </section>
-      </main>
+      </main>}
 
       <footer className="site-footer">
         <a className="wordmark" href="./">LiveFolio</a>
