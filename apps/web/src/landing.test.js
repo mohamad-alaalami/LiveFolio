@@ -33,3 +33,22 @@ test('account entry is available and does not request credentials', () => {
   assert.match(markup, /<button[^>]*>Reset password<\/button>/);
   assert.doesNotMatch(markup, /<input\b/);
 });
+
+test('signed-in entry shows loading before the portfolio is known', async () => {
+  const { PortfolioEntry } = await vite.ssrLoadModule('/src/PortfolioEntry.tsx');
+  const entry = renderToStaticMarkup(createElement(PortfolioEntry, { accessToken: 'test-token' }));
+  assert.match(entry, /Loading your portfolio/);
+  assert.doesNotMatch(entry, /Portfolio preview/);
+});
+
+test('builder exposes every editor section and starts with an empty preview', async () => {
+  const { PortfolioBuilder } = await vite.ssrLoadModule('/src/PortfolioBuilder.tsx');
+  const builder = renderToStaticMarkup(createElement(PortfolioBuilder, { subdomain: 'my-work' }));
+  for (const section of ['Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template']) {
+    assert.match(builder, new RegExp(`<button[^>]*>${section}</button>`));
+  }
+  assert.match(builder, /aria-pressed="true">Profile/);
+  assert.match(builder, /id="portfolio-preview"/);
+  assert.match(builder, /Add a name and bio/);
+  assert.doesNotMatch(markup, /Portfolio preview/);
+});

@@ -276,3 +276,11 @@ disable CloudFront caching on this path. Supply reserved platform labels in
 portfolio address claims. A06 saves the address label only. Wildcard routing
 and static publishing are handled by their own tasks. Review the proposed API
 shape and reserved labels with the platform team before deployment.
+
+### Portfolio editor workspace (A07, issue #19)
+
+Signed-in users open the workspace after FastAPI returns their portfolio.
+A07 uses the authenticated A06 portfolio lookup and the existing AWS routing
+for `/api/portfolio`. The preview renders in the browser as part of the
+static frontend build. Profile and About edits update this preview in memory.
+Draft persistence and public publishing use later app workflows.

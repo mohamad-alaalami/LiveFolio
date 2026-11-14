@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { PortfolioBuilder } from './PortfolioBuilder';
 
 type Portfolio = { id: string; subdomain: string };
 
@@ -49,13 +50,9 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
   }
 
   return (
-    <main id="main" className="shell portfolio-entry">
+    <main id="main" className={portfolio ? "portfolio-entry portfolio-entry-builder" : "shell portfolio-entry"}>
       {portfolio ? (
-        <section data-portfolio-id={portfolio.id}>
-          <h1>Edit your portfolio</h1>
-          <p>Portfolio name: <strong>{portfolio.subdomain}</strong></p>
-          <p>Your portfolio is ready for the editor.</p>
-        </section>
+        <PortfolioBuilder key={portfolio.id} subdomain={portfolio.subdomain} />
       ) : portfolio === null ? (
         <section>
           <h1>Create your portfolio</h1>
