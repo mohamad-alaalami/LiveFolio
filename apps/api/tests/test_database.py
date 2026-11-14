@@ -679,3 +679,76 @@ def test_public_portfolio_reads_only_the_requested_active_snapshot(database, mon
         assert client.delete("/api/portfolio/publication", headers=owners["a17-hasan"]).status_code == 204
         assert client.get(f"{public}/a17-hasan").status_code == 404
         assert client.get(f"{public}/a17-malek").json()["name"] == "a17-malek"
+
+
+def test_live_build_retry_and_failed_redeploy_keep_working_image(database, monkeypatch):
+    from fastapi import HTTPException
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer deploy-owner"}
+    other = {"Authorization": "Bearer deploy-other"}
+    submissions = []
+    build_status = "BUILDING"
+
+    def preview(method, path, payload=None):
+        if method == "POST":
+            assert path == "/v1/deployments"
+            submissions.append(payload)
+            if len(submissions) == 1:
+                raise HTTPException(503)
+            return {
+                "requestId": payload["requestId"], "projectId": payload["projectId"],
+                "jobId": f"job-{len(submissions)}", "state": "QUEUED",
+            }
+        return {
+            "jobId": path.rsplit("/", 1)[-1], "projectId": submissions[-1]["projectId"],
+            "portfolioId": submissions[-1]["portfolioId"], "state": build_status,
+            "commitSha": "commit-a", "imageUri": "registry/sample@sha256:abc",
+        }
+
+    monkeypatch.setattr("project_builds.preview_request", preview)
+    with TestClient(create_app(TestVerifier())) as client:
+        for headers, name in ((owner, "deploy-owner"), (other, "deploy-other")):
+            assert client.post("/api/portfolio", headers=headers, json={"subdomain": name}).status_code == 201
+        projects = "/api/portfolio/projects"
+        regular = client.post(projects, headers=owner, json={"name": "Regular", "kind": "regular"}).json()
+        assert client.post(f"{projects}/{regular['id']}/deployment", headers=owner).status_code == 409
+        live = client.post(projects, headers=owner, json={
+            "name": "Live", "kind": "live", "repositoryUrl": "https://github.com/example/live",
+            "source": {"revision": "main", "dockerfilePath": "Dockerfile",
+                       "containerPort": 8000, "healthCheckPath": "/health"},
+        }).json()
+        path = f"{projects}/{live['id']}/deployment"
+        assert client.post(path).status_code == 401
+        assert client.post(path, headers=other).status_code == 404
+        assert client.get(path, headers=owner).json() == {"state": None, "hasDeployment": False}
+        assert client.post(path, headers=owner).status_code == 503
+        assert client.get(path, headers=owner).json()["state"] == "SUBMITTING"
+        assert client.post(path, headers=owner).status_code == 202
+        assert submissions[0] == submissions[1]
+        assert client.post(path, headers=owner).json()["state"] == "QUEUED"
+        assert len(submissions) == 2
+        assert client.get(path, headers=owner).json()["state"] == "BUILDING"
+        build_status = "IMAGE_READY"
+        assert client.get(path, headers=owner).json() == {"state": "IMAGE_READY", "hasDeployment": True}
+        with psycopg.connect(dsn) as conn:
+            working = conn.execute("SELECT current_deployment_id FROM projects WHERE id = %s",
+                                   (live["id"],)).fetchone()[0]
+        assert client.post(path, headers=owner).status_code == 202
+        assert submissions[2]["requestId"] != submissions[1]["requestId"]
+        build_status = "FAILED"
+        assert client.get(path, headers=owner).json() == {"state": "FAILED", "hasDeployment": True}
+        with psycopg.connect(dsn) as conn:
+            assert conn.execute("SELECT current_deployment_id FROM projects WHERE id = %s",
+                                (live["id"],)).fetchone()[0] == working

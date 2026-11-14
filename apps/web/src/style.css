@@ -214,3 +214,5 @@ button:disabled { cursor: wait; opacity: .65; }
 .public-portfolio { max-width: 850px; background: white; padding: clamp(20px, 6vw, 60px); margin-block: 24px; border-radius: 14px; }
 .public-portfolio h3 { font-size: clamp(2rem, 6vw, 3.8rem); margin: 10px 0 0; overflow-wrap: anywhere; }
 .public-portfolio p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.project-deployment { flex-basis: 100%; }
