@@ -1114,3 +1114,98 @@ def test_admin_portfolio_filter_disable_restore_and_audit(database, monkeypatch)
                           (bob,)).fetchone() == (0,)
         assert db.execute("SELECT draft->>'name', published_1->>'name', active_slot FROM portfolios WHERE id = %s",
                           (alice,)).fetchone() == ("Private draft", "Original", 2)
+
+
+def test_admin_deployment_history_refresh_retry_and_audit(database, monkeypatch):
+    from fastapi import HTTPException
+    from fastapi.testclient import TestClient
+    from psycopg.types.json import Jsonb
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    with psycopg.connect(dsn) as db:
+        owner = create_user(db, "a25-owner")
+        portfolio = create_portfolio(db, owner, "a25-preview")
+        project = create_project(db, portfolio)
+        working = create_deployment(db, project, "last", "last-image")
+        db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (working, project))
+        failed = uuid4()
+        configuration = {"requestId": str(failed), "portfolioDeploymentId": str(failed),
+                         "projectId": str(project), "portfolioId": str(portfolio),
+                         "repositoryUrl": "https://github.com/example/project", "revision": "main",
+                         "environmentVariables": {"EXAMPLE": "private-setting"}}
+        db.execute("""
+            INSERT INTO deployments (id, project_id, build_request, build_state, build_job_id, created_at)
+            VALUES (%s, %s, %s, 'BUILDING', 'old-job', now() + interval '1 millisecond')
+        """, (failed, project, Jsonb(configuration)))
+
+    class Verifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, token == "admin-a25")
+
+    posted = []
+    retry_state = "BUILDING"
+    unavailable = False
+
+    def preview(method, path, payload=None):
+        if method == "POST":
+            posted.append(payload)
+            if len(posted) == 1:
+                raise HTTPException(503)
+            return {"requestId": payload["requestId"], "jobId": "retry-job", "projectId": str(project),
+                    "state": "QUEUED"}
+        if unavailable:
+            raise HTTPException(503)
+        job = path.rsplit("/", 1)[-1]
+        return {"jobId": job, "portfolioId": str(portfolio), "projectId": str(project),
+                "state": "FAILED" if job == "old-job" else retry_state,
+                "safeFailureReason": "Container build failed", "commitSha": "next", "imageUri": "next-image"}
+
+    monkeypatch.setattr("project_builds.preview_request", preview)
+    with TestClient(create_app(Verifier())) as client:
+        base = "/api/admin/deployments"
+        detail = f"{base}/{failed}"
+        retry = detail + "/retry"
+        admin = {"Authorization": "Bearer admin-a25"}
+        developer = {"Authorization": "Bearer a25-owner"}
+        assert client.get(base).status_code == 401
+        assert client.post(retry, headers=developer).status_code == 403
+        assert client.get(f"{base}/{uuid4()}", headers=admin).status_code == 404
+        assert client.post(f"{base}/{working}/retry", headers=admin).status_code == 409
+        assert client.post(retry, headers=admin).status_code == 409
+        unavailable = True
+        history = client.get(base, headers=admin).json()["items"]
+        original = next(item for item in history if item["id"] == str(failed))
+        assert original["state"] == "BUILDING" and original["statusUnavailable"]
+        unavailable = False
+        assert next(item for item in client.get(base, headers=admin).json()["items"]
+                    if item["id"] == str(failed))["state"] == "FAILED"
+        current = client.get(detail, headers=admin)
+        assert current.json()["canRetry"]
+        assert current.json()["failureReason"] == "Container build failed"
+        assert "private-setting" not in current.text and "imageUri" not in current.text
+
+        assert client.post(retry, headers=admin).status_code == 503
+        assert client.get(detail, headers=admin).json()["canRetry"]
+        submitted = client.post(retry, headers=admin)
+        assert submitted.status_code == 202
+        retry_id = submitted.json()["id"]
+        assert submitted.json()["state"] == "QUEUED"
+        assert client.post(retry, headers=admin).json()["id"] == retry_id
+        assert len(posted) == 2 and posted[0] == posted[1]
+        assert posted[1] == configuration | {"requestId": retry_id, "portfolioDeploymentId": retry_id}
+        assert not client.get(detail, headers=admin).json()["canRetry"]
+        assert client.post(f"{base}/{retry_id}/retry", headers=admin).status_code == 409
+        retry_state = "FAILED"
+        assert client.get(f"{base}/{retry_id}", headers=admin).json()["canRetry"]
+        assert client.get(f"{base}/{working}", headers=admin).json()["current"]
+
+    with psycopg.connect(dsn) as db:
+        assert db.execute("""
+            SELECT retry_of, retry_actor_subject, build_state FROM deployments WHERE id = %s
+        """, (retry_id,)).fetchone() == (failed, "admin-a25", "FAILED")
+        assert db.execute("SELECT build_state FROM deployments WHERE id = %s", (failed,)).fetchone() == ("FAILED",)
