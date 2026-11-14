@@ -127,6 +127,29 @@ make docker-run
 From another terminal, `curl -fsS http://127.0.0.1:8000/health` should return
 `{"status":"ok"}`. The web app works against either API runtime.
 
+### Local PostgreSQL
+
+A02 adds the user, portfolio, project, and deployment tables. Use a local
+PostgreSQL 17 server and create an empty database, then point the migration at
+it. Run the following from the repository root after `make setup`.
+
+```sh
+export DATABASE_URL='postgresql://YOUR_LOCAL_USER@127.0.0.1:5432/livefolio_dev'
+make db-migrate
+```
+
+Use a separate test database. The tests create and remove a temporary schema
+inside that database, so the test user needs permission to create schemas.
+
+```sh
+export TEST_DATABASE_URL='postgresql://YOUR_LOCAL_USER@127.0.0.1:5432/livefolio_test'
+make test-db
+```
+
+The same migration can run as an explicit release step using the approved
+database connection. From the built API image, the migration command is
+`python -m alembic upgrade head`. The API does not run migrations on startup.
+
 ### A01 draft interfaces
 
 | Item | Proposed value |

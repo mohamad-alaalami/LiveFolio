@@ -2,3 +2,9 @@
 !Dockerfile
 !requirements.txt
 !main.py
+!alembic.ini
+!migrations/
+!migrations/versions/
+!migrations/env.py
+!migrations/versions/*.py
+!portfolio_storage.py
