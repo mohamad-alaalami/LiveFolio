@@ -1,0 +1,32 @@
+name: Application checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: make setup
+      - run: make test
+      - run: make build
+      - name: Build and smoke-test API image
+        run: |
+          make docker-build
+          container=$(docker run -d -p 127.0.0.1:8000:8000 livefolio-api:local)
+          trap 'docker logs "$container"; docker rm -f "$container"' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 3 http://127.0.0.1:8000/health |
+            python -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}'
