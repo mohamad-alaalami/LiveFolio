@@ -309,7 +309,7 @@ connection and schema.
 ### Projects editor (A10, issue #22)
 
 Both project types support a description, an optional screenshot link, and an
-optional uploaded MP4 or WebM demo video up to 25 MiB. Live projects also save the GitHub repository and Dockerfile settings.
+optional uploaded MP4 or WebM demo video up to 500 MB (500,000,000 bytes). Live projects also save the GitHub repository and Dockerfile settings.
 FastAPI validates the shape of these settings. Repository access, Dockerfile
 existence, and image builds belong to the private preview service. Editing a
 project does not launch a build or change the current deployment reference.
@@ -323,8 +323,29 @@ Set `PROJECT_VIDEO_BUCKET` to the approved private S3 bucket and configure
 the API instance role for PutObject and GetObject on `project-videos/*`.
 For local development, set `PROJECT_VIDEO_DIR` to a writable private directory
 instead. The browser sends the selected file to the authenticated API, which
-enforces the size limit and checks the file header. Playback uses an expiring
+enforces the size limit and checks the file header. FastAPI spools uploads to
+a temporary file before transferring them to private S3. For Dokmak, allow
+500 MB request bodies on the video route and size temporary disk space and
+proxy timeouts for concurrent uploads. Playback uses an expiring
 S3 URL or local file response after an ownership check. Existing public
 snapshots may keep references to old objects, so replacement and removal do
 not immediately delete stored objects. Public playback belongs to publishing.
 Deploy/Redeploy requires the agreed IAM connection to Hijazi's service.
+
+### Portrait and project image uploads (A11, issue #23)
+
+Upload a portrait in Profile or open a saved project to upload its screenshot.
+FastAPI checks ownership, limits the upload to 5 MiB, and verifies JPEG, PNG,
+or WebP image contents. The draft stores an object key. Local tests use
+`PORTFOLIO_MEDIA_DIR` with a private writable directory.
+
+For Dokmak, set `PORTFOLIO_MEDIA_BUCKET` to the approved private S3 bucket.
+Give the FastAPI IAM role PutObject and GetObject on `portfolio-images/*`.
+Route the portrait and project image API paths to FastAPI with Authorization
+forwarded, GET/PUT/DELETE enabled, and caching disabled. Reads issue a short-lived
+S3 URL after the owner check. Allow the S3 image origin in the frontend CSP
+if the deployment uses one. The API handles the upload body, so the browser
+needs neither S3 write permission nor AWS credentials. Review the API-mediated
+upload shape with Dokmak under I07 before AWS rollout. Publishing will handle
+public image delivery. Keep objects referenced by existing snapshots when
+planning cleanup.

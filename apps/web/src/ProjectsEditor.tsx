@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ImageUpload, useImageAsset } from './ImageAsset';
 
 type Project = {
   id: string;
@@ -8,6 +9,8 @@ type Project = {
   repositoryUrl?: string | null;
   screenshotUrl?: string | null;
   hasVideo?: boolean;
+  hasImage?: boolean;
+  imageVersion?: number;
   videoVersion?: number;
   hasDeployment?: boolean;
   source?: {
@@ -19,6 +22,7 @@ type Project = {
 };
 
 const path = '/api/portfolio/projects';
+const maxVideoBytes = 500_000_000;
 
 export function useProjects(accessToken?: string) {
   const [projects, setProjects] = useState<Project[]>();
@@ -67,18 +71,25 @@ export function useProjects(accessToken?: string) {
     });
     if (!response.ok) throw new Error(response.status === 503
       ? 'Video storage is unavailable. Try again later.'
-      : 'Could not update the video. Check that it is a valid MP4 or WebM under 25 MB.');
+      : 'Could not update the video. Check that it is a valid MP4 or WebM up to 500 MB.');
     setProjects(previous => previous?.map(project => project.id === id
       ? { ...project, hasVideo: Boolean(file), videoVersion: (project.videoVersion ?? 0) + 1 } : project));
   }
 
-  return { projects, error, change, changeVideo, retry: () => { setError(false); setAttempt(value => value + 1); } };
+  function updateImageFlag(id: string, hasImage: boolean) {
+    setProjects(previous => previous?.map(project => project.id === id
+      ? { ...project, hasImage, imageVersion: (project.imageVersion ?? 0) + 1 } : project));
+  }
+
+  return { projects, error, change, changeVideo, updateImageFlag, retry: () => { setError(false); setAttempt(value => value + 1); } };
 }
 
-export function ProjectsEditor({ projects, change, changeVideo }: {
+export function ProjectsEditor({ projects, change, changeVideo, accessToken, updateImageFlag }: {
   projects: Project[];
   change: ReturnType<typeof useProjects>['change'];
   changeVideo: ReturnType<typeof useProjects>['changeVideo'];
+  accessToken?: string;
+  updateImageFlag: ReturnType<typeof useProjects>['updateImageFlag'];
 }) {
   const [selected, setSelected] = useState<Project | 'new'>();
   const [kind, setKind] = useState<Project['kind']>('regular');
@@ -99,7 +110,7 @@ export function ProjectsEditor({ projects, change, changeVideo }: {
     const body = {
       name: value('name'), description: value('description'), kind,
       repositoryUrl: value('repositoryUrl') || null,
-      screenshotUrl: value('screenshotUrl') || null,
+      screenshotUrl: project?.screenshotUrl ?? null,
       source: kind === 'live' ? {
         revision: value('revision'), dockerfilePath: value('dockerfilePath'),
         containerPort: Number(value('containerPort')), healthCheckPath: value('healthCheckPath'),
@@ -137,8 +148,8 @@ export function ProjectsEditor({ projects, change, changeVideo }: {
 
   async function updateVideo(id: string, file?: File) {
     setMessage('');
-    if (file && (!['video/mp4', 'video/webm'].includes(file.type) || file.size === 0 || file.size > 25 * 1024 * 1024)) {
-      setMessage('Choose an MP4 or WebM file up to 25 MB.');
+    if (file && (!['video/mp4', 'video/webm'].includes(file.type) || file.size === 0 || file.size > maxVideoBytes)) {
+      setMessage('Choose an MP4 or WebM file up to 500 MB.');
       return;
     }
     setBusy(true);
@@ -167,6 +178,7 @@ export function ProjectsEditor({ projects, change, changeVideo }: {
               event.target.value = '';
               if (file) void updateVideo(item.id, file);
             }} />
+          <small>MP4 or WebM. Up to 500 MB.</small>
         </label>
         {item.hasVideo && <button type="button" disabled={busy}
           onClick={() => updateVideo(item.id)}>Remove video</button>}
@@ -185,7 +197,7 @@ export function ProjectsEditor({ projects, change, changeVideo }: {
           </select>
         </label>
         <label>GitHub repository URL<input name="repositoryUrl" type="url" required={kind === 'live'} defaultValue={project?.repositoryUrl ?? ''} /></label>
-        <label>Screenshot URL<input name="screenshotUrl" type="url" defaultValue={project?.screenshotUrl ?? ''} /></label>
+        {project && <ProjectImageUpload project={project} accessToken={accessToken} updateImageFlag={updateImageFlag} />}
         {kind === 'live' && <>
           <label>Branch, tag, or commit<input name="revision" required maxLength={255} defaultValue={project?.source?.revision} /></label>
           <label>Dockerfile path<input name="dockerfilePath" required maxLength={512} placeholder="Dockerfile" defaultValue={project?.source?.dockerfilePath} /></label>
@@ -213,7 +225,8 @@ export function ProjectsPreview({ projects, accessToken }: { projects?: Project[
       {project.description && <p>{project.description}</p>}
       <div className="record-actions">
         {project.repositoryUrl && <a href={project.repositoryUrl} target="_blank" rel="noreferrer">Repository</a>}
-        {project.screenshotUrl && <a href={project.screenshotUrl} target="_blank" rel="noreferrer">Screenshot</a>}
+        {project.hasImage && <ProjectImage key={project.imageVersion ?? 0} project={project} accessToken={accessToken} />}
+        {!project.hasImage && project.screenshotUrl && <a href={project.screenshotUrl} target="_blank" rel="noreferrer">Screenshot</a>}
         {project.hasVideo && <ProjectVideo key={project.videoVersion ?? 0} id={project.id} accessToken={accessToken} />}
       </div>
     </li>)}</ul>
@@ -268,4 +281,24 @@ function ProjectVideo({ id, accessToken }: { id: string; accessToken?: string })
       }} /> : <button type="button" disabled={loading} onClick={play}>{loading ? 'Loading video…' : 'Watch demo video'}</button>}
     {message && <p role="status">{message}</p>}
   </div>;
+}
+
+function ProjectImageUpload({ project, accessToken, updateImageFlag }: {
+  project: Project; accessToken?: string; updateImageFlag: ReturnType<typeof useProjects>['updateImageFlag'];
+}) {
+  const asset = useImageAsset(`${path}/${project.id}/image`, accessToken, Boolean(project.hasImage));
+  return <ImageUpload label="Upload project image" asset={{
+    ...asset,
+    update: async (file) => {
+      if (!accessToken) return;
+      await asset.update(file, () => updateImageFlag(project.id, Boolean(file)));
+    },
+  }} />;
+}
+
+function ProjectImage({ project, accessToken }: { project: Project; accessToken?: string }) {
+  const asset = useImageAsset(`${path}/${project.id}/image`, accessToken);
+  return asset.url ? <img className="project-preview-image" src={asset.url}
+    alt={`Screenshot of ${project.name || 'project'}`} /> :
+    asset.error ? <p role="status">{asset.error}</p> : null;
 }

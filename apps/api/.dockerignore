@@ -14,3 +14,5 @@
 !record_sections.py
 !project_editor.py
 !project_video.py
+!image_assets.py
+!media_storage.py
