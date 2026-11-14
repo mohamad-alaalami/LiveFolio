@@ -30,6 +30,6 @@ test('section links point to available targets', () => {
 test('account entry is available and does not request credentials', () => {
   assert.match(markup, /<button[^>]*>Log in<\/button>/);
   assert.match(markup, /<button[^>]*>Start now<\/button>/);
-  assert.match(markup, /<dialog[^>]*aria-labelledby="account-title"/);
+  assert.match(markup, /<button[^>]*>Reset password<\/button>/);
   assert.doesNotMatch(markup, /<input\b/);
 });

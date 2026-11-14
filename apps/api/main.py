@@ -1,9 +1,11 @@
 import os
 
-from fastapi import FastAPI
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Response
 
 from api_errors import install_error_handlers
-from authorization import CognitoTokenVerifier
+from authorization import CognitoTokenVerifier, Identity, authenticated_identity
 
 
 def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
@@ -14,6 +16,11 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     @app.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/session")
+    def session(identity: Annotated[Identity, Depends(authenticated_identity)], response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return {"subject": identity.subject, "role": "admin" if identity.is_admin else "developer"}
 
     return app
 

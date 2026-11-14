@@ -171,6 +171,32 @@ and error format need review before client integration. The verifier caches
 the signing keys for five minutes. A newly rotated key can be rejected until
 the cache expires.
 
+### Cognito account screens (A05)
+
+This local implementation proposes Cognito managed login with the authorization
+code flow and PKCE. Set these public Vite values when Dokmak supplies the
+development app client from I08:
+
+- `VITE_COGNITO_DOMAIN` is the HTTPS origin of the managed login domain.
+- `VITE_COGNITO_CLIENT_ID` is the public app client ID. A browser client uses
+  no client secret.
+
+Enable the code grant and `openid` scope. In Cognito, allow the exact frontend
+landing URL as both callback and sign-out URL. Use the frontend origin's root
+URL with a trailing slash and an AWS-supported local callback host. Restart
+Vite or rebuild static files after changing the values. Start the FastAPI server
+with the A03 issuer, client ID, and admin group settings for the same pool.
+Vite proxies `/api/session` locally. The production frontend origin must route
+`/api/session` to the backend with the Authorization header forwarded and
+caching disabled. Confirm this route with Dokmak before release.
+
+The hosted screens process passwords and confirmation codes. The browser
+keeps the access token only in memory and clears the session on logout,
+expiration, or a page reload. The backend verifies the token before returning
+the session role. With the development pool configured, verify signup, email
+confirmation, login, wrong password, reset, logout, and developer/admin roles
+with test accounts. Local automated tests use simulated Cognito responses.
+
 ### A01 draft interfaces
 
 | Item | Proposed value |

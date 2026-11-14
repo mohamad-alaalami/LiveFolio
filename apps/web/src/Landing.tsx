@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
+import { useAccount } from './useAccount';
 
 const examples = [
   {
@@ -62,13 +63,7 @@ function PortfolioPreview({ example }: { example: typeof examples[number] }) {
 }
 
 export function App() {
-  const [entry, setEntry] = useState<'login' | 'signup' | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const panel = dialog.current;
-    if (entry && panel && !panel.open) panel.showModal();
-  }, [entry]);
+  const { session, message, busy, start, logout } = useAccount();
 
   return (
     <>
@@ -83,18 +78,28 @@ export function App() {
           <a href="#examples">Examples</a>
         </nav>
         <div className="header-actions">
-          <button className="button button-outline" onClick={() => setEntry('login')}>Log in</button>
-          <button className="button button-primary" onClick={() => setEntry('signup')}>Start now</button>
+          {session ? (
+            <>
+              <span>{session.role === 'admin' ? 'Admin' : 'Developer'}</span>
+              <button className="button button-outline" onClick={logout}>Log out</button>
+            </>
+          ) : (
+            <>
+              <button className="button button-outline" disabled={busy} onClick={() => start('login')}>Log in</button>
+              <button className="button button-primary" disabled={busy} onClick={() => start('signup')}>Start now</button>
+            </>
+          )}
         </div>
       </header>
 
       <main id="main">
+        {(message || busy) && <p className="account-status shell" role="status">{busy ? 'Connecting to Cognito…' : message}</p>}
         <section className="hero shell" aria-labelledby="hero-title">
           <div className="hero-copy">
             <h1 id="hero-title">Build a portfolio that brings your work to life.</h1>
             <p>Show what you’ve built, let visitors try your projects, and share it all with one link.</p>
             <div className="hero-actions">
-              <button className="button button-primary" onClick={() => setEntry('signup')}>Create your portfolio <span aria-hidden="true">↗</span></button>
+              {!session && <button className="button button-primary" disabled={busy} onClick={() => start('signup')}>Create your portfolio <span aria-hidden="true">↗</span></button>}
               <a className="text-link" href="#examples">See examples <span aria-hidden="true">↓</span></a>
             </div>
           </div>
@@ -124,14 +129,10 @@ export function App() {
 
       <footer className="site-footer">
         <a className="wordmark" href="./">LiveFolio</a>
+        {!session && <button className="text-link reset-link" disabled={busy} onClick={() => start('reset')}>Reset password</button>}
         <a className="text-link" href="#main">Back to top ↑</a>
       </footer>
 
-      <dialog ref={dialog} className="account-dialog" aria-labelledby="account-title" onClose={() => setEntry(null)}>
-        <h2 id="account-title">{entry === 'login' ? 'Log in to LiveFolio' : 'Create your LiveFolio account'}</h2>
-        <p>Account access is coming soon. You can explore the portfolio examples in the meantime.</p>
-        <form method="dialog"><button className="button button-primary">Back to LiveFolio</button></form>
-      </dialog>
     </>
   );
 }
