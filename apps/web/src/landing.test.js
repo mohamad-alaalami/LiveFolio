@@ -52,3 +52,41 @@ test('builder exposes every editor section and starts with an empty preview', as
   assert.match(builder, /Add a name and bio/);
   assert.doesNotMatch(markup, /Portfolio preview/);
 });
+
+test('portfolio template renders all populated sections with text and media', async () => {
+  const { PortfolioTemplate } = await vite.ssrLoadModule('/src/PortfolioTemplate.tsx');
+  const populated = renderToStaticMarkup(createElement(PortfolioTemplate, {
+    content: {
+      name: 'Sam Example', title: 'Software Engineer', about: 'I build web apps.',
+      portraitUrl: 'https://media.example.test/portrait.png', email: 'sam@example.test',
+      github: 'https://github.com/example',
+      education: [{ name: 'Computer Science', organization: 'AUB' }],
+      experience: [{ name: 'Developer', organization: 'Studio' }],
+      skills: [{ name: 'Python' }],
+      projects: [{
+        id: 'project-1', name: 'Orbit', description: 'A release tracker.',
+        repositoryUrl: 'https://github.com/example/orbit',
+        screenshotUrl: 'https://media.example.test/orbit.png',
+        videoUrl: 'https://media.example.test/orbit.mp4',
+      }],
+    },
+  }));
+  for (const label of ['About', 'Projects', 'Experience', 'Education', 'Skills']) {
+    assert.match(populated, new RegExp(`<h4>${label}</h4>`));
+  }
+  for (const value of ['Sam Example', 'Software Engineer', 'Computer Science', 'Python', 'Orbit', 'orbit.png', 'orbit.mp4', 'portrait.png']) {
+    assert.ok(populated.includes(value), value);
+  }
+  assert.match(populated, /mailto:sam%40example.test/);
+});
+
+test('template hides empty sections and omits unsafe links', async () => {
+  const { PortfolioTemplate } = await vite.ssrLoadModule('/src/PortfolioTemplate.tsx');
+  const empty = renderToStaticMarkup(createElement(PortfolioTemplate, {
+    content: {
+      about: '   ', education: [{ name: ' ' }], experience: [], skills: [],
+      projects: [{ id: 'empty', name: ' ' }], website: 'javascript:alert(1)',
+    },
+  }));
+  assert.doesNotMatch(empty, /<h4>|<ul|javascript:/);
+});

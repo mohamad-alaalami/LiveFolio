@@ -349,3 +349,12 @@ needs neither S3 write permission nor AWS credentials. Review the API-mediated
 upload shape with Dokmak under I07 before AWS rollout. Publishing will handle
 public image delivery. Keep objects referenced by existing snapshots when
 planning cleanup.
+
+### Portfolio template (A12, issue #24)
+
+The editor renders `PortfolioTemplate` using its shared `PortfolioContent`
+type. The template shows populated sections and hides empty ones. The editor
+resolves private portrait and project media through the signed-in API. For
+future public publishing, pass the active snapshot's display data and
+published media URLs to the same template. The template does not need AWS
+credentials, draft API calls, or preview runtime access.

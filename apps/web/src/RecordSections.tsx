@@ -121,20 +121,3 @@ export function RecordEditor({ section, saved, save }: {
     </form>
   );
 }
-
-export function RecordPreview({ records }: { records?: Records }) {
-  if (!records) return null;
-  return Object.entries(recordLabels).map(([label, section]) => records[section].length > 0 && (
-    <section className="record-preview" key={section}>
-      <h4>{label}</h4>
-      <ul>{records[section].map((entry, index) => (
-        <li key={index}>
-          <strong>{entry.name}</strong>
-          {entry.organization && <span> · {entry.organization}</span>}
-          {entry.start && <p>{entry.start}{entry.end ? ` to ${entry.end}` : ''}</p>}
-          {entry.description && <p>{entry.description}</p>}
-        </li>
-      ))}</ul>
-    </section>
-  ));
-}
