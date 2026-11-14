@@ -305,3 +305,26 @@ versions alone.
 For Dokmak, route this path to FastAPI with Authorization forwarded, GET and
 PATCH allowed, and caching disabled. It uses the existing private RDS
 connection and schema.
+
+### Projects editor (A10, issue #22)
+
+Both project types support a description, an optional screenshot link, and an
+optional uploaded MP4 or WebM demo video up to 25 MiB. Live projects also save the GitHub repository and Dockerfile settings.
+FastAPI validates the shape of these settings. Repository access, Dockerfile
+existence, and image builds belong to the private preview service. Editing a
+project does not launch a build or change the current deployment reference.
+Removing a project hides it from the editor and retains its ID for published
+snapshots and deployment history.
+
+For Dokmak, run the project editor migration with the existing RDS migration
+step. Forward Authorization and allow GET, POST, PUT, and DELETE on
+`/api/portfolio/projects` and its child paths with CloudFront caching disabled.
+Set `PROJECT_VIDEO_BUCKET` to the approved private S3 bucket and configure
+the API instance role for PutObject and GetObject on `project-videos/*`.
+For local development, set `PROJECT_VIDEO_DIR` to a writable private directory
+instead. The browser sends the selected file to the authenticated API, which
+enforces the size limit and checks the file header. Playback uses an expiring
+S3 URL or local file response after an ownership check. Existing public
+snapshots may keep references to old objects, so replacement and removal do
+not immediately delete stored objects. Public playback belongs to publishing.
+Deploy/Redeploy requires the agreed IAM connection to Hijazi's service.
