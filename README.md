@@ -459,3 +459,22 @@ route `/api/portfolio/projects/{projectId}/deployment` with caching disabled.
 No platform AWS resources are created by this branch. This is the explicit
 single-project build flow. The portfolio-wide publishing queue, staged secret
 changes, and project domain readiness use separate integration contracts.
+
+### Live project variables (A19, issue #31)
+
+Open **Configure variables** on a saved live project to add, edit, or remove
+non-secret environment variables. Saving stages them in PostgreSQL for the next
+explicit Deploy or Redeploy. A retry of an existing build request keeps the
+configuration captured by that request. Variables stay out of public snapshots.
+
+For Dokmak, forward Cognito Authorization and disable caching for GET and PUT
+on `/api/portfolio/projects/{projectId}/variables`. These routes use the
+existing PostgreSQL connection and require no new AWS resources or migrations.
+FastAPI includes the staged map in Hijazi's existing `environmentVariables`
+deployment field.
+
+Secrets depend on Hijazi's J11 write-only configuration operation and version
+contract. The integration needs to list names, stage changes in project-scoped
+AWS Secrets Manager, and activate the selected secret revision on explicit
+Redeploy using the existing image for secret-only changes. Keep secret values
+out of PostgreSQL, build requests, SQS, logs, and API responses.

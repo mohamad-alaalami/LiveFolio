@@ -77,7 +77,7 @@ class ProjectInput(BaseModel):
 
 def project_json(row):
     return {
-        **{key: value for key, value in row[3].items() if key not in {"videoKey", "videoUrl", "imageKey"}},
+        **{key: value for key, value in row[3].items() if key not in {"videoKey", "videoUrl", "imageKey", "environmentVariables"}},
         "id": row[0], "kind": row[1], "repositoryUrl": row[2],
         "hasVideo": bool(row[3].get("videoKey")),
         "hasImage": bool(row[3].get("imageKey")),

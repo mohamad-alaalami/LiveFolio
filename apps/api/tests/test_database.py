@@ -730,13 +730,38 @@ def test_live_build_retry_and_failed_redeploy_keep_working_image(database, monke
                        "containerPort": 8000, "healthCheckPath": "/health"},
         }).json()
         path = f"{projects}/{live['id']}/deployment"
+        variables = f"{projects}/{live['id']}/variables"
+        first_config = {"environmentVariables": {"NODE_ENV": "production", "LOG_LEVEL": "info"}}
+        next_config = {"environmentVariables": {"NODE_ENV": "production", "FEATURE_ENABLED": "true"}}
+        assert client.get(variables).status_code == 401
+        assert client.put(variables, json=first_config).status_code == 401
+        assert client.get(variables, headers=other).status_code == 404
+        assert client.put(variables, headers=other, json=first_config).status_code == 404
+        assert client.put(f"{projects}/{regular['id']}/variables", headers=owner, json=first_config).status_code == 404
+        assert client.get(variables, headers=owner).json() == {"environmentVariables": {}}
+        for invalid in (
+            {"environmentVariables": {"invalid-name": "test"}},
+            {"environmentVariables": {"LOG_LEVEL": 1}},
+            {"environmentVariables": {}, "secrets": {"EXAMPLE": "test"}},
+        ):
+            assert client.put(variables, headers=owner, json=invalid).status_code == 422
+        assert client.put(variables, headers=owner, json=first_config).status_code == 204
+        saved = client.get(variables, headers=owner)
+        assert saved.json() == first_config
+        assert saved.headers["Cache-Control"] == "no-store"
+        assert "environmentVariables" not in client.get(projects, headers=owner).text
+        assert submissions == []
         assert client.post(path).status_code == 401
         assert client.post(path, headers=other).status_code == 404
         assert client.get(path, headers=owner).json() == {"state": None, "hasDeployment": False}
         assert client.post(path, headers=owner).status_code == 503
         assert client.get(path, headers=owner).json()["state"] == "SUBMITTING"
+        assert client.put(variables, headers=owner, json=next_config).status_code == 204
+        assert client.get(variables, headers=owner).json() == next_config
+        assert len(submissions) == 1
         assert client.post(path, headers=owner).status_code == 202
         assert submissions[0] == submissions[1]
+        assert submissions[1]["environmentVariables"] == first_config["environmentVariables"]
         assert client.post(path, headers=owner).json()["state"] == "QUEUED"
         assert len(submissions) == 2
         assert client.get(path, headers=owner).json()["state"] == "BUILDING"
@@ -747,6 +772,8 @@ def test_live_build_retry_and_failed_redeploy_keep_working_image(database, monke
                                    (live["id"],)).fetchone()[0]
         assert client.post(path, headers=owner).status_code == 202
         assert submissions[2]["requestId"] != submissions[1]["requestId"]
+        assert submissions[2]["environmentVariables"] == next_config["environmentVariables"]
+        assert submissions[2]["secretNames"] == []
         build_status = "FAILED"
         assert client.get(path, headers=owner).json() == {"state": "FAILED", "hasDeployment": True}
         with psycopg.connect(dsn) as conn:
