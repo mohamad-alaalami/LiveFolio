@@ -1,45 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { PortfolioTemplate, type PortfolioContent } from './PortfolioTemplate';
 
 const publicationPath = '/api/portfolio/publication';
-
-export function publishedLabel(path: string, hostname: string, suffix = '') {
-  if (suffix && hostname.endsWith('.' + suffix)) return hostname.slice(0, -(suffix.length + 1));
-  if (path.startsWith('/p/')) return path.slice(3);
-  return null;
-}
-
-export function PublicPortfolio({ label }: { label: string }) {
-  const [content, setContent] = useState<PortfolioContent>();
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/public/portfolios/' + encodeURIComponent(label), {
-      signal: controller.signal,
-      cache: 'no-store',
-    }).then(async response => {
-      if (response.status === 404 || response.status === 422) {
-        setError('This portfolio is unavailable.');
-      } else if (response.ok) {
-        setContent(await response.json());
-      } else {
-        throw new Error();
-      }
-    }).catch(() => {
-      if (!controller.signal.aborted) setError('Could not load the portfolio. Try again.');
-    });
-    return () => controller.abort();
-  }, [label, attempt]);
-
-  return <main className="shell public-portfolio">
-    {content ? <PortfolioTemplate content={content} /> : error ? <>
-      <p role="alert">{error}</p>
-      <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Try again</button>
-    </> : <p role="status">Loading portfolio…</p>}
-  </main>;
-}
 
 export function PublicationControls({ token, pending }: { token: string; pending: boolean }) {
   const [state, setState] = useState<{ published: boolean; subdomain: string; canRollback: boolean }>();

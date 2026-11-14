@@ -641,3 +641,41 @@ def test_publication_rollback_keeps_exactly_two_versions(database, monkeypatch):
         assert not client.get(publication, headers=owner).json()["canRollback"]
         assert client.post(rollback, headers=owner).status_code == 409
         assert client.get(public).status_code == 404
+
+
+def test_public_portfolio_reads_only_the_requested_active_snapshot(database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    with TestClient(create_app(TestVerifier())) as client:
+        owners = {}
+        for label in ("a17-hasan", "a17-malek"):
+            headers = {"Authorization": f"Bearer {label}"}
+            owners[label] = headers
+            project = {"kind": "regular", "name": f"{label} project"}
+            assert client.post("/api/portfolio", headers=headers, json={"subdomain": label}).status_code == 201
+            assert client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": label}).status_code == 204
+            assert client.post("/api/portfolio/projects", headers=headers, json=project).status_code == 201
+            assert client.post("/api/portfolio/publication", headers=headers).status_code == 200
+
+        public = "/api/public/portfolios"
+        for label in owners:
+            response = client.get(f"{public}/{label}")
+            assert response.status_code == 200
+            assert response.headers["Cache-Control"] == "no-store"
+            assert response.json()["name"] == label
+            assert [project["name"] for project in response.json()["projects"]] == [f"{label} project"]
+        assert client.get(f"{public}/a17-missing").status_code == 404
+        assert client.delete("/api/portfolio/publication", headers=owners["a17-hasan"]).status_code == 204
+        assert client.get(f"{public}/a17-hasan").status_code == 404
+        assert client.get(f"{public}/a17-malek").json()["name"] == "a17-malek"
