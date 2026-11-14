@@ -5,10 +5,11 @@
   "description": "Review draft: one public GitHub repository, one Dockerfile, one application container.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "requestId", "portfolioId", "projectId", "repositoryUrl", "revision", "dockerfilePath", "containerPort", "healthCheckPath", "environmentVariables", "secretNames"],
+  "required": ["version", "requestId", "portfolioDeploymentId", "portfolioId", "projectId", "repositoryUrl", "revision", "dockerfilePath", "containerPort", "healthCheckPath", "environmentVariables", "secretNames"],
   "properties": {
     "version": { "const": 1 },
     "requestId": { "$ref": "#/$defs/id" },
+    "portfolioDeploymentId": { "$ref": "#/$defs/id" },
     "portfolioId": { "$ref": "#/$defs/id" },
     "projectId": { "$ref": "#/$defs/id" },
     "repositoryUrl": { "type": "string", "format": "uri", "maxLength": 2048 },

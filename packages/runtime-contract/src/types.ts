@@ -1,6 +1,7 @@
 export interface PreviewDeploymentRequest {
   version: 1;
   requestId: string;
+  portfolioDeploymentId: string;
   portfolioId: string;
   projectId: string;
   repositoryUrl: string;

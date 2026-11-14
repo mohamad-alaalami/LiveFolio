@@ -1,0 +1,64 @@
+import os
+from typing import Any
+
+import boto3
+
+codebuild = boto3.client("codebuild")
+dynamodb = boto3.resource("dynamodb")
+table = dynamodb.Table(os.environ["PREVIEW_STATE_TABLE"])
+
+SUCCESS = "SUCCEEDED"
+TERMINAL_FAILURES = {"FAILED", "FAULT", "STOPPED", "TIMED_OUT"}
+
+
+def handler(event: dict[str, Any], _context: Any) -> None:
+    detail = event.get("detail", {})
+    build_id = detail.get("build-id")
+    status = detail.get("build-status")
+    if not build_id or status not in {SUCCESS, *TERMINAL_FAILURES}:
+        return
+
+    builds = codebuild.batch_get_builds(ids=[build_id]).get("builds", [])
+    if not builds:
+        raise RuntimeError(f"CodeBuild build not found: {build_id}")
+    build = builds[0]
+    environment = {
+        item["name"]: item.get("value", "")
+        for item in build.get("environment", {}).get("environmentVariables", [])
+    }
+    job_id = environment.get("JOB_ID")
+    if not job_id:
+        raise RuntimeError("CodeBuild build is missing JOB_ID")
+
+    if status == SUCCESS:
+        exported = {
+            item["name"]: item.get("value", "")
+            for item in build.get("exportedEnvironmentVariables", [])
+        }
+        commit_sha = exported.get("RESOLVED_COMMIT_SHA")
+        image_uri = exported.get("IMAGE_URI")
+        if not commit_sha or not image_uri:
+            raise RuntimeError("successful build is missing exported image metadata")
+        table.update_item(
+            Key={"entityKey": f"JOB#{job_id}"},
+            UpdateExpression=(
+                "SET payload.#state = :state, payload.commitSha = :commit, "
+                "payload.imageUri = :image REMOVE payload.safeFailureReason"
+            ),
+            ExpressionAttributeNames={"#state": "state"},
+            ExpressionAttributeValues={
+                ":state": "IMAGE_READY",
+                ":commit": commit_sha,
+                ":image": image_uri,
+            },
+        )
+    else:
+        table.update_item(
+            Key={"entityKey": f"JOB#{job_id}"},
+            UpdateExpression="SET payload.#state = :state, payload.safeFailureReason = :reason",
+            ExpressionAttributeNames={"#state": "state"},
+            ExpressionAttributeValues={
+                ":state": "FAILED",
+                ":reason": f"Container build ended with status {status}",
+            },
+        )

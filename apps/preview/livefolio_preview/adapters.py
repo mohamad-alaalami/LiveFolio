@@ -45,6 +45,7 @@ def build_queue_message(job_id: str, request: DeploymentRequest) -> dict[str, An
         "version": 1,
         "jobId": job_id,
         "requestId": request.requestId,
+        "portfolioDeploymentId": request.portfolioDeploymentId,
         "portfolioId": request.portfolioId,
         "projectId": request.projectId,
         "repositoryUrl": str(request.repositoryUrl),

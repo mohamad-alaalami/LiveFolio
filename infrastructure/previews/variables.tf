@@ -23,13 +23,19 @@ variable "environment" {
 variable "queue_visibility_timeout_seconds" {
   description = "Visibility timeout for deployment jobs."
   type        = number
-  default     = 900
+  default     = 180
 }
 
 variable "queue_max_receive_count" {
   description = "Failed receives before a job moves to the DLQ."
   type        = number
-  default     = 3
+  default     = 5
+}
+
+variable "build_concurrency" {
+  description = "Maximum concurrent CodeBuild executions."
+  type        = number
+  default     = 2
 }
 
 variable "log_retention_days" {

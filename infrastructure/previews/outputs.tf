@@ -17,3 +17,11 @@ output "preview_ecr_repository_url" {
 output "preview_codebuild_project_name" {
   value = aws_codebuild_project.preview.name
 }
+
+output "deployment_worker_function_name" {
+  value = aws_lambda_function.deployment_worker.function_name
+}
+
+output "build_result_function_name" {
+  value = aws_lambda_function.build_result.function_name
+}

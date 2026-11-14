@@ -9,6 +9,7 @@ def request() -> DeploymentRequest:
         {
             "version": 1,
             "requestId": "request-queue",
+            "portfolioDeploymentId": "portfolio-deployment-queue",
             "portfolioId": "portfolio-queue",
             "projectId": "project-queue",
             "repositoryUrl": "https://github.com/example/project",

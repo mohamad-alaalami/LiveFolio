@@ -2,8 +2,9 @@
 
 This Terraform configuration is owned by the preview workstream and has
 separate state from `infrastructure/platform/`. It currently defines the
-reviewable build foundation only: DynamoDB state, SQS/DLQ, ECR, CodeBuild,
-CloudWatch Logs, and least-privilege build IAM.
+reviewable build foundation: DynamoDB state, SQS/DLQ, a Lambda queue worker,
+ECR, CodeBuild, an EventBridge build-result Lambda, CloudWatch Logs, and
+least-privilege IAM.
 
 Do not apply it until the team reviews the region, limits, IAM boundary, costs,
 and Terraform plan. No backend block is committed because the state bucket and
@@ -24,3 +25,9 @@ The CodeBuild worker accepts only public HTTPS GitHub repositories. Runtime
 values are supplied as CodeBuild environment overrides by the internal worker:
 `REPOSITORY_URL`, `SOURCE_REVISION`, `DOCKERFILE_PATH`, and immutable
 `IMAGE_TAG`. Secret values are never supplied to builds.
+
+The SQS event source uses batch size one, partial-batch failure reporting, and
+maximum concurrency two. A project build message is retried five times before
+SQS moves it to the DLQ. CodeBuild itself is limited to two simultaneous builds.
+The worker returns after starting CodeBuild; terminal results arrive through
+EventBridge and update the DynamoDB job record.

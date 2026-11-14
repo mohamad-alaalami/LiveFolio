@@ -26,6 +26,7 @@ class DeploymentRequest(BaseModel):
 
     version: Annotated[int, Field(ge=1, le=1)] = 1
     requestId: Identifier
+    portfolioDeploymentId: Identifier
     portfolioId: Identifier
     projectId: Identifier
     repositoryUrl: HttpUrl

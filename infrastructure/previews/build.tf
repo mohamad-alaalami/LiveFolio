@@ -58,8 +58,9 @@ resource "aws_iam_role_policy" "codebuild" {
 }
 
 resource "aws_codebuild_project" "preview" {
-  name         = "${local.name}-build"
-  service_role = aws_iam_role.codebuild.arn
+  name                   = "${local.name}-build"
+  service_role           = aws_iam_role.codebuild.arn
+  concurrent_build_limit = var.build_concurrency
 
   artifacts { type = "NO_ARTIFACTS" }
 

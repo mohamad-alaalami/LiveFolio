@@ -9,6 +9,7 @@ def deployment_request(request_id: str = "request-123") -> dict:
     return {
         "version": 1,
         "requestId": request_id,
+        "portfolioDeploymentId": "portfolio-deployment-100",
         "portfolioId": "portfolio-123",
         "projectId": "project-123",
         "repositoryUrl": "https://github.com/example/project",
