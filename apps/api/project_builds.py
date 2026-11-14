@@ -77,7 +77,7 @@ def deploy(project_id: UUID, identity: Owner, db: Database, response: Response):
             "portfolioDeploymentId": str(request_id),
             "portfolioId": str(portfolio_id), "projectId": str(project_id),
             "repositoryUrl": str(project.repositoryUrl), **source.model_dump(),
-            "environmentVariables": {}, "secretNames": [],
+            "environmentVariables": details.get("environmentVariables", {}), "secretNames": [],
         }
         db.execute("""
             INSERT INTO deployments (id, project_id, build_request, build_state)

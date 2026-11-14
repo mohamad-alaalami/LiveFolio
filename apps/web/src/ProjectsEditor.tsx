@@ -1,3 +1,4 @@
+import { ProjectVariables } from './ProjectVariables';
 import { ProjectDeployment } from './ProjectDeployment';
 import React, { useEffect, useRef, useState } from 'react';
 import { ImageUpload, useImageAsset } from './ImageAsset';
@@ -174,7 +175,13 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
         <span>{item.name || 'Untitled project'} · {item.kind === 'live' ? 'Live' : 'Regular'}</span>
         <button type="button" disabled={busy} onClick={() => open(item)} aria-label={`Edit ${item.name || 'untitled project'}`}>Edit</button>
         {!selected && item.kind === 'live' && accessToken &&
-          <ProjectDeployment id={item.id} token={accessToken} />}
+          <>
+            <ProjectDeployment id={item.id} token={accessToken} />
+            <details className="project-deployment">
+              <summary>Configure variables</summary>
+              <ProjectVariables id={item.id} token={accessToken} />
+            </details>
+          </>}
         <label className="project-video-upload">
           {item.hasVideo ? 'Replace demo video' : 'Upload demo video'}
           <input type="file" accept="video/mp4,video/webm" disabled={busy}
