@@ -21,6 +21,7 @@ def install_error_handlers(app: FastAPI) -> None:
             HTTP_403_FORBIDDEN: ("forbidden", "You do not have permission for this action."),
             404: ("not_found", "The requested resource was not found."),
             405: ("method_not_allowed", "This HTTP method is not allowed."),
+            409: ("conflict", "The requested value is unavailable."),
             503: ("service_unavailable", "The service is temporarily unavailable."),
         }.get(exc.status_code, ("request_failed", "The request could not be completed."))
         return error_response(exc.status_code, code, message, exc.headers)

@@ -6,12 +6,14 @@ from fastapi import Depends, FastAPI, Response
 
 from api_errors import install_error_handlers
 from authorization import CognitoTokenVerifier, Identity, authenticated_identity
+from portfolio_entry import router as portfolio_entry_router
 
 
 def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     app = FastAPI(title="LiveFolio API", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.token_verifier = token_verifier
     install_error_handlers(app)
+    app.include_router(portfolio_entry_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
