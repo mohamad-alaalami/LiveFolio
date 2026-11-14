@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ImageUpload, useImageAsset } from './ImageAsset';
 
-type Project = {
+export type Project = {
   id: string;
   name?: string;
   description?: string;
@@ -84,8 +84,9 @@ export function useProjects(accessToken?: string) {
   return { projects, error, change, changeVideo, updateImageFlag, retry: () => { setError(false); setAttempt(value => value + 1); } };
 }
 
-export function ProjectsEditor({ projects, change, changeVideo, accessToken, updateImageFlag }: {
+export function ProjectsEditor({ projects, change, changeVideo, accessToken, updateImageFlag, onPreview }: {
   projects: Project[];
+  onPreview: (project: Project | undefined) => void;
   change: ReturnType<typeof useProjects>['change'];
   changeVideo: ReturnType<typeof useProjects>['changeVideo'];
   accessToken?: string;
@@ -101,6 +102,7 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
     setMessage('');
     setKind(next === 'new' ? 'regular' : next.kind);
     setSelected(next);
+    onPreview(undefined);
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -131,6 +133,7 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
       const status = await change(method, project?.id, body);
       if (status >= 200 && status < 300) {
         setSelected(undefined);
+        onPreview(undefined);
         setMessage(method === 'DELETE' ? 'Project removed from your draft.' : 'Project saved. You can upload a demo video from the project list.');
       } else if (status === 422) {
         setMessage('Check the links and build settings. Live projects need a GitHub repository URL and a Dockerfile path inside it.');
@@ -185,7 +188,15 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
       </li>)}
     </ul>
     {!selected && <button type="button" className="button button-outline" onClick={() => open('new')}>Add project</button>}
-    {selected && <form key={project?.id ?? 'new'} onSubmit={submit}>
+    {selected && <form key={project?.id ?? 'new'} onSubmit={submit} onChange={(event) => {
+      const data = new FormData(event.currentTarget);
+      onPreview({
+        ...project, id: project?.id ?? 'unsaved-project', kind,
+        name: String(data.get('name') ?? '').trim(),
+        description: String(data.get('description') ?? '').trim(),
+        repositoryUrl: String(data.get('repositoryUrl') ?? '').trim(),
+      });
+    }}>
       <fieldset className="record-controls" disabled={busy}>
         <legend>{project ? 'Edit project' : 'New project'}</legend>
         <label>Project name<input name="name" required maxLength={120} defaultValue={project?.name} /></label>
@@ -207,7 +218,7 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
         </>}
         <div className="record-actions">
           <button className="button button-primary">Save project</button>
-          <button type="button" className="button button-outline" onClick={() => { setSelected(undefined); setMessage(''); }}>Cancel</button>
+          <button type="button" className="button button-outline" onClick={() => { setSelected(undefined); onPreview(undefined); setMessage(''); }}>Cancel</button>
           {project && <button type="button" className="button button-outline" onClick={() => save('DELETE')}>Remove project</button>}
         </div>
       </fieldset>

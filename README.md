@@ -358,3 +358,11 @@ resolves private portrait and project media through the signed-in API. For
 future public publishing, pass the active snapshot's display data and
 published media URLs to the same template. The template does not need AWS
 credentials, draft API calls, or preview runtime access.
+
+### Instant portfolio preview (A13, issue #25)
+
+The template uses the current editor values for personal details, records,
+and project presentation. Typing, moving entries, and changing project text
+only update the browser preview. Explicit save actions still write to the
+private draft, and publishing remains a separate action. No AWS configuration
+changes are needed for this task.
