@@ -413,3 +413,15 @@ Authorization on owner requests. The media routes authorize from the active
 published snapshot before redirecting to short-lived S3 reads. Public data
 comes from RDS and the frontend remains a static build. Review this delivery
 with I04 before enabling wildcard DNS.
+
+### Two-version rollback (A16, issue #28)
+
+Once both published slots are filled, the editor shows **Rollback**.
+The owner-only `POST /api/portfolio/publication/rollback` switches the
+active published slot in PostgreSQL. Draft edits stay available to publish
+later. Unpublished portfolios must be published again before rollback is
+available. The public portfolio reads the newly active snapshot.
+
+For Dokmak, route the rollback path to FastAPI with Authorization forwarded
+and caching disabled. It uses the existing PostgreSQL schema and does not
+call the preview runtime.

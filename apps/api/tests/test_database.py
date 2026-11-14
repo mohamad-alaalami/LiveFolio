@@ -577,3 +577,67 @@ def test_publication_copies_only_saved_data_and_preserves_reservation(database, 
             conn.execute("UPDATE portfolios SET is_disabled = true WHERE subdomain = 'publish-owner'")
         assert client.get(public).status_code == 404
         assert client.post(action, headers=owner).status_code == 403
+
+
+def test_publication_rollback_keeps_exactly_two_versions(database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer rollback-owner"}
+    other = {"Authorization": "Bearer rollback-other"}
+    publication = "/api/portfolio/publication"
+    rollback = publication + "/rollback"
+    draft = "/api/portfolio/draft/personal"
+    public = "/api/public/portfolios/rollback-owner"
+    with TestClient(create_app(TestVerifier())) as client:
+        assert client.post(rollback).status_code == 401
+        assert client.post(rollback, headers=other).status_code == 404
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "rollback-owner"}).status_code == 201
+        assert client.post("/api/portfolio", headers=other, json={"subdomain": "rollback-other"}).status_code == 201
+        assert client.post(rollback, headers=owner).status_code == 409
+
+        def publish_version(name):
+            assert client.patch(draft, headers=owner, json={"name": name}).status_code == 204
+            result = client.post(publication, headers=owner)
+            assert result.status_code == 200
+            assert client.get(public).json()["name"] == name
+            return result.json()
+
+        assert not publish_version("A")["canRollback"]
+        assert client.post(rollback, headers=owner).status_code == 409
+        assert publish_version("B")["canRollback"]
+        assert client.post(rollback, headers=other).status_code == 409
+        assert client.get(public).json()["name"] == "B"
+        assert client.post(rollback, headers=owner).status_code == 200
+        assert client.get(public).json()["name"] == "A"
+        assert client.get(draft, headers=owner).json()["name"] == "B"
+        publish_version("B prime")
+        assert client.post(rollback, headers=owner).status_code == 200
+        assert client.get(public).json()["name"] == "A"
+        publish_version("C")
+        publish_version("D")
+        with psycopg.connect(dsn) as conn:
+            active, first, second = conn.execute("""
+                SELECT active_slot, published_1->>'name', published_2->>'name'
+                FROM portfolios WHERE subdomain = 'rollback-owner'
+            """).fetchone()
+        assert {first, second} == {"C", "D"}
+        assert (first, second)[active - 1] == "D"
+        assert client.get(publication, headers=owner).json()["canRollback"]
+        assert client.post(rollback, headers=owner).status_code == 200
+        assert client.get(public).json()["name"] == "C"
+        assert client.get(draft, headers=owner).json()["name"] == "D"
+        assert client.delete(publication, headers=owner).status_code == 204
+        assert not client.get(publication, headers=owner).json()["canRollback"]
+        assert client.post(rollback, headers=owner).status_code == 409
+        assert client.get(public).status_code == 404

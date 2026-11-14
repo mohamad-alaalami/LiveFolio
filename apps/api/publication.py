@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 from media_storage import media_response
 from personal_draft import PersonalDraft
 from portfolio_entry import Database, Owner, Subdomain
-from portfolio_storage import publish_draft, read_published
+from portfolio_storage import publish_draft, read_published, rollback_publication
 from record_sections import RecordSections
 
 router = APIRouter()
@@ -19,7 +19,7 @@ project_fields = ("name", "description", "screenshotUrl")
 
 def owner_row(db, identity, lock=False):
     query = """
-        SELECT p.id, p.owner_id, p.subdomain, p.is_published, p.is_disabled, p.draft
+        SELECT p.id, p.owner_id, p.subdomain, p.is_published, p.is_disabled, p.draft, p.published_1 IS NOT NULL AND p.published_2 IS NOT NULL
         FROM portfolios p JOIN users u ON u.id = p.owner_id
         WHERE u.cognito_issuer = %s AND u.cognito_subject = %s
     """
@@ -34,12 +34,13 @@ def owner_row(db, identity, lock=False):
 def publication_status(identity: Owner, db: Database, response: Response):
     response.headers.update(no_cache)
     row = owner_row(db, identity)
-    return {"subdomain": row[2], "published": row[3] and not row[4]}
+    published = row[3] and not row[4]
+    return {"subdomain": row[2], "published": published, "canRollback": published and row[6]}
 
 
 @router.post(private_path)
 def publish(identity: Owner, db: Database, response: Response):
-    portfolio_id, owner_id, subdomain, _, disabled, draft = owner_row(db, identity, lock=True)
+    portfolio_id, owner_id, _, _, disabled, draft, _ = owner_row(db, identity, lock=True)
     if disabled:
         raise HTTPException(403)
 
@@ -59,7 +60,17 @@ def publish(identity: Owner, db: Database, response: Response):
 
     publish_draft(db, owner_id, portfolio_id, snapshot)
     response.headers.update(no_cache)
-    return {"subdomain": subdomain, "published": True}
+    return publication_status(identity, db, response)
+
+
+@router.post(private_path + "/rollback")
+def rollback(identity: Owner, db: Database, response: Response):
+    portfolio_id, owner_id, _, _, disabled, _, _ = owner_row(db, identity, lock=True)
+    if disabled:
+        raise HTTPException(403)
+    if not rollback_publication(db, owner_id, portfolio_id):
+        raise HTTPException(409, headers=no_cache)
+    return publication_status(identity, db, response)
 
 
 @router.delete(private_path, status_code=204, response_class=Response)
