@@ -3,6 +3,8 @@ import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry,
 import { ProjectsEditor, DraftProjectMedia, useProjects, type Project } from './ProjectsEditor';
 import { PortfolioTemplate } from './PortfolioTemplate';
 import { ImageUpload, useImageAsset } from './ImageAsset';
+import { useDraftAutosave } from './useDraftAutosave';
+import { usePersonalDraft } from './usePersonalDraft';
 import { fieldError, personalFields } from './personalFields.js';
 
 const sections = [
@@ -15,8 +17,9 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
   const { projects, error: projectsError, change, changeVideo, updateImageFlag, retry: retryProjects } = useProjects(accessToken);
-  const [fields, setFields] = useState<Record<string, string>>({});
-  const [draft, setDraft] = useState<Record<string, string>>({});
+  const personal = usePersonalDraft(accessToken);
+  const { fields, draft } = personal;
+  const autosave = useDraftAutosave(personal.pending, personal.save);
   const portrait = useImageAsset('/api/portfolio/portrait', accessToken);
   const activeFields = section === 'Profile' || section === 'About' || section === 'Links'
     ? personalFields[section] : null;
@@ -43,15 +46,6 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     setRecordEdits(previous => ({ ...previous, [section]: entries }));
   }
 
-  async function saveRecords(section: RecordSection, entries: Entry[]) {
-    await save(section, entries);
-    setRecordEdits(previous => {
-      const next = { ...previous };
-      delete next[section];
-      return next;
-    });
-  }
-
   return (
     <div className="builder">
       <header className="builder-heading">
@@ -76,14 +70,11 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
                   const value = fields[field.key] ?? '';
                   const error = fieldError(field, value);
                   const props = {
-                    id, value, 'aria-invalid': Boolean(error),
+                    id, value, disabled: personal.status !== "ready", 'aria-invalid': Boolean(error),
                     'aria-describedby': error ? `${id}-error` : undefined,
                     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
                       const next = event.target.value;
-                      setFields((previous) => ({ ...previous, [field.key]: next }));
-                      if (!fieldError(field, next)) {
-                        setDraft((previous) => ({ ...previous, [field.key]: next.trim() }));
-                      }
+                      personal.edit(field.key, next, !fieldError(field, next));
                     },
                   };
                   return (
@@ -96,7 +87,17 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
                   );
                 })}
                 {section === 'Profile' && <ImageUpload label="Upload portrait" asset={portrait} />}
-                <p>Text changes are for preview only.</p>
+                {personal.status === 'loading' && <p role="status">Loading your draft…</p>}
+                {personal.status === 'error' && <>
+                  <p role="alert">Could not load your draft.</p>
+                  <button type="button" onClick={personal.reload}>Retry loading</button>
+                </>}
+                {autosave.status === 'saving' && <p role="status">Saving draft…</p>}
+                {autosave.status === 'saved' && <p role="status">Draft saved.</p>}
+                {autosave.status === 'error' && <>
+                  <p role="alert">Could not save your draft. Your edits are still here.</p>
+                  <button type="button" onClick={autosave.retry}>Retry save</button>
+                </>}
               </>
             ) : recordSection ? (
               records ? null
@@ -112,7 +113,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
             {projects && <div hidden={section !== 'Projects'}><ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken} updateImageFlag={updateImageFlag} onPreview={setProjectEdit} /></div>}
             {records && Object.values(recordLabels).map((key) => (
               <div key={key} hidden={recordSection !== key}>
-                <RecordEditor section={key} saved={records[key]} save={saveRecords} onPreview={previewRecords} />
+                <RecordEditor section={key} saved={records[key]} save={save} onPreview={previewRecords} />
               </div>
             ))}
           </section>

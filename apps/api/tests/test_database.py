@@ -444,3 +444,50 @@ def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_pat
         assert project["hasImage"] and "imageKey" not in project
         assert client.delete(project_image, headers=owner).status_code == 204
         assert client.get(project_image, headers=owner).status_code == 404
+
+
+def test_personal_draft_autosave_does_not_modify_published_snapshot(database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer draft-owner"}
+    other = {"Authorization": "Bearer draft-other"}
+    path = "/api/portfolio/draft/personal"
+    with TestClient(create_app(TestVerifier())) as client:
+        assert client.patch(path, json={"name": "Unauthorized"}).status_code == 401
+        for headers, label in ((owner, "draft-owner"), (other, "draft-other")):
+            assert client.post("/api/portfolio", headers=headers, json={"subdomain": label}).status_code == 201
+        with psycopg.connect(dsn) as conn:
+            conn.execute("""
+                UPDATE portfolios SET
+                    draft = '{"portraitKey":"private-key","skills":[{"name":"Python"}]}',
+                    published_1 = '{"about":"old"}', active_slot = 1, is_published = true
+                WHERE subdomain = 'draft-owner'
+            """)
+        assert client.patch(path, headers=owner, json={"about": "New biography"}).status_code == 204
+        assert client.patch(path, headers=owner, json={"name": "Sam"}).status_code == 204
+        assert client.patch(path, headers=owner, json={"website": "javascript:alert(1)"}).status_code == 422
+        assert client.patch(path, headers=owner, json={"published_1": {"about": "bad"}}).status_code == 422
+        draft = client.get(path, headers=owner)
+        assert draft.json()["about"] == "New biography"
+        assert draft.json()["name"] == "Sam"
+        assert draft.headers["Cache-Control"] == "no-store"
+        assert "portraitKey" not in draft.json()
+        assert client.get(path, headers=other).json()["about"] == ""
+        with psycopg.connect(dsn) as conn:
+            stored, published = conn.execute("""
+                SELECT draft, published_1 FROM portfolios WHERE subdomain = 'draft-owner'
+            """).fetchone()
+            assert stored["portraitKey"] == "private-key"
+            assert stored["skills"] == [{"name": "Python"}]
+            assert published == {"about": "old"}

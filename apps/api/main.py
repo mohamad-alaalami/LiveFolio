@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, Response
 
 from api_errors import install_error_handlers
 from authorization import CognitoTokenVerifier, Identity, authenticated_identity
+from personal_draft import router as personal_draft_router
 from portfolio_entry import router as portfolio_entry_router
 from image_assets import router as image_assets_router
 from project_editor import router as project_editor_router
@@ -17,6 +18,7 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     app.state.token_verifier = token_verifier
     install_error_handlers(app)
     app.include_router(portfolio_entry_router)
+    app.include_router(personal_draft_router)
     app.include_router(record_sections_router)
     app.include_router(project_editor_router)
     app.include_router(image_assets_router)

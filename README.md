@@ -366,3 +366,16 @@ and project presentation. Typing, moving entries, and changing project text
 only update the browser preview. Explicit save actions still write to the
 private draft, and publishing remains a separate action. No AWS configuration
 changes are needed for this task.
+
+### Draft autosave (A14, issue #26)
+
+Valid changes to personal details, education, experience, and skills save to
+the private draft after a short pause. The editor reloads saved values and
+offers a retry when a save fails. Project forms keep their explicit Save
+project action so adding or editing a project never queues a deployment.
+Draft writes affect neither published slot.
+
+For Dokmak, forward GET and PATCH on `/api/portfolio/draft/personal` and
+`/api/portfolio/records` to FastAPI with Authorization forwarded and caching
+disabled. Autosave uses the existing RDS PostgreSQL connection and needs no
+migration or new AWS resource.
