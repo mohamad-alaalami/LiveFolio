@@ -380,12 +380,20 @@ For Dokmak, forward GET and PATCH on `/api/portfolio/draft/personal` and
 disabled. Autosave uses the existing RDS PostgreSQL connection and needs no
 migration or new AWS resource.
 
-### Platform admin dashboard
+### Platform admin dashboard (A22, issue #34)
 
 Sign in via Cognito with an account Dokmak has already added to the configured
 `COGNITO_ADMIN_GROUP` (currently `admins`). The same sign-in flow works from
-the Admin sign-in link. FastAPI checks the signed group claim on every
-`/api/admin/*` request. Use **My portfolio** to return to the regular editor.
+the **Admin sign-in** link or a direct link to `/admin`. Use **My portfolio** to
+return to the regular editor. The admin navigation links to Overview, Users,
+Deployments, Containers, Monitoring, and Settings. Monitoring awaits the
+metrics and logs integration. FastAPI checks the signed group claim on every
+`/api/admin/*` request. Developers are refused even if they open a direct link.
+
+For Dokmak, serve the same static entry point at `/admin` and `/admin/*` on the
+main site without redirecting the browser to `/`. Cognito still uses the root
+URL for callback and logout. After sign-in, the app restores the requested admin
+page. Keep the `/api/admin/*` behavior pointed at FastAPI.
 
 The overview reads counts, portfolios, projects, and deployment records from
 PostgreSQL. Preview settings, status and explicit admin Stop use the private

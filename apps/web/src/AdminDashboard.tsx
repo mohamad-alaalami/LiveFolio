@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, type MouseEvent } from 'react';
+import { adminPath, adminSections } from './adminNavigation.js';
 
 type Overview = {
   deployments: { id: string; name: string | null; portfolio: string; commit: string | null; current: boolean }[];
@@ -30,7 +31,32 @@ async function adminRequest<T>(token: string, path: string, options: RequestInit
   return response.json();
 }
 
-export function AdminDashboard({ token }: { token: string }) {
+type Section = typeof adminSections[number][0];
+
+export function AdminDashboard({ token, section, follow }: {
+  token: string;
+  section: Section;
+  follow: (event: MouseEvent<HTMLAnchorElement>, to: string) => void;
+}) {
+  const current = adminSections.find(([key]) => key === section);
+  return <main id="main" className="shell admin-dashboard">
+    <h1>Admin dashboard</h1>
+    <nav className="admin-navigation" aria-label="Admin sections">
+      {adminSections.map(([key, name]) => <a key={key} href={adminPath(key)}
+        aria-current={key === section ? 'page' : undefined}
+        onClick={event => follow(event, adminPath(key))}>{name}</a>)}
+    </nav>
+    {section === 'settings' ? <PolicyEditor token={token} />
+      : section === 'monitoring' ? <section className="admin-panel">
+        <h2>Monitoring</h2>
+        <p>Monitoring data is unavailable.</p>
+      </section>
+      : current ? <AdminRecords key={section} token={token} section={section} title={current[1]} />
+      : <h2>Admin page not found.</h2>}
+  </main>;
+}
+
+function AdminRecords({ token, section, title }: { token: string; section: Section; title: string }) {
   const [overview, setOverview] = useState<Overview>();
   const [overviewError, setOverviewError] = useState('');
   const [page, setPage] = useState(0);
@@ -46,49 +72,51 @@ export function AdminDashboard({ token }: { token: string }) {
     return () => request.abort();
   }, [token, page, revision]);
 
-  return <main id="main" className="shell admin-dashboard">
-    <h1>Admin dashboard</h1>
+  const projects = overview?.projects ?? [];
+  const counts = overview?.counts;
+  const total = section === 'users' ? counts?.portfolios
+    : section === 'deployments' ? counts?.deployments : counts?.projects;
+  return <section className="admin-panel">
+    <h2>{title}</h2>
     {overviewError ? <><p role="alert">{overviewError}</p>
-      <button type="button" onClick={() => setRevision(value => value + 1)}>Retry overview</button></>
-      : !overview ? <p role="status">Loading overview…</p> : <>
-        <dl className="admin-counts">
+      <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></>
+      : !overview ? <p role="status">Loading {title.toLowerCase()}…</p> : <>
+        {section === 'overview' && <dl className="admin-counts">
           {Object.entries(overview.counts).map(([label, count]) => <div key={label}>
             <dt>{label}</dt><dd>{count}</dd>
           </div>)}
-        </dl>
-        <section className="admin-panel">
-          <h2>Portfolios</h2>
+        </dl>}
+        {section === 'users' && <>
+          <h3>Portfolios</h3>
           {overview.portfolios.length === 0 && <p>No portfolios on this page.</p>}
           <ul>{overview.portfolios.map(portfolio => <li key={portfolio.id}>
             <strong>{portfolio.subdomain}</strong> · {portfolio.disabled ? 'Disabled' : portfolio.published ? 'Published' : 'Draft'}
           </li>)}</ul>
-        </section>
-        <section className="admin-panel">
-          <h2>Projects</h2>
-          {overview.projects.length === 0 && <p>No projects on this page.</p>}
-          <ul>{overview.projects.map(project => <li key={project.id}>
-            <strong>{project.name || 'Untitled project'}</strong> · {project.portfolio} · {project.kind}
-            {project.kind === 'live' && <PreviewControls token={token} projectId={project.id} deployed={project.deployed} />}
+        </>}
+        {section === 'containers' && <>
+          <h3>Live projects</h3>
+          {!projects.some(project => project.kind === 'live') && <p>No live projects on this page.</p>}
+          <ul>{projects.filter(project => project.kind === 'live').map(project => <li key={project.id}>
+            <strong>{project.name || 'Untitled project'}</strong> · {project.portfolio}
+            <PreviewControls token={token} projectId={project.id} deployed={project.deployed} />
           </li>)}</ul>
-        </section>
-        <section className="admin-panel">
-          <h2>Deployments</h2>
+        </>}
+        {section === 'deployments' && <>
           {overview.deployments.length === 0 && <p>No deployments on this page.</p>}
           <ul>{overview.deployments.map(deployment => <li key={deployment.id}>
             <strong>{deployment.name || 'Untitled project'}</strong> · {deployment.portfolio}
             {deployment.commit && <> · <code>{deployment.commit.slice(0, 12)}</code></>}
             {deployment.current && ' · Current image'}
           </li>)}</ul>
-        </section>
-        <div className="record-actions">
+        </>}
+        {section !== 'overview' && <div className="record-actions">
           <button type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
           <span>Page {page + 1}</span>
-          <button type="button" disabled={(page + 1) * 25 >= Math.max(overview.counts.projects, overview.counts.portfolios, overview.counts.deployments)}
+          <button type="button" disabled={(page + 1) * 25 >= (total ?? 0)}
             onClick={() => setPage(value => value + 1)}>Next</button>
-        </div>
+        </div>}
       </>}
-    <PolicyEditor token={token} />
-  </main>;
+  </section>;
 }
 
 function PreviewControls({ token, projectId, deployed }: { token: string; projectId: string; deployed: boolean }) {

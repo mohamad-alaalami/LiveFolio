@@ -283,3 +283,23 @@ button:disabled { cursor: wait; opacity: .65; }
   align-self: center;
   margin: 2rem;
 }
+
+.admin-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.admin-navigation a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: .45rem .8rem;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 650;
+}
+.admin-navigation a:hover { background: #ece3f1; }
+.admin-navigation a[aria-current="page"] { background: var(--ink); color: white; }
+
+.admin-entry { text-decoration: none; }
+.admin-site-header, .admin-site-header .header-actions { flex-wrap: wrap; }

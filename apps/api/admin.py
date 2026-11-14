@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from authorization import Identity, require_admin
 from portfolio_entry import Database
 
-router = APIRouter(prefix="/api/admin")
+router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
 Admin = Annotated[Identity, Depends(require_admin)]
 logger = logging.getLogger("uvicorn.error")
 
@@ -77,7 +77,7 @@ def preview_request(method: str, path: str, payload: dict | None = None, *, expe
 
 
 @router.get("/overview")
-def overview(_admin: Admin, db: Database, response: Response,
+def overview(db: Database, response: Response,
              limit: Annotated[int, Query(ge=1, le=100)] = 25,
              offset: Annotated[int, Query(ge=0)] = 0):
     response.headers["Cache-Control"] = "no-store"
@@ -119,7 +119,7 @@ def read_policy(method, body=None):
 
 
 @router.get("/runtime-policy")
-def get_policy(_admin: Admin, response: Response):
+def get_policy(response: Response):
     response.headers["Cache-Control"] = "no-store"
     return read_policy("GET")
 
@@ -149,7 +149,7 @@ def checked_state(method, path, project_id, body=None):
 
 
 @router.get("/projects/{project_id}/preview")
-def get_preview(project_id: UUID, _admin: Admin, db: Database, response: Response):
+def get_preview(project_id: UUID, db: Database, response: Response):
     live_portfolio(db, project_id)
     response.headers["Cache-Control"] = "no-store"
     return checked_state("GET", f"/v1/previews/{project_id}", project_id)
