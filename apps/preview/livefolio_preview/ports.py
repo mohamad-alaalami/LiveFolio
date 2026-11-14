@@ -7,6 +7,7 @@ from .models import (
     DeploymentStatus,
     PreviewStatus,
     RuntimePolicy,
+    RuntimeRoute,
     VisitorSession,
 )
 
@@ -27,6 +28,8 @@ class DeploymentStore(Protocol):
     def list_visitor_sessions(self, portfolio_id: str) -> list[VisitorSession]: ...
     def get_active_deployment(self, project_id: str) -> ActiveProjectDeployment | None: ...
     def save_active_deployment(self, deployment: ActiveProjectDeployment) -> None: ...
+    def get_runtime_route(self, task_arn: str) -> RuntimeRoute | None: ...
+    def save_runtime_route(self, route: RuntimeRoute) -> None: ...
 
 
 class DeploymentQueue(Protocol):

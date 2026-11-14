@@ -74,6 +74,7 @@ class EcsPreviewRuntime:
             tags=[
                 {"key": "PortfolioId", "value": spec.portfolioId},
                 {"key": "ProjectId", "value": spec.projectId},
+                {"key": "PreviewSessionId", "value": spec.previewSessionId},
             ],
         )["taskDefinition"]
         task_definition_arn = definition["taskDefinitionArn"]
@@ -96,6 +97,7 @@ class EcsPreviewRuntime:
             tags=[
                 {"key": "PortfolioId", "value": spec.portfolioId},
                 {"key": "ProjectId", "value": spec.projectId},
+                {"key": "PreviewSessionId", "value": spec.previewSessionId},
             ],
         )
         failures = response.get("failures", [])

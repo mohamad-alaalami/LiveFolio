@@ -9,6 +9,7 @@ from .models import (
     DeploymentStatus,
     PreviewStatus,
     RuntimePolicy,
+    RuntimeRoute,
     VisitorSession,
 )
 
@@ -22,6 +23,7 @@ class InMemoryDeploymentStore:
         self.policy = RuntimePolicy()
         self.sessions: dict[str, VisitorSession] = {}
         self.active_deployments: dict[str, ActiveProjectDeployment] = {}
+        self.runtime_routes: dict[str, RuntimeRoute] = {}
 
     def get_request(self, request_id: str) -> DeploymentAccepted | None:
         return self.requests.get(request_id)
@@ -67,6 +69,12 @@ class InMemoryDeploymentStore:
 
     def save_active_deployment(self, deployment: ActiveProjectDeployment) -> None:
         self.active_deployments[deployment.projectId] = deployment
+
+    def get_runtime_route(self, task_arn: str) -> RuntimeRoute | None:
+        return self.runtime_routes.get(task_arn)
+
+    def save_runtime_route(self, route: RuntimeRoute) -> None:
+        self.runtime_routes[route.taskArn] = route
 
 
 class InMemoryDeploymentQueue:
@@ -201,3 +209,9 @@ class DynamoDeploymentStore:
 
     def save_active_deployment(self, deployment: ActiveProjectDeployment) -> None:
         self._save(f"PROJECT#{deployment.projectId}", "ACTIVE_PROJECT_DEPLOYMENT", deployment)
+
+    def get_runtime_route(self, task_arn: str) -> RuntimeRoute | None:
+        return self._get(f"TASK#{task_arn}", RuntimeRoute)
+
+    def save_runtime_route(self, route: RuntimeRoute) -> None:
+        self._save(f"TASK#{route.taskArn}", "RUNTIME_ROUTE", route)

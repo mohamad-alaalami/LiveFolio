@@ -55,6 +55,7 @@ def spec() -> RuntimeLaunchSpec:
         requestId="launch-one",
         portfolioId="portfolio-one",
         projectId="project-one",
+        previewSessionId="preview-one",
         imageUri="123456789012.dkr.ecr.us-east-1.amazonaws.com/previews:image",
         containerPort=3000,
         environmentVariables={"NODE_ENV": "production"},

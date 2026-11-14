@@ -6,6 +6,8 @@ environment = "dev"
 vpc_id                        = "vpc-REPLACE"
 public_subnet_ids              = ["subnet-REPLACE-1", "subnet-REPLACE-2"]
 preview_task_security_group_id = "sg-REPLACE"
+https_listener_arn              = "arn:aws:elasticloadbalancing:us-east-1:ACCOUNT:listener/app/REPLACE"
+preview_domain                  = "preview.livefolio.com"
 
 tags = {
   Owner = "HasanHijazi"

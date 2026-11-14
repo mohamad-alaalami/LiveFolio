@@ -179,7 +179,13 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
         )
     )
     runtime = Runtime()
-    service = PreviewService(store=store, policy_store=store, runtime=runtime, clock=clock)
+    service = PreviewService(
+        store=store,
+        policy_store=store,
+        runtime=runtime,
+        preview_domain="preview.livefolio.com",
+        clock=clock,
+    )
     session = visit(service, "portfolio-real", ["project-real"], "visitor-real")
     started = service.start(
         PreviewAction(
@@ -191,6 +197,10 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
     )
     assert runtime.launched.imageUri == "ecr.example/project-real:image"
     assert started.taskArn == "arn:task/project"
+    assert started.previewUrl.endswith(".preview.livefolio.com")
+    route = store.get_runtime_route("arn:task/project")
+    assert route is not None
+    assert route.hostname in started.previewUrl
 
     stopped = service.stop(
         PreviewAction(

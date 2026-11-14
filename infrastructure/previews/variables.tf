@@ -70,6 +70,17 @@ variable "preview_task_security_group_id" {
   type        = string
 }
 
+variable "https_listener_arn" {
+  description = "Shared ALB HTTPS listener ARN used for dynamic preview host rules."
+  type        = string
+}
+
+variable "preview_domain" {
+  description = "Wildcard-backed internal iframe domain, for example preview.livefolio.com."
+  type        = string
+  default     = "preview.livefolio.com"
+}
+
 variable "fargate_cpu" {
   description = "Default Fargate CPU units for one preview."
   type        = number

@@ -72,6 +72,19 @@ variable "certificate_arn" {
   nullable    = true
 }
 
+variable "hosted_zone_id" {
+  description = "Optional Route 53 hosted zone ID for the reviewed LiveFolio domain."
+  type        = string
+  default     = null
+  nullable    = true
+}
+
+variable "preview_domain" {
+  description = "Internal wildcard iframe domain."
+  type        = string
+  default     = "preview.livefolio.com"
+}
+
 variable "tags" {
   description = "Additional reviewed tags."
   type        = map(string)

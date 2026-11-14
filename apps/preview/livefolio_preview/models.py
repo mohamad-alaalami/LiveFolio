@@ -113,6 +113,7 @@ class PreviewStatus(BaseModel):
     previewUrl: str | None = None
     taskArn: str | None = None
     taskDefinitionArn: str | None = None
+    safeFailureReason: str | None = None
     startedAt: datetime | None = None
     lastVisitedAt: datetime | None = None
 
@@ -173,6 +174,7 @@ class RuntimeLaunchSpec(BaseModel):
     requestId: Identifier
     portfolioId: Identifier
     projectId: Identifier
+    previewSessionId: Identifier
     imageUri: Annotated[str, Field(min_length=1, max_length=2048)]
     containerPort: Annotated[int, Field(ge=1, le=65535)]
     environmentVariables: dict[EnvironmentName, Annotated[str, Field(max_length=4096)]] = Field(
@@ -200,3 +202,16 @@ class ActiveProjectDeployment(BaseModel):
     environmentVariables: dict[str, str] = Field(default_factory=dict)
     secretNames: list[str] = Field(default_factory=list)
     createdAt: datetime
+
+
+class RuntimeRoute(BaseModel):
+    taskArn: str
+    taskDefinitionArn: str | None = None
+    portfolioId: str
+    projectId: str
+    previewSessionId: str
+    hostname: str
+    containerPort: int
+    healthCheckPath: str
+    targetGroupArn: str | None = None
+    listenerRuleArn: str | None = None

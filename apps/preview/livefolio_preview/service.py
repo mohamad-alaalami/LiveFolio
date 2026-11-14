@@ -17,6 +17,7 @@ from .models import (
     PreviewStatus,
     RuntimePolicy,
     RuntimeLaunchSpec,
+    RuntimeRoute,
     VisitorHeartbeat,
     VisitorSession,
 )
@@ -39,12 +40,14 @@ class PreviewService:
         queue: DeploymentQueue | None = None,
         policy_store: RuntimePolicyStore | None = None,
         runtime: PreviewRuntime | None = None,
+        preview_domain: str | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.store = store or InMemoryDeploymentStore()
         self.queue = queue or InMemoryDeploymentQueue()
         self.policy_store = policy_store or self.store
         self.runtime = runtime
+        self.preview_domain = preview_domain
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     def _lock(self):
@@ -236,9 +239,13 @@ class PreviewService:
             elif not policy.allowActiveOverflow:
                 raise RuntimeError("all preview capacity is actively in use")
 
+        preview_session_id = f"preview-{uuid4().hex}"
         task_arn = None
         task_definition_arn = None
+        preview_url = None
         if self.runtime is not None:
+            if not self.preview_domain:
+                raise RuntimeError("preview domain is required for the AWS runtime")
             deployment = self.store.get_active_deployment(project_id)
             if deployment is None or deployment.portfolioId != portfolio_id:
                 raise LookupError("project has no successful active deployment")
@@ -247,6 +254,7 @@ class PreviewService:
                     requestId=request_id,
                     portfolioId=portfolio_id,
                     projectId=project_id,
+                    previewSessionId=preview_session_id,
                     imageUri=deployment.imageUri,
                     containerPort=deployment.containerPort,
                     environmentVariables=deployment.environmentVariables,
@@ -254,12 +262,27 @@ class PreviewService:
             )
             task_arn = getattr(task, "taskArn")
             task_definition_arn = getattr(task, "taskDefinitionArn")
+            hostname = f"p-{preview_session_id.removeprefix('preview-')}.{self.preview_domain}"
+            preview_url = f"https://{hostname}"
+            self.store.save_runtime_route(
+                RuntimeRoute(
+                    taskArn=task_arn,
+                    taskDefinitionArn=task_definition_arn,
+                    portfolioId=portfolio_id,
+                    projectId=project_id,
+                    previewSessionId=preview_session_id,
+                    hostname=hostname,
+                    containerPort=deployment.containerPort,
+                    healthCheckPath=deployment.healthCheckPath,
+                )
+            )
 
         status = PreviewStatus(
             projectId=project_id,
             portfolioId=portfolio_id,
             state=DeploymentState.STARTING,
-            previewSessionId=f"preview-{uuid4().hex}",
+            previewSessionId=preview_session_id,
+            previewUrl=preview_url,
             taskArn=task_arn,
             taskDefinitionArn=task_definition_arn,
             startedAt=now,

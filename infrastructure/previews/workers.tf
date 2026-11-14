@@ -10,6 +10,18 @@ data "archive_file" "build_result" {
   output_path = "${path.module}/.terraform/build_result.zip"
 }
 
+data "archive_file" "ecs_task_state" {
+  type        = "zip"
+  source_file = "${path.module}/../../apps/preview/lambdas/ecs_task_state.py"
+  output_path = "${path.module}/.terraform/ecs_task_state.zip"
+}
+
+data "archive_file" "runtime_reconciler" {
+  type        = "zip"
+  source_file = "${path.module}/../../apps/preview/lambdas/runtime_reconciler.py"
+  output_path = "${path.module}/.terraform/runtime_reconciler.zip"
+}
+
 data "aws_iam_policy_document" "lambda_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -181,4 +193,195 @@ resource "aws_lambda_permission" "eventbridge_build_result" {
   function_name = aws_lambda_function.build_result.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.build_result.arn
+}
+
+resource "aws_iam_role" "ecs_task_state" {
+  name               = "${local.name}-ecs-task-state"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "ecs_task_state" {
+  statement {
+    sid       = "ReadAndUpdateRuntimeState"
+    effect    = "Allow"
+    actions   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+    resources = [aws_dynamodb_table.preview_state.arn]
+  }
+
+  statement {
+    sid    = "ManagePreviewRoutes"
+    effect = "Allow"
+    actions = [
+      "elasticloadbalancing:CreateRule",
+      "elasticloadbalancing:DeleteRule",
+      "elasticloadbalancing:CreateTargetGroup",
+      "elasticloadbalancing:DeleteTargetGroup",
+      "elasticloadbalancing:RegisterTargets",
+      "elasticloadbalancing:AddTags"
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "WriteLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.ecs_task_state.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "ecs_task_state" {
+  role   = aws_iam_role.ecs_task_state.id
+  policy = data.aws_iam_policy_document.ecs_task_state.json
+}
+
+resource "aws_cloudwatch_log_group" "ecs_task_state" {
+  name              = "/livefolio/${var.environment}/ecs-task-state"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_lambda_function" "ecs_task_state" {
+  function_name    = "${local.name}-ecs-task-state"
+  role             = aws_iam_role.ecs_task_state.arn
+  handler          = "ecs_task_state.handler"
+  runtime          = "python3.12"
+  filename         = data.archive_file.ecs_task_state.output_path
+  source_code_hash = data.archive_file.ecs_task_state.output_base64sha256
+  timeout          = 30
+  memory_size      = 256
+
+  environment {
+    variables = {
+      PREVIEW_STATE_TABLE        = aws_dynamodb_table.preview_state.name
+      PREVIEW_HTTPS_LISTENER_ARN = var.https_listener_arn
+      PREVIEW_VPC_ID             = var.vpc_id
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.ecs_task_state]
+}
+
+resource "aws_cloudwatch_event_rule" "ecs_task_state" {
+  name = "${local.name}-ecs-task-state"
+  event_pattern = jsonencode({
+    source      = ["aws.ecs"]
+    detail-type = ["ECS Task State Change"]
+    detail = {
+      clusterArn = [aws_ecs_cluster.previews.arn]
+      lastStatus = ["RUNNING", "STOPPED"]
+    }
+  })
+}
+
+resource "aws_cloudwatch_event_target" "ecs_task_state" {
+  rule = aws_cloudwatch_event_rule.ecs_task_state.name
+  arn  = aws_lambda_function.ecs_task_state.arn
+}
+
+resource "aws_lambda_permission" "eventbridge_ecs_task_state" {
+  statement_id  = "AllowEventBridgeEcsTaskState"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.ecs_task_state.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.ecs_task_state.arn
+}
+
+resource "aws_iam_role" "runtime_reconciler" {
+  name               = "${local.name}-runtime-reconciler"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "runtime_reconciler" {
+  statement {
+    sid    = "ReconcileRuntimeState"
+    effect = "Allow"
+    actions = [
+      "dynamodb:DeleteItem",
+      "dynamodb:Scan",
+      "dynamodb:UpdateItem"
+    ]
+    resources = [aws_dynamodb_table.preview_state.arn]
+  }
+
+  statement {
+    sid       = "ReadRuntimePolicy"
+    effect    = "Allow"
+    actions   = ["ssm:GetParameter"]
+    resources = [aws_ssm_parameter.runtime_policy.arn]
+  }
+
+  statement {
+    sid       = "StopIdleTasks"
+    effect    = "Allow"
+    actions   = ["ecs:StopTask"]
+    resources = ["*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.previews.arn]
+    }
+  }
+
+  statement {
+    sid       = "ReadTargetHealth"
+    effect    = "Allow"
+    actions   = ["elasticloadbalancing:DescribeTargetHealth"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "WriteLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.runtime_reconciler.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "runtime_reconciler" {
+  role   = aws_iam_role.runtime_reconciler.id
+  policy = data.aws_iam_policy_document.runtime_reconciler.json
+}
+
+resource "aws_cloudwatch_log_group" "runtime_reconciler" {
+  name              = "/livefolio/${var.environment}/runtime-reconciler"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_lambda_function" "runtime_reconciler" {
+  function_name    = "${local.name}-runtime-reconciler"
+  role             = aws_iam_role.runtime_reconciler.arn
+  handler          = "runtime_reconciler.handler"
+  runtime          = "python3.12"
+  filename         = data.archive_file.runtime_reconciler.output_path
+  source_code_hash = data.archive_file.runtime_reconciler.output_base64sha256
+  timeout          = 30
+  memory_size      = 256
+
+  environment {
+    variables = {
+      PREVIEW_STATE_TABLE              = aws_dynamodb_table.preview_state.name
+      PREVIEW_ECS_CLUSTER_ARN          = aws_ecs_cluster.previews.arn
+      PREVIEW_RUNTIME_POLICY_PARAMETER = aws_ssm_parameter.runtime_policy.name
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.runtime_reconciler]
+}
+
+resource "aws_cloudwatch_event_rule" "runtime_reconciler" {
+  name                = "${local.name}-runtime-reconciler"
+  schedule_expression = "rate(1 minute)"
+}
+
+resource "aws_cloudwatch_event_target" "runtime_reconciler" {
+  rule = aws_cloudwatch_event_rule.runtime_reconciler.name
+  arn  = aws_lambda_function.runtime_reconciler.arn
+}
+
+resource "aws_lambda_permission" "eventbridge_runtime_reconciler" {
+  statement_id  = "AllowEventBridgeRuntimeReconciler"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.runtime_reconciler.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.runtime_reconciler.arn
 }

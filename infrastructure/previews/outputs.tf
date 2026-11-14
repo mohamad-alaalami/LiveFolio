@@ -49,3 +49,11 @@ output "preview_runtime_control_policy_arn" {
 output "preview_task_log_group_name" {
   value = aws_cloudwatch_log_group.preview_tasks.name
 }
+
+output "ecs_task_state_function_name" {
+  value = aws_lambda_function.ecs_task_state.function_name
+}
+
+output "runtime_reconciler_function_name" {
+  value = aws_lambda_function.runtime_reconciler.function_name
+}

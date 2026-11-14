@@ -59,3 +59,19 @@ admin authorization before calling these operations with IAM service identity.
 
 An omitted/null `activeProjectId` means the visitor is on the portfolio but is
 not currently inside a project preview.
+
+## Confirmed delivery strategy
+
+The team selected a sandboxed iframe with a per-session internal hostname:
+
+```text
+Visible address:  hassan.livefolio.com
+Iframe source:    p-<session>.preview.livefolio.com
+```
+
+Wildcard Route 53 sends `*.preview.livefolio.com` to the shared ALB. An ECS
+RUNNING event registers the task's private IP in a session target group and adds
+a host-header listener rule. The scheduled reconciler marks healthy targets
+READY and stops idle tasks. An ECS STOPPED event removes the rule and target
+group. Projects must permit LiveFolio iframe embedding through their CSP and
+must not send `X-Frame-Options: DENY`.

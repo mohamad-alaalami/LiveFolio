@@ -35,6 +35,7 @@ def create_service() -> PreviewService:
         queue=queue,
         policy_store=policy_store,
         runtime=runtime,
+        preview_domain=_required("LIVEFOLIO_PREVIEW_DOMAIN"),
     )
 
 
