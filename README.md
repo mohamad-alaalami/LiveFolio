@@ -498,3 +498,16 @@ Keep the public `/api/public/portfolios/*/preview/*` routes uncached and apply
 edge throttling to visit and launch before enabling public previews. Serve the portfolio over HTTPS
 and allow `https://*.cloudfront.net` in its iframe policy. The project must
 allow the portfolio origin to embed it. No AWS resources are provisioned here.
+
+### Full-screen project preview (A21, issue #33)
+
+Launch opens the preview in the current portfolio tab. The header displays the
+portfolio name, project name, runtime status, and a back button. **Hide header**
+lets the project fill the viewport. **Show header** restores the controls without
+reloading the embedded app. Visitors can return to the portfolio while a launch
+is starting. If the runtime reports a stop or failure, the preview shows that
+state and offers another explicit launch.
+
+The view uses the A20 routes and sandboxed iframe. Live verification depends
+on J09 HTTPS delivery for two isolated projects, including their embedding
+headers, cookies and WebSocket traffic.

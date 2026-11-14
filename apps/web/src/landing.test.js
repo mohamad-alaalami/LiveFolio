@@ -111,3 +111,45 @@ test('public routes isolate host labels and reject invalid addresses', async () 
   assert.match(markup, /This portfolio is unavailable/);
   assert.doesNotMatch(markup, /Loading portfolio|Log in/);
 });
+
+test('project preview shows the portfolio identity and retracts the header around the same iframe', async () => {
+  const { ProjectPreviewView } = await vite.ssrLoadModule('/src/PublicProjectPreview.tsx');
+  const props = {
+    project: { id: 'weather', name: 'Weather app' },
+    portfolioName: 'Sam Example',
+    state: { state: 'READY', url: 'https://d123example.cloudfront.net/' },
+  };
+  const expanded = renderToStaticMarkup(createElement(ProjectPreviewView, { ...props, collapsed: false }));
+  const retracted = renderToStaticMarkup(createElement(ProjectPreviewView, { ...props, collapsed: true }));
+  assert.match(expanded, /aria-label="Weather app · Sam Example"/);
+  assert.match(expanded, /Back to portfolio/);
+  assert.match(expanded, /role="status">Ready/);
+  assert.match(expanded, /aria-controls="[^"]+" aria-expanded="true">Hide header/);
+  assert.match(retracted, /class="public-project-header-content" hidden=""/);
+  assert.match(retracted, /aria-controls="[^"]+" aria-expanded="false">Show header/);
+  const frame = /<iframe[^>]+>/;
+  assert.equal(retracted.match(frame)?.[0], expanded.match(frame)?.[0]);
+  assert.match(expanded, /<iframe title="Weather app"[^>]+sandbox="allow-scripts allow-forms allow-same-origin"/);
+});
+
+test('preview shows real runtime states and shows the app only when ready', async () => {
+  const { ProjectPreviewView } = await vite.ssrLoadModule('/src/PublicProjectPreview.tsx');
+  for (const [state, role, message, canRetry] of [
+    ['STARTING', 'status', 'Starting…', false],
+    ['HEALTH_CHECKING', 'status', 'Checking project health…', false],
+    ['STOPPED', 'alert', 'The preview has stopped.', true],
+    ['FAILED', 'alert', 'Could not launch this project.', true],
+    ['READY', 'alert', 'Could not launch this project.', true],
+  ]) {
+    const view = renderToStaticMarkup(createElement(ProjectPreviewView, {
+      project: { id: 'weather', name: 'Weather app' },
+      portfolioName: 'Sam Example',
+      state: { state },
+      collapsed: true,
+    }));
+    assert.ok(view.includes(`role="${role}">${message}`), state);
+    assert.equal(view.includes('Try launch again'), canRetry, state);
+    assert.match(view, /Back to portfolio/);
+    assert.doesNotMatch(view, /<iframe|Show header|Hide header/);
+  }
+});

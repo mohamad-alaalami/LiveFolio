@@ -224,6 +224,7 @@ button:disabled { cursor: wait; opacity: .65; }
   height: 100%;
   max-width: none;
   max-height: none;
+  margin: 0;
   padding: 0;
   border: 0;
   background: #fff;
@@ -233,16 +234,44 @@ button:disabled { cursor: wait; opacity: .65; }
   display: flex;
   flex-direction: column;
 }
-.public-project-header {
+.public-project-header, .public-project-header-content:not([hidden]) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: .65rem;
-  padding: .65rem;
-  border-bottom: 1px solid #ddd;
 }
-.public-project-header .preview-brand {
-  margin-inline-start: auto;
+.public-project-header {
+  padding: .65rem;
+  border-bottom: 1px solid var(--line);
+}
+.public-project-header-content {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+.public-project-identity {
+  display: grid;
+  flex: 1;
+  min-width: 6rem;
+  overflow-wrap: anywhere;
+}
+.public-project-identity span {
+  color: var(--muted);
+  font-size: .85rem;
+}
+.public-project-state {
+  overflow-wrap: anywhere;
+}
+.preview-header-retracted .public-project-header {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  border: 0;
+  padding-block-start: max(.65rem, env(safe-area-inset-top));
+  padding-inline-end: max(.65rem, env(safe-area-inset-right));
+}
+.preview-header-retracted .public-project-toggle {
+  background: #fff;
 }
 .public-project-dialog iframe {
   flex: 1;

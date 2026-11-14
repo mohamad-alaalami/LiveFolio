@@ -18,7 +18,9 @@ export function PublicPortfolio({ label }: { label: string }) {
   const [content, setContent] = useState<PortfolioContent>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const preview = usePublicPreview(label, Boolean(content?.projects?.some(project => project.canLaunch)));
+  const preview = usePublicPreview(
+    label, content?.name?.trim() || label, Boolean(content?.projects?.some(project => project.canLaunch)),
+  );
   const unavailable = label === '' || error === 'unavailable';
 
   useEffect(() => {
