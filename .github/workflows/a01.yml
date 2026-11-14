@@ -30,3 +30,10 @@ jobs:
           trap 'docker logs "$container"; docker rm -f "$container"' EXIT
           curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 3 http://127.0.0.1:8000/health |
             python -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}'
+      - name: Build and smoke-test preview-service image
+        run: |
+          make docker-build-preview
+          container=$(docker run -d -p 127.0.0.1:8080:8080 livefolio-preview:local)
+          trap 'docker logs "$container"; docker rm -f "$container"' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 3 http://127.0.0.1:8080/health |
+            python -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}'

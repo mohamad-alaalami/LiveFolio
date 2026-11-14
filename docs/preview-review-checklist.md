@@ -28,6 +28,7 @@
 
 - [x] Provide a concrete single-container JSON contract proposal and validator.
 - [x] Reject non-GitHub URLs, repository path escape, malformed JSON, and secret overlap.
+- [x] Provide a Dockerized FastAPI preview-service draft with idempotent deploy and start/stop operations.
 - [ ] Implement CodeBuild/ECR only after the build inputs and limits are approved.
 - [ ] Implement ECS/routing only after shared networking and routing are approved.
 - [ ] Implement the private HTTP API only after its contract and IAM design are approved.
