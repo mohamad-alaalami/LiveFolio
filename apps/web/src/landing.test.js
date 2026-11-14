@@ -153,3 +153,29 @@ test('preview shows real runtime states and shows the app only when ready', asyn
     assert.doesNotMatch(view, /<iframe|Show header|Hide header/);
   }
 });
+
+test('admin routes support direct links and match only the admin path', async () => {
+  const { adminPath, adminSection, adminSections } = await vite.ssrLoadModule('/src/adminNavigation.js');
+  for (const [key] of adminSections) {
+    assert.equal(adminSection(adminPath(key)), key);
+    assert.equal(adminSection(adminPath(key) + '/'), key);
+  }
+  for (const path of ['/', '/administrator', '/p/admin', '//admin']) {
+    assert.equal(adminSection(path), null);
+  }
+  assert.equal(adminSection('/admin/unknown'), 'unknown');
+});
+
+test('admin navigation links to all sections and identifies the current page', async () => {
+  const { AdminDashboard } = await vite.ssrLoadModule('/src/AdminDashboard.tsx');
+  const nav = renderToStaticMarkup(createElement(AdminDashboard, { section: 'settings', token: 'test' }));
+  assert.match(nav, /aria-label="Admin sections"/);
+  assert.match(nav, /href="\/admin">Overview/);
+  for (const section of ['users', 'deployments', 'containers', 'monitoring']) {
+    assert.ok(nav.includes(`href="/admin/${section}"`));
+  }
+  assert.match(nav, /href="\/admin\/settings" aria-current="page">Settings/);
+  assert.match(nav, /Load preview settings/);
+  const missing = renderToStaticMarkup(createElement(AdminDashboard, { section: 'unknown', token: 'test' }));
+  assert.match(missing, /Admin page not found/);
+});

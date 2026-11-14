@@ -171,3 +171,32 @@ def test_admin_policy_rejects_developers_and_proxies_only_valid_changes(verifier
     assert client.get(path, headers=admin).json() == policy
     assert client.put(path, headers=admin, json=policy).json() == policy
     assert calls == [("GET", "/v1/runtime-policy", None), ("PUT", "/v1/runtime-policy", policy)]
+
+
+def test_every_admin_route_checks_the_signed_role_before_accessing_services(verifier, token, monkeypatch):
+    from uuid import uuid4
+
+    from fastapi.routing import APIRoute
+
+    from admin import router
+    from portfolio_entry import portfolio_db
+
+    def unexpected_call():
+        pytest.fail("Denied admin request reached a dependency")
+
+    monkeypatch.setattr("admin.preview_request", lambda *args, **kwargs: unexpected_call())
+    app = create_app(verifier)
+    app.dependency_overrides[portfolio_db] = unexpected_call
+    client = TestClient(app)
+    developer = auth_header(token())
+    expired_admin = auth_header(token(exp=0, **{"cognito:groups": ["test-admins"]}))
+
+    admin_routes = [route for route in router.routes if isinstance(route, APIRoute)
+                    and route.path.startswith("/api/admin/")]
+    assert admin_routes
+    for route in admin_routes:
+        path = route.path.format(project_id=uuid4())
+        for method in route.methods:
+            for headers, expected in (({}, 401), (developer, 403), (expired_admin, 401)):
+                result = client.request(method, path, headers=headers, json={})
+                assert result.status_code == expected, (method, path, result.json())

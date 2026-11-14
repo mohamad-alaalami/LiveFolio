@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState, type MouseEvent } from 'react';
+import { adminSection } from './adminNavigation.js';
 import { AdminDashboard } from './AdminDashboard';
 import { PortfolioEntry } from './PortfolioEntry';
 import { useAccount } from './useAccount';
@@ -65,31 +66,52 @@ function PortfolioPreview({ example }: { example: typeof examples[number] }) {
 }
 
 export function App() {
-  const { session, message, busy, start, logout } = useAccount();
-  const [showPortfolio, setShowPortfolio] = useState(false);
-  const showAdmin = session?.role === 'admin' && !showPortfolio;
+  const [path, setPath] = useState(() => typeof window === 'undefined' ? '/' : window.location.pathname);
+  const section = adminSection(path);
+
+  useEffect(() => {
+    const update = () => setPath(window.location.pathname);
+    window.addEventListener('popstate', update);
+    return () => window.removeEventListener('popstate', update);
+  }, []);
+
+  function navigate(to: string, replace = false) {
+    if (window.location.pathname !== to) {
+      window.history[replace ? 'replaceState' : 'pushState'](null, '', to);
+      setPath(to);
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function follow(event: MouseEvent<HTMLAnchorElement>, to: string) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(to);
+  }
+
+  const { session, message, busy, start, logout } = useAccount(navigate);
 
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
-      <header className="site-header">
-        <a className="wordmark" href="./" aria-label="LiveFolio home">
+      <header className={section ? "site-header admin-site-header" : "site-header"}>
+        <a className="wordmark" href="/" onClick={event => follow(event, "/")} aria-label="LiveFolio home">
           <span className="brand-mark" aria-hidden="true">▱</span>
           LiveFolio
         </a>
-        {!session && <nav className="site-nav" aria-label="Main navigation">
+        {!session && !section && <nav className="site-nav" aria-label="Main navigation">
           <a href="#how-it-works">How it works</a>
           <a href="#examples">Examples</a>
         </nav>}
         <div className="header-actions">
           {session ? (
             <>
-              {session.role === 'admin' && <button className="button button-outline" type="button"
-                onClick={() => setShowPortfolio(value => !value)}>{showAdmin ? 'My portfolio' : 'Admin dashboard'}</button>}
+              {session.role === 'admin' && <a className="button button-outline admin-entry" href={section ? '/' : '/admin'}
+                onClick={event => follow(event, section ? '/' : '/admin')}>{section ? 'My portfolio' : 'Admin dashboard'}</a>}
               <span>{session.role === 'admin' ? 'Admin' : 'Developer'}</span>
-              <button className="button button-outline" onClick={() => { setShowPortfolio(false); logout(); }}>Log out</button>
+              <button className="button button-outline" onClick={logout}>Log out</button>
             </>
-          ) : (
+          ) : !section && (
             <>
               <button className="button button-outline" disabled={busy} onClick={() => start('login')}>Log in</button>
               <button className="button button-primary" disabled={busy} onClick={() => start('signup')}>Start now</button>
@@ -98,7 +120,16 @@ export function App() {
         </div>
       </header>
 
-      {showAdmin && session ? <AdminDashboard key={session.subject} token={session.accessToken} /> : session ? <PortfolioEntry key={session.subject} accessToken={session.accessToken} /> : <main id="main">
+      {section ? (
+        session?.role === 'admin' ? <AdminDashboard key={session.subject} token={session.accessToken} section={section} follow={follow} />
+          : <main id="main" className="shell admin-dashboard">
+            <h1>Admin dashboard</h1>
+            {session ? <p role="alert">This page requires an admin account.</p> : <>
+              <p role="status">{busy ? 'Connecting to Cognito…' : message || 'Sign in with an admin account to continue.'}</p>
+              <button className="button button-primary" disabled={busy} onClick={() => start('login')}>Admin sign-in</button>
+            </>}
+          </main>
+      ) : session ? <PortfolioEntry key={session.subject} accessToken={session.accessToken} /> : <main id="main">
         {(message || busy) && <p className="account-status shell" role="status">{busy ? 'Connecting to Cognito…' : message}</p>}
         <section className="hero shell" aria-labelledby="hero-title">
           <div className="hero-copy">
@@ -134,9 +165,9 @@ export function App() {
       </main>}
 
       <footer className="site-footer">
-        <a className="wordmark" href="./">LiveFolio</a>
-        {!session && <button className="text-link reset-link" disabled={busy} onClick={() => start('login')}>Admin sign-in</button>}
-        {!session && <button className="text-link reset-link" disabled={busy} onClick={() => start('reset')}>Reset password</button>}
+        <a className="wordmark" href="/" onClick={event => follow(event, "/")}>LiveFolio</a>
+        {!session && !section && <a className="text-link reset-link" href="/admin" onClick={event => follow(event, '/admin')}>Admin sign-in</a>}
+        {!session && !section && <button className="text-link reset-link" disabled={busy} onClick={() => start('reset')}>Reset password</button>}
         <a className="text-link" href="#main">Back to top ↑</a>
       </footer>
 
