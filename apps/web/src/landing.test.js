@@ -175,7 +175,7 @@ test('admin navigation links to all sections and identifies the current page', a
     assert.ok(nav.includes(`href="/admin/${section}"`));
   }
   assert.match(nav, /href="\/admin\/settings" aria-current="page">Settings/);
-  assert.match(nav, /Load preview settings/);
+  assert.match(nav, /Loading preview settings/);
   const missing = renderToStaticMarkup(createElement(AdminDashboard, { section: 'unknown', token: 'test' }));
   assert.match(missing, /Admin page not found/);
 });
@@ -206,4 +206,15 @@ test('admin container runtime displays zero, elapsed time and unavailable status
   assert.equal(formatRuntime(0), '0s');
   assert.equal(formatRuntime(63), '1m 3s');
   assert.equal(formatRuntime(3660), '1h 1m');
+});
+
+
+test('preview settings show how the mode and soft limit affect automatic starts', async () => {
+  const { prewarmCount } = await vite.ssrLoadModule('/src/AdminDashboard.tsx');
+  const settings = { prewarmProjectCount: 5, maxRunningContainersPerPortfolio: 3 };
+  assert.equal(prewarmCount({ ...settings, activationMode: 'PREWARM_ALL' }), 3);
+  assert.equal(prewarmCount({ ...settings, activationMode: 'PREWARM_FIRST_N' }), 3);
+  assert.equal(prewarmCount({ ...settings, activationMode: 'PREWARM_FIRST_N', prewarmProjectCount: 1 }), 1);
+  assert.equal(prewarmCount({ ...settings, activationMode: 'MANUAL' }), 0);
+  assert.equal(prewarmCount({ ...settings, activationMode: 'DISABLED' }), 0);
 });

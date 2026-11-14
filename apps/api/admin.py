@@ -293,7 +293,11 @@ def get_policy(response: Response):
 def put_policy(policy: RuntimePolicy, admin: Admin, response: Response):
     response.headers["Cache-Control"] = "no-store"
     logger.info("Admin runtime policy update requested by %s", admin.subject)
-    return read_policy("PUT", policy.model_dump())
+    updated = read_policy("PUT", policy.model_dump())
+    if updated != policy:
+        raise HTTPException(503)
+    logger.info("Admin runtime policy updated by %s", admin.subject)
+    return updated
 
 
 def live_portfolio(db, project_id):
