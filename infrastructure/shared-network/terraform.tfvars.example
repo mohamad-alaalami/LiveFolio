@@ -1,0 +1,9 @@
+aws_region  = "us-east-1"
+environment = "dev"
+
+# Add only after ACM certificate ownership and domain validation are reviewed.
+# certificate_arn = "arn:aws:acm:us-east-1:ACCOUNT:certificate/ID"
+
+tags = {
+  Owner = "LiveFolioTeam"
+}

@@ -158,3 +158,24 @@ class PortfolioRuntimeStatus(BaseModel):
     visitorSessionId: str
     policy: RuntimePolicy
     previews: list[PreviewStatus]
+
+
+class RuntimeLaunchSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    requestId: Identifier
+    portfolioId: Identifier
+    projectId: Identifier
+    imageUri: Annotated[str, Field(min_length=1, max_length=2048)]
+    containerPort: Annotated[int, Field(ge=1, le=65535)]
+    environmentVariables: dict[EnvironmentName, Annotated[str, Field(max_length=4096)]] = Field(
+        default_factory=dict
+    )
+
+
+class RuntimeTask(BaseModel):
+    projectId: str
+    taskArn: str
+    taskDefinitionArn: str | None = None
+    lastStatus: str
+    desiredStatus: str | None = None
+    stoppedReason: str | None = None

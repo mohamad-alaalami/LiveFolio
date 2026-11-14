@@ -1,0 +1,100 @@
+from typing import Any
+
+import pytest
+
+from livefolio_preview.ecs_runtime import EcsPreviewRuntime
+from livefolio_preview.models import RuntimeLaunchSpec
+
+
+class EcsClient:
+    registered: dict[str, Any] | None = None
+    run: dict[str, Any] | None = None
+    stopped: dict[str, Any] | None = None
+
+    def register_task_definition(self, **kwargs: Any) -> dict[str, Any]:
+        self.registered = kwargs
+        return {"taskDefinition": {"taskDefinitionArn": "arn:task-definition/preview:1"}}
+
+    def run_task(self, **kwargs: Any) -> dict[str, Any]:
+        self.run = kwargs
+        return {
+            "tasks": [
+                {
+                    "taskArn": "arn:task/one",
+                    "taskDefinitionArn": kwargs["taskDefinition"],
+                    "lastStatus": "PROVISIONING",
+                    "desiredStatus": "RUNNING",
+                }
+            ],
+            "failures": [],
+        }
+
+    def describe_tasks(self, **_: Any) -> dict[str, Any]:
+        return {"tasks": [{"taskArn": "arn:task/one", "lastStatus": "RUNNING"}]}
+
+    def stop_task(self, **kwargs: Any) -> dict[str, Any]:
+        self.stopped = kwargs
+        return {"task": {"taskArn": kwargs["task"], "lastStatus": "DEACTIVATING"}}
+
+
+def runtime(client: EcsClient) -> EcsPreviewRuntime:
+    return EcsPreviewRuntime(
+        client,
+        cluster_arn="arn:cluster/previews",
+        subnet_ids=["subnet-one", "subnet-two"],
+        security_group_id="sg-preview",
+        execution_role_arn="arn:role/execution",
+        task_role_arn="arn:role/task",
+        log_group="/livefolio/dev/preview-tasks",
+        aws_region="us-east-1",
+    )
+
+
+def spec() -> RuntimeLaunchSpec:
+    return RuntimeLaunchSpec(
+        requestId="launch-one",
+        portfolioId="portfolio-one",
+        projectId="project-one",
+        imageUri="123456789012.dkr.ecr.us-east-1.amazonaws.com/previews:image",
+        containerPort=3000,
+        environmentVariables={"NODE_ENV": "production"},
+    )
+
+
+def test_start_registers_isolated_public_ip_fargate_task() -> None:
+    client = EcsClient()
+    task = runtime(client).start(spec())
+    assert task.lastStatus == "PROVISIONING"
+    assert client.registered is not None
+    assert client.registered["networkMode"] == "awsvpc"
+    assert client.registered["containerDefinitions"][0]["image"] == spec().imageUri
+    assert client.run is not None
+    network = client.run["networkConfiguration"]["awsvpcConfiguration"]
+    assert network["assignPublicIp"] == "ENABLED"
+    assert network["securityGroups"] == ["sg-preview"]
+
+
+def test_describe_and_stop_use_configured_cluster() -> None:
+    client = EcsClient()
+    adapter = runtime(client)
+    assert adapter.describe("project-one", "arn:task/one").lastStatus == "RUNNING"
+    assert adapter.stop("project-one", "arn:task/one", "idle timeout").lastStatus == "DEACTIVATING"
+    assert client.stopped == {
+        "cluster": "arn:cluster/previews",
+        "task": "arn:task/one",
+        "reason": "idle timeout",
+    }
+
+
+def test_requires_two_subnets() -> None:
+    with pytest.raises(ValueError, match="two public subnets"):
+        EcsPreviewRuntime(
+            EcsClient(),
+            cluster_arn="cluster",
+            subnet_ids=["one"],
+            security_group_id="sg",
+            execution_role_arn="execution",
+            task_role_arn="task",
+            log_group="logs",
+            aws_region="us-east-1",
+        )
