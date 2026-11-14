@@ -1,10 +1,10 @@
 from fastapi import FastAPI, HTTPException, status
 
+from .factory import create_service
 from .models import DeploymentAccepted, DeploymentRequest, DeploymentStatus, PreviewAction, PreviewStatus
-from .service import PreviewService
 
 app = FastAPI(title="LiveFolio Preview Service", version="0.1.0")
-service = PreviewService()
+service = create_service()
 
 
 @app.get("/health")
