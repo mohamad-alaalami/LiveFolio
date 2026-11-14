@@ -91,6 +91,7 @@ class PreviewService:
             session = VisitorSession(
                 visitorSessionId=session_id,
                 portfolioId=visit.portfolioId,
+                allowedProjectIds=visit.projectIds,
                 activeProjectId=(
                     existing_session.activeProjectId
                     if existing_session and existing_session.portfolioId == visit.portfolioId
@@ -126,6 +127,19 @@ class PreviewService:
             session = self.store.get_visitor_session(heartbeat.visitorSessionId)
             if session is None or session.portfolioId != heartbeat.portfolioId:
                 raise LookupError("visitor session not found or expired")
+            if (
+                heartbeat.activeProjectId is not None
+                and heartbeat.activeProjectId not in session.allowedProjectIds
+            ):
+                raise PermissionError("project is not allowed for this visitor session")
+            if heartbeat.activeProjectId is not None:
+                preview = self.store.get_preview(heartbeat.activeProjectId)
+                if (
+                    preview is None
+                    or preview.portfolioId != heartbeat.portfolioId
+                    or preview.state not in RUNNING_STATES
+                ):
+                    raise RuntimeError("preview is not running; use Launch Preview")
             policy = self.policy_store.get_policy()
             session = session.model_copy(
                 update={
@@ -136,7 +150,7 @@ class PreviewService:
             )
             self.store.save_visitor_session(session)
             if heartbeat.activeProjectId:
-                self._ensure_started(heartbeat.portfolioId, heartbeat.activeProjectId, now)
+                self.store.save_preview(preview.model_copy(update={"lastVisitedAt": now}))
             return session
 
     def close_session(self, portfolio_id: str, session_id: str) -> bool:
@@ -158,6 +172,8 @@ class PreviewService:
                 session = self.store.get_visitor_session(action.visitorSessionId)
                 if session is None or session.portfolioId != action.portfolioId:
                     raise LookupError("visitor session not found or expired")
+                if action.projectId not in session.allowedProjectIds:
+                    raise PermissionError("project is not allowed for this visitor session")
                 self.store.save_visitor_session(
                     session.model_copy(
                         update={

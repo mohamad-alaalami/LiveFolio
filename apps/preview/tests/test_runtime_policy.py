@@ -7,6 +7,7 @@ from livefolio_preview.models import (
     PortfolioVisit,
     PreviewAction,
     RuntimePolicy,
+    VisitorHeartbeat,
 )
 from livefolio_preview.service import PreviewService
 
@@ -49,7 +50,7 @@ def test_requested_project_replaces_oldest_never_visited_inactive_preview() -> N
     service, clock, _ = make_service(
         RuntimePolicy(maxRunningContainersPerPortfolio=2)
     )
-    session = visit(service, "portfolio-lru", ["old", "new"], "visit-lru")
+    session = visit(service, "portfolio-lru", ["old", "new", "requested"], "visit-lru")
     clock.now += timedelta(seconds=1)
     started = service.start(
         PreviewAction(
@@ -72,8 +73,9 @@ def test_active_projects_can_overflow_soft_limit() -> None:
             allowActiveOverflow=True,
         )
     )
-    first_session = visit(service, "portfolio-overflow", [], "visitor-one")
-    second_session = visit(service, "portfolio-overflow", [], "visitor-two")
+    eligible = ["project-one", "project-two"]
+    first_session = visit(service, "portfolio-overflow", eligible, "visitor-one")
+    second_session = visit(service, "portfolio-overflow", eligible, "visitor-two")
     service.start(
         PreviewAction(
             requestId="start-one",
@@ -99,3 +101,42 @@ def test_inactive_preview_stops_after_idle_timeout() -> None:
     visit(service, "portfolio-idle", ["idle-project"])
     clock.now += timedelta(minutes=5)
     assert service.reconcile("portfolio-idle")[0].state == DeploymentState.STOPPED
+
+
+def test_heartbeat_cannot_start_a_stopped_preview() -> None:
+    service, _, _ = make_service(RuntimePolicy(activationMode=ActivationMode.MANUAL))
+    session = visit(service, "portfolio-heartbeat", ["allowed-project"])
+
+    try:
+        service.heartbeat(
+            VisitorHeartbeat(
+                portfolioId="portfolio-heartbeat",
+                visitorSessionId=session,
+                activeProjectId="allowed-project",
+            )
+        )
+    except RuntimeError as error:
+        assert str(error) == "preview is not running; use Launch Preview"
+    else:
+        raise AssertionError("heartbeat started a stopped preview")
+
+    assert service.preview_status("allowed-project").state == DeploymentState.STOPPED
+
+
+def test_session_rejects_projects_outside_published_portfolio() -> None:
+    service, _, _ = make_service(RuntimePolicy(activationMode=ActivationMode.MANUAL))
+    session = visit(service, "portfolio-bound", ["allowed-project"])
+
+    try:
+        service.start(
+            PreviewAction(
+                requestId="unauthorized-launch",
+                portfolioId="portfolio-bound",
+                projectId="other-project",
+                visitorSessionId=session,
+            )
+        )
+    except PermissionError as error:
+        assert str(error) == "project is not allowed for this visitor session"
+    else:
+        raise AssertionError("session launched a project outside its allowed list")

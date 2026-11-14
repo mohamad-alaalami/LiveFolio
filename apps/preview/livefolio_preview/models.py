@@ -140,6 +140,7 @@ class PortfolioVisit(BaseModel):
 class VisitorSession(BaseModel):
     visitorSessionId: str
     portfolioId: str
+    allowedProjectIds: list[str]
     activeProjectId: str | None = None
     lastHeartbeatAt: datetime
     expiresAt: datetime

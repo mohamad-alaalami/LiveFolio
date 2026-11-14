@@ -17,6 +17,10 @@
 - Visiting triggers prewarm but does not mark every preview actively viewed.
   A project is active only while a live visitor session identifies it as
   `activeProjectId`.
+- Only the explicit Launch operation may start a stopped preview. A heartbeat
+  only renews an already-running project and returns a conflict if it stopped.
+- Each visitor session is bound to the ordered eligible project IDs supplied by
+  the validated published portfolio. Launch and heartbeat reject other IDs.
 
 ## Proposed private endpoints
 

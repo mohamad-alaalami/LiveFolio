@@ -61,6 +61,10 @@ def visitor_heartbeat(heartbeat: VisitorHeartbeat) -> VisitorSession:
         return service.heartbeat(heartbeat)
     except LookupError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
+    except PermissionError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except RuntimeError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @app.delete("/v1/portfolios/{portfolio_id}/visitor-sessions/{session_id}", status_code=204)
@@ -76,7 +80,9 @@ def start_preview(action: PreviewAction) -> PreviewStatus:
     except LookupError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except PermissionError as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        if str(error) == "preview runtime is disabled":
+            raise HTTPException(status_code=503, detail=str(error)) from error
+        raise HTTPException(status_code=403, detail=str(error)) from error
     except RuntimeError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except ValueError as error:
