@@ -554,3 +554,23 @@ does not duplicate the audit event.
 For Dokmak, apply migration `0004_portfolio_audit` to the platform PostgreSQL
 database before deploying. The existing uncached admin and public API routing
 covers these endpoints. No preview service or IAM changes are required.
+
+### Admin deployments (A25, issue #37)
+
+The **Deployments** page lists build attempts newest first. It refreshes known
+pending jobs using Hijazi's build status endpoint and identifies entries
+whose live status is unavailable. Open a deployment to see the last recorded
+state and any safe failure reason supplied by the preview service.
+
+The admin-only retry action creates a linked attempt from the latest failed
+build of a live project. It reuses the failed build's saved configuration,
+including its repository revision field. A branch reference can resolve to a
+new commit. A repeated request resumes the same retry if submission did not
+finish. The old build stays in history, the retry records the admin identity,
+and a failed retry preserves the current image.
+
+For Dokmak, apply PostgreSQL migration `0005_deployment_retry` before deployment.
+Use the existing uncached admin API routing and private IAM-signed
+`GET /v1/deployments/{jobId}` and `POST /v1/deployments` operations. No new AWS
+resources or preview routes are needed. Live end-to-end verification depends
+on J05.

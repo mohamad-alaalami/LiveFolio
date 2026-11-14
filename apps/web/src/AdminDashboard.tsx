@@ -3,7 +3,6 @@ import { adminPath, adminSections } from './adminNavigation.js';
 import { publicPortfolioUrl } from './Publication';
 
 type Records = {
-  deployments: { id: string; name: string | null; portfolio: string; commit: string | null; current: boolean }[];
   counts: Record<string, number>;
   projects: { id: string; name: string | null; portfolio: string; kind: string; deployed: boolean }[];
 };
@@ -76,6 +75,7 @@ export function AdminDashboard({ token, section, follow }: {
         <p>Monitoring data is unavailable.</p>
       </section>
       : section === 'overview' ? <AdminOverview token={token} />
+      : section === 'deployments' ? <AdminDeployments token={token} />
       : section === 'users' ? <AdminUsers token={token} />
       : current ? <AdminRecords key={section} token={token} section={section} title={current[1]} />
       : <h2>Admin page not found.</h2>}
@@ -264,6 +264,132 @@ function AdminUsers({ token }: { token: string }) {
   </section>;
 }
 
+type Deployment = {
+  id: string;
+  name: string | null;
+  portfolio: string;
+  createdAt: string;
+  commit: string | null;
+  state: string | null;
+  current: boolean;
+  retryOf: string | null;
+  statusUnavailable: boolean;
+};
+type DeploymentDetails = Deployment & {
+  failureReason: string | null;
+  canRetry: boolean;
+};
+type DeploymentPage = { items: Deployment[]; hasMore: boolean };
+
+function AdminDeployments({ token }: { token: string }) {
+  const [page, setPage] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [history, setHistory] = useState<DeploymentPage>();
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState<string>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setHistory(undefined);
+    setError('');
+    adminRequest<DeploymentPage>(token, `/deployments?offset=${page * 25}`, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setHistory(result); })
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [token, page, revision]);
+
+  return <section className="admin-panel">
+    <h2>Deployments</h2>
+    {error ? <><p role="alert">{error}</p><button type="button" onClick={() => setRevision(value => value + 1)}>Reload history</button></>
+      : !history ? <p role="status">Loading deployment history…</p>
+      : history.items.length === 0 ? <p>No deployments on this page.</p>
+      : <ul className="admin-user-list">
+        {history.items.map(entry => <li key={entry.id}>
+          <strong>{entry.name || 'Untitled project'}</strong> · {entry.portfolio}
+          <p>{buildLabels[entry.state ?? ''] ?? 'Status unavailable'}{entry.current && ' · Current image'}
+            {entry.statusUnavailable && ' · Live status unavailable'}</p>
+          <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
+          <div className="record-actions">
+            <button type="button" className="button button-outline" aria-expanded={selected === entry.id}
+              onClick={() => setSelected(selected === entry.id ? undefined : entry.id)}>
+              {selected === entry.id ? 'Hide details' : 'View details'}
+            </button>
+          </div>
+          {selected === entry.id && <DeploymentStatus key={entry.id} token={token} id={entry.id} onChange={retryId => {
+            setSelected(retryId);
+            setPage(0);
+            setRevision(value => value + 1);
+          }} />}
+        </li>)}
+      </ul>}
+    <div className="record-actions">
+      <button type="button" disabled={page === 0 || !history} onClick={() => {
+        setSelected(undefined);
+        setPage(value => value - 1);
+      }}>Previous</button>
+      <span>Page {page + 1}</span>
+      <button type="button" disabled={!history?.hasMore} onClick={() => {
+        setSelected(undefined);
+        setPage(value => value + 1);
+      }}>Next</button>
+      <button type="button" disabled={!history} onClick={() => setRevision(value => value + 1)}>Refresh history</button>
+    </div>
+  </section>;
+}
+
+function DeploymentStatus({ token, id, onChange }: { token: string; id: string; onChange: (retryId: string) => void }) {
+  const [details, setDetails] = useState<DeploymentDetails>();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmRetry, setConfirmRetry] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const path = '/deployments/' + id;
+  useEffect(() => {
+    const controller = new AbortController();
+    setDetails(undefined);
+    setError('');
+    adminRequest<DeploymentDetails>(token, path, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setDetails(result); })
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [token, path, revision]);
+
+  async function retry() {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await adminRequest<{ id: string }>(token, path + '/retry', { method: 'POST' });
+      onChange(result.id);
+    } catch (error) {
+      setError((error as { status?: number }).status === 409
+        ? 'This deployment is no longer eligible for retry. Refresh its status.'
+        : (error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="admin-controls">
+    {error && <p role="alert">{error}</p>}
+    {details ? <>
+      <p role="status">{buildLabels[details.state ?? ''] ?? 'Status unavailable'}{details.current && ' · Current image'}</p>
+      {details.commit && <p>Commit <code>{details.commit.slice(0, 12)}</code></p>}
+      {details.retryOf && <p>Retry of <code>{details.retryOf}</code></p>}
+      {details.state === 'FAILED' && <p>{details.failureReason || 'The build failed.'}</p>}
+      {details.statusUnavailable && <p>Live status unavailable. Showing the last recorded status.</p>}
+      {details.canRetry && (confirmRetry ? <>
+        <button type="button" disabled={busy} onClick={() => void retry()}>Confirm retry</button>{' '}
+        <button type="button" disabled={busy} onClick={() => setConfirmRetry(false)}>Cancel</button>
+      </> : <button type="button" onClick={() => setConfirmRetry(true)}>Retry build</button>)}
+    </> : !error && <p role="status">Checking deployment status…</p>}
+    {busy && <p role="status">Submitting retry…</p>}
+    {(details || error) && <button type="button" disabled={busy} onClick={() => {
+      setConfirmRetry(false);
+      setRevision(value => value + 1);
+    }}>Refresh status</button>}
+  </div>;
+}
+
 function AdminRecords({ token, section, title }: { token: string; section: Section; title: string }) {
   const [overview, setOverview] = useState<Records>();
   const [overviewError, setOverviewError] = useState('');
@@ -282,7 +408,7 @@ function AdminRecords({ token, section, title }: { token: string; section: Secti
 
   const projects = overview?.projects ?? [];
   const counts = overview?.counts;
-  const total = section === 'deployments' ? counts?.deployments : counts?.projects;
+  const total = counts?.projects;
   return <section className="admin-panel">
     <h2>{title}</h2>
     {overviewError ? <><p role="alert">{overviewError}</p>
@@ -294,14 +420,6 @@ function AdminRecords({ token, section, title }: { token: string; section: Secti
           <ul>{projects.filter(project => project.kind === 'live').map(project => <li key={project.id}>
             <strong>{project.name || 'Untitled project'}</strong> · {project.portfolio}
             <PreviewControls token={token} projectId={project.id} deployed={project.deployed} />
-          </li>)}</ul>
-        </>}
-        {section === 'deployments' && <>
-          {overview.deployments.length === 0 && <p>No deployments on this page.</p>}
-          <ul>{overview.deployments.map(deployment => <li key={deployment.id}>
-            <strong>{deployment.name || 'Untitled project'}</strong> · {deployment.portfolio}
-            {deployment.commit && <> · <code>{deployment.commit.slice(0, 12)}</code></>}
-            {deployment.current && ' · Current image'}
           </li>)}</ul>
         </>}
         <div className="record-actions">
