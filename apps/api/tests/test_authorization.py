@@ -1,0 +1,131 @@
+import json
+from time import time
+from typing import Annotated
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import Depends
+from fastapi.testclient import TestClient
+
+from authorization import CognitoTokenVerifier, Identity, authenticated_identity, require_admin
+from main import create_app
+
+
+ISSUER = "https://issuer.example.test/pool"
+
+
+@pytest.fixture(scope="module")
+def key():
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+@pytest.fixture
+def verifier(key, monkeypatch):
+    verifier = CognitoTokenVerifier(ISSUER, "web-client", "test-admins")
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+    jwk.update(kid="test-key", alg="RS256")
+    monkeypatch.setattr(verifier.keys, "fetch_data", lambda: {"keys": [jwk]})
+    return verifier
+
+
+@pytest.fixture
+def token(key):
+    def sign(**overrides):
+        now = int(time())
+        claims = {
+            "iss": ISSUER, "sub": "developer", "client_id": "web-client",
+            "token_use": "access", "iat": now - 30, "exp": now + 300,
+        }
+        return jwt.encode(
+            claims | overrides, key, algorithm="RS256", headers={"kid": "test-key"}
+        )
+
+    return sign
+
+
+def build_test_client(verifier):
+    app = create_app(verifier)
+
+    @app.get("/test/identity")
+    def identity(user: Annotated[Identity, Depends(authenticated_identity)], count: int):
+        return {"subject": user.subject, "count": count}
+
+    @app.get("/test/admin")
+    def admin(_user: Annotated[Identity, Depends(require_admin)]):
+        return {"ok": True}
+
+    @app.get("/test/failure")
+    def failure():
+        raise RuntimeError("private details")
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+def auth_header(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_valid_developer_and_admin(verifier, token):
+    client = build_test_client(verifier)
+    developer = auth_header(token())
+    administrator = auth_header(token(**{"cognito:groups": ["test-admins"]}))
+
+    assert client.get("/test/identity?count=1", headers=developer).json() == {
+        "subject": "developer", "count": 1
+    }
+    denied = client.get("/test/admin", headers=developer)
+    assert denied.status_code == 403
+    assert denied.json()["error"]["code"] == "forbidden"
+    assert client.get("/test/admin", headers=administrator).status_code == 200
+
+
+@pytest.mark.parametrize("claims", [
+    {"client_id": "wrong-client"},
+    {"iss": "https://wrong.example.test"},
+    {"token_use": "id"},
+    {"exp": 0},
+    {"cognito:groups": "test-admins"},
+    {"sub": ""},
+    {"iat": None},
+    {"exp": float("inf")},
+])
+def test_invalid_token_claims_are_rejected(verifier, token, claims):
+    response = build_test_client(verifier).get("/test/admin", headers=auth_header(token(**claims)))
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_missing_and_forged_credentials(verifier):
+    client = build_test_client(verifier)
+    forged_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    now = int(time())
+    forged_token = jwt.encode(
+        {"iss": ISSUER, "sub": "developer", "iat": now, "exp": now + 300,
+         "token_use": "access", "client_id": "web-client"},
+        forged_key, algorithm="RS256", headers={"kid": "test-key"},
+    )
+
+    for headers in ({}, auth_header("broken.token"), auth_header(forged_token)):
+        response = client.get("/test/admin", headers=headers)
+        assert response.status_code == 401
+        assert response.json()["error"]["code"] == "unauthorized"
+
+
+def test_errors_use_same_shape_and_hide_internal_details(verifier, token):
+    client = build_test_client(verifier)
+    invalid = client.get("/test/identity?count=wrong", headers=auth_header(token()))
+    assert invalid.status_code == 422
+    assert invalid.json()["error"]["code"] == "validation_error"
+
+    failure = client.get("/test/failure")
+    assert failure.status_code == 500
+    assert failure.json()["error"]["code"] == "internal_error"
+    assert "private details" not in failure.text
+
+
+def test_missing_configuration_fails_closed():
+    client = build_test_client(None)
+    assert client.get("/health").status_code == 200
+    response = client.get("/test/admin", headers=auth_header("any-value"))
+    assert response.status_code == 503

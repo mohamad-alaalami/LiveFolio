@@ -206,3 +206,23 @@ def test_two_slot_sequence_keeps_only_current_and_previous(db):
     assert read_published(db, "owner") == {"title": "D"}
     assert rollback_publication(db, owner, portfolio)
     assert read_published(db, "owner") == {"title": "C"}
+
+
+def test_portfolio_owner_uses_verified_identity(db):
+    from fastapi import HTTPException
+
+    from authorization import Identity, require_portfolio_owner
+
+    owner = create_user(db, "owner")
+    portfolio = create_portfolio(db, owner, "owner")
+    issuer = "https://issuer.example.test/pool"
+    assert require_portfolio_owner(db, Identity(issuer, "owner", False), portfolio) == owner
+
+    for identity in (
+        Identity(issuer, "stranger", False),
+        Identity(issuer, "stranger", True),
+        Identity("https://another.example.test/pool", "owner", False),
+    ):
+        with pytest.raises(HTTPException) as denied:
+            require_portfolio_owner(db, identity, portfolio)
+        assert denied.value.status_code == 404

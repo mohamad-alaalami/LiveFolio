@@ -8,3 +8,5 @@
 !migrations/env.py
 !migrations/versions/*.py
 !portfolio_storage.py
+!api_errors.py
+!authorization.py

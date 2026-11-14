@@ -150,6 +150,27 @@ The same migration can run as an explicit release step using the approved
 database connection. From the built API image, the migration command is
 `python -m alembic upgrade head`. The API does not run migrations on startup.
 
+### API authorization (A03)
+
+Protected routes can use the FastAPI `authenticated_identity` or
+`require_admin` dependency. The portfolio owner check looks up the verified
+Cognito identity in PostgreSQL. Pass the returned owner ID into owner-scoped
+database operations. Admin access uses a separate dependency.
+
+The local configuration names proposed for the team to review are
+`COGNITO_ISSUER`, `COGNITO_CLIENT_ID`, and `COGNITO_ADMIN_GROUP`.
+Set all three together using the approved Cognito configuration. A03 uses
+signed Cognito access tokens and denies protected requests when the verifier
+is unconfigured. The public health endpoint remains available.
+
+Missing or invalid credentials return 401. A signed-in developer attempting
+an admin action receives 403. An owner-only lookup returns 404 for both missing
+and inaccessible portfolios. Errors use an object with `error.code` and
+`error.message`. The exact group mapping, token audience or scope requirements,
+and error format need review before client integration. The verifier caches
+the signing keys for five minutes. A newly rotated key can be rejected until
+the cache expires.
+
 ### A01 draft interfaces
 
 | Item | Proposed value |
