@@ -2,6 +2,11 @@ import React, { useEffect, useState } from 'react';
 
 const publicationPath = '/api/portfolio/publication';
 
+export function publicPortfolioUrl(subdomain: string) {
+  const suffix = import.meta.env.VITE_PORTFOLIO_DOMAIN;
+  return suffix ? `https://${subdomain}.${suffix}/` : `/p/${subdomain}`;
+}
+
 export function PublicationControls({ token, pending }: { token: string; pending: boolean }) {
   const [state, setState] = useState<{ published: boolean; subdomain: string; canRollback: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -48,8 +53,7 @@ export function PublicationControls({ token, pending }: { token: string; pending
     }
   }
 
-  const suffix = import.meta.env.VITE_PORTFOLIO_DOMAIN;
-  const publicUrl = state && (suffix ? `https://${state.subdomain}.${suffix}/` : `/p/${state.subdomain}`);
+  const publicUrl = state && publicPortfolioUrl(state.subdomain);
   return <div className="record-actions">
     {state ? <>
       <button type="button" className="button button-primary" disabled={busy || pending}

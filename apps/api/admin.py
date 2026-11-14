@@ -208,6 +208,72 @@ def overview_summary(db: Database, response: Response):
     }
 
 
+class PortfolioVisibility(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    disabled: bool
+
+
+@router.get("/users")
+def list_users(
+    db: Database, response: Response,
+    q: Annotated[str, Query(max_length=128)] = "",
+    status: Literal["all", "published", "disabled", "unpublished", "no-portfolio"] = "all",
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    response.headers["Cache-Control"] = "no-store"
+    status_filter = {
+        "all": "TRUE",
+        "published": "p.is_published AND NOT p.is_disabled",
+        "disabled": "p.is_disabled",
+        "unpublished": "NOT p.is_published AND NOT p.is_disabled",
+        "no-portfolio": "p.id IS NULL",
+    }[status]
+    term = q.strip()
+    rows = db.execute(f"""
+        SELECT u.id, u.cognito_subject, p.id, p.subdomain, p.is_published, p.is_disabled
+        FROM users u LEFT JOIN portfolios p ON p.owner_id = u.id
+        WHERE ({status_filter})
+          AND (%s = '' OR strpos(lower(u.cognito_subject), lower(%s)) > 0
+               OR strpos(lower(p.subdomain), lower(%s)) > 0)
+        ORDER BY p.subdomain NULLS LAST, u.id LIMIT %s OFFSET %s
+    """, (term, term, term, limit + 1, offset)).fetchall()
+
+    return {
+        "items": [
+            {"id": user_id, "subject": subject, "portfolio": (
+                {"id": portfolio_id, "subdomain": subdomain, "published": published, "disabled": disabled}
+                if portfolio_id is not None else None
+            )}
+            for user_id, subject, portfolio_id, subdomain, published, disabled in rows[:limit]
+        ],
+        "hasMore": len(rows) > limit,
+    }
+
+
+@router.put("/portfolios/{portfolio_id}/visibility")
+def set_portfolio_visibility(portfolio_id: UUID, body: PortfolioVisibility, admin: Admin, db: Database,
+                             response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    # Serialize admin actions and owner publication changes on the same row.
+    row = db.execute("""
+        SELECT subdomain, is_published, is_disabled
+        FROM portfolios WHERE id = %s FOR UPDATE
+    """, (portfolio_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404)
+    subdomain, published, disabled = row
+    if disabled != body.disabled:
+        if body.disabled and not published:
+            raise HTTPException(409)
+        db.execute("UPDATE portfolios SET is_disabled = %s WHERE id = %s", (body.disabled, portfolio_id))
+        db.execute("""
+            INSERT INTO portfolio_audit_events (portfolio_id, actor_issuer, actor_subject, action)
+            VALUES (%s, %s, %s, %s)
+        """, (portfolio_id, admin.issuer, admin.subject, "DISABLED" if body.disabled else "RESTORED"))
+    return {"id": portfolio_id, "subdomain": subdomain, "published": published, "disabled": body.disabled}
+
+
 def read_policy(method, body=None):
     try:
         return RuntimePolicy.model_validate(preview_request(method, "/v1/runtime-policy", body))

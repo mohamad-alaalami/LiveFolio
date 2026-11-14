@@ -195,7 +195,7 @@ def test_every_admin_route_checks_the_signed_role_before_accessing_services(veri
                     and route.path.startswith("/api/admin/")]
     assert admin_routes
     for route in admin_routes:
-        path = route.path.format(project_id=uuid4())
+        path = route.path.format(**{name: uuid4() for name in route.param_convertors})
         for method in route.methods:
             for headers, expected in (({}, 401), (developer, 403), (expired_admin, 401)):
                 result = client.request(method, path, headers=headers, json={})

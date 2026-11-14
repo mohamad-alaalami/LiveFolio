@@ -1,10 +1,10 @@
 import React, { useEffect, useState, type MouseEvent } from 'react';
 import { adminPath, adminSections } from './adminNavigation.js';
+import { publicPortfolioUrl } from './Publication';
 
 type Records = {
   deployments: { id: string; name: string | null; portfolio: string; commit: string | null; current: boolean }[];
   counts: Record<string, number>;
-  portfolios: { id: string; subdomain: string; published: boolean; disabled: boolean }[];
   projects: { id: string; name: string | null; portfolio: string; kind: string; deployed: boolean }[];
 };
 
@@ -47,7 +47,11 @@ async function adminRequest<T>(token: string, path: string, options: RequestInit
     headers: { Authorization: `Bearer ${token}`, ...(options.body && { 'Content-Type': 'application/json' }) },
   });
   if (response.status === 401 || response.status === 403) throw new Error('Sign in with an admin account.');
-  if (!response.ok) throw new Error('This operation is unavailable. Try again or check the service connection.');
+  if (!response.ok) {
+    throw Object.assign(new Error('This operation is unavailable. Try again or check the service connection.'), {
+      status: response.status,
+    });
+  }
   return response.json();
 }
 
@@ -72,6 +76,7 @@ export function AdminDashboard({ token, section, follow }: {
         <p>Monitoring data is unavailable.</p>
       </section>
       : section === 'overview' ? <AdminOverview token={token} />
+      : section === 'users' ? <AdminUsers token={token} />
       : current ? <AdminRecords key={section} token={token} section={section} title={current[1]} />
       : <h2>Admin page not found.</h2>}
   </main>;
@@ -131,6 +136,134 @@ export function AdminSummary({ summary }: { summary: Overview }) {
   </>;
 }
 
+const userPageSize = 25;
+type ManagedPortfolio = { id: string; subdomain: string; published: boolean; disabled: boolean };
+type UserPage = {
+  items: { id: string; subject: string; portfolio: ManagedPortfolio | null }[];
+  hasMore: boolean;
+};
+
+function AdminUsers({ token }: { token: string }) {
+  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState({ q: '', status: 'all', page: 0, revision: 0 });
+  const [result, setResult] = useState<UserPage>();
+  const [confirmation, setConfirmation] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  function load(settings: Partial<typeof filters> = {}) {
+    setConfirmation(undefined);
+    setError('');
+    setResult(undefined);
+    setFilters(current => ({ ...current, ...settings, revision: current.revision + 1 }));
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      q: filters.q, status: filters.status, offset: String(filters.page * userPageSize),
+      limit: String(userPageSize),
+    });
+    adminRequest<UserPage>(token, '/users?' + params, { signal: controller.signal })
+      .then(data => {
+        if (controller.signal.aborted) return;
+        if (data.items.length === 0 && filters.page > 0) {
+          setFilters(current => ({ ...current, page: current.page - 1 }));
+          return;
+        }
+        setResult(data);
+      })
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [token, filters]);
+
+  async function change(portfolio: ManagedPortfolio) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await adminRequest<ManagedPortfolio>(token, `/portfolios/${portfolio.id}/visibility`, {
+        method: 'PUT', body: JSON.stringify({ disabled: !portfolio.disabled }),
+      });
+      setNotice(`${updated.subdomain} ${updated.disabled ? 'was disabled' : 'was restored'}.`);
+      load();
+    } catch (error) {
+      if ((error as { status?: number }).status === 409) {
+        setNotice('Only published portfolios can be disabled. The list has been refreshed.');
+        load();
+      } else {
+        setError((error as Error).message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="admin-panel">
+    <h2>Users and portfolios</h2>
+    <form className="admin-user-filters" onSubmit={event => {
+      event.preventDefault();
+      setNotice('');
+      load({ q: query.trim(), page: 0 });
+    }}>
+      <label>Search users or portfolios
+        <input type="search" maxLength={128} value={query} onChange={event => setQuery(event.target.value)} />
+      </label>
+      <label>Portfolio status
+        <select value={filters.status} disabled={busy} onChange={event => {
+          setNotice('');
+          load({ q: query.trim(), status: event.target.value, page: 0 });
+        }}>
+          <option value="all">All</option>
+          <option value="published">Published</option>
+          <option value="disabled">Disabled</option>
+          <option value="unpublished">Unpublished</option>
+          <option value="no-portfolio">No portfolio</option>
+        </select>
+      </label>
+      <button type="submit" disabled={busy} className="button button-outline">Search</button>
+    </form>
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert">{error}</p>}
+    {!result ? error ? <button type="button" onClick={() => load()}>Retry</button>
+      : <p role="status">Loading users…</p> : <>
+      {result.items.length === 0 ? <p>No users match these filters.</p> : <ul className="admin-user-list">
+        {result.items.map(({ id, subject, portfolio }) => <li key={id}>
+          <strong>{portfolio?.subdomain || 'No portfolio'}</strong>
+          <p>User ID <code>{subject}</code></p>
+          {portfolio && <>
+            <p>{portfolio.disabled ? 'Disabled' : portfolio.published ? 'Published' : 'Unpublished'}</p>
+            <a href={publicPortfolioUrl(portfolio.subdomain)} target="_blank" rel="noreferrer">
+              {publicPortfolioUrl(portfolio.subdomain)}
+            </a>
+            {(portfolio.disabled || portfolio.published) && <div className="record-actions">
+              {confirmation === portfolio.id ? <>
+                <button type="button" className="button button-primary" disabled={busy}
+                  onClick={() => void change(portfolio)}>
+                  Confirm {portfolio.disabled ? 'restore' : 'disable'} {portfolio.subdomain}
+                </button>
+                <button type="button" className="button button-outline" disabled={busy}
+                  onClick={() => setConfirmation(undefined)}>Cancel</button>
+              </> : <button type="button" className="button button-outline" disabled={busy}
+                onClick={() => { setError(''); setConfirmation(portfolio.id); }}>
+                {portfolio.disabled ? 'Restore' : 'Disable'} {portfolio.subdomain}
+              </button>}
+            </div>}
+          </>}
+        </li>)}
+      </ul>}
+      <div className="record-actions">
+        <button type="button" disabled={busy || filters.page === 0}
+          onClick={() => load({ page: filters.page - 1 })}>Previous</button>
+        <span>Page {filters.page + 1}</span>
+        <button type="button" disabled={busy || !result.hasMore}
+          onClick={() => load({ page: filters.page + 1 })}>Next</button>
+      </div>
+    </>}
+  </section>;
+}
+
 function AdminRecords({ token, section, title }: { token: string; section: Section; title: string }) {
   const [overview, setOverview] = useState<Records>();
   const [overviewError, setOverviewError] = useState('');
@@ -149,20 +282,12 @@ function AdminRecords({ token, section, title }: { token: string; section: Secti
 
   const projects = overview?.projects ?? [];
   const counts = overview?.counts;
-  const total = section === 'users' ? counts?.portfolios
-    : section === 'deployments' ? counts?.deployments : counts?.projects;
+  const total = section === 'deployments' ? counts?.deployments : counts?.projects;
   return <section className="admin-panel">
     <h2>{title}</h2>
     {overviewError ? <><p role="alert">{overviewError}</p>
       <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></>
       : !overview ? <p role="status">Loading {title.toLowerCase()}…</p> : <>
-        {section === 'users' && <>
-          <h3>Portfolios</h3>
-          {overview.portfolios.length === 0 && <p>No portfolios on this page.</p>}
-          <ul>{overview.portfolios.map(portfolio => <li key={portfolio.id}>
-            <strong>{portfolio.subdomain}</strong> · {portfolio.disabled ? 'Disabled' : portfolio.published ? 'Published' : 'Draft'}
-          </li>)}</ul>
-        </>}
         {section === 'containers' && <>
           <h3>Live projects</h3>
           {!projects.some(project => project.kind === 'live') && <p>No live projects on this page.</p>}
