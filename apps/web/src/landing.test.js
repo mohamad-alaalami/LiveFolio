@@ -199,3 +199,11 @@ test('admin overview distinguishes zero from an unavailable runtime count', asyn
   const empty = renderToStaticMarkup(createElement(AdminSummary, { summary: { ...counts, recentActivity: [] } }));
   assert.match(empty, /No deployments yet/);
 });
+
+test('admin container runtime displays zero, elapsed time and unavailable status distinctly', async () => {
+  const { formatRuntime } = await vite.ssrLoadModule('/src/AdminDashboard.tsx');
+  assert.equal(formatRuntime(null), 'Unavailable');
+  assert.equal(formatRuntime(0), '0s');
+  assert.equal(formatRuntime(63), '1m 3s');
+  assert.equal(formatRuntime(3660), '1h 1m');
+});

@@ -2,11 +2,6 @@ import React, { useEffect, useState, type MouseEvent } from 'react';
 import { adminPath, adminSections } from './adminNavigation.js';
 import { publicPortfolioUrl } from './Publication';
 
-type Records = {
-  counts: Record<string, number>;
-  projects: { id: string; name: string | null; portfolio: string; kind: string; deployed: boolean }[];
-};
-
 type Overview = {
   users: number;
   publishedPortfolios: number;
@@ -61,7 +56,6 @@ export function AdminDashboard({ token, section, follow }: {
   section: Section;
   follow: (event: MouseEvent<HTMLAnchorElement>, to: string) => void;
 }) {
-  const current = adminSections.find(([key]) => key === section);
   return <main id="main" className="shell admin-dashboard">
     <h1>Admin dashboard</h1>
     <nav className="admin-navigation" aria-label="Admin sections">
@@ -77,7 +71,7 @@ export function AdminDashboard({ token, section, follow }: {
       : section === 'overview' ? <AdminOverview token={token} />
       : section === 'deployments' ? <AdminDeployments token={token} />
       : section === 'users' ? <AdminUsers token={token} />
-      : current ? <AdminRecords key={section} token={token} section={section} title={current[1]} />
+      : section === 'containers' ? <AdminContainers token={token} />
       : <h2>Admin page not found.</h2>}
   </main>;
 }
@@ -390,78 +384,114 @@ function DeploymentStatus({ token, id, onChange }: { token: string; id: string; 
   </div>;
 }
 
-function AdminRecords({ token, section, title }: { token: string; section: Section; title: string }) {
-  const [overview, setOverview] = useState<Records>();
-  const [overviewError, setOverviewError] = useState('');
+type Container = {
+  projectId: string;
+  project: string | null;
+  portfolio: string;
+  owner: string;
+  state: 'STARTING' | 'HEALTH_CHECKING' | 'READY' | 'STOPPING';
+  previewSessionId: string | null;
+  runtimeSeconds: number | null;
+};
+
+const containerLabels = {
+  STARTING: 'Starting', HEALTH_CHECKING: 'Checking health', READY: 'Ready', STOPPING: 'Stopping',
+};
+const containerPageSize = 12;
+
+export function formatRuntime(seconds: number | null) {
+  if (seconds === null) return 'Unavailable';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  if (hours) return `${hours}h ${minutes}m`;
+  return minutes ? `${minutes}m ${seconds % 60}s` : `${seconds}s`;
+}
+
+function AdminContainers({ token }: { token: string }) {
+  const [data, setData] = useState<{ items: Container[]; hasMore: boolean }>();
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
+  const [loadError, setLoadError] = useState('');
+  const [stopError, setStopError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [selected, setSelected] = useState<string>();
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const request = new AbortController();
-    setOverview(undefined);
-    setOverviewError('');
-    adminRequest<Records>(token, `/overview?offset=${page * 25}`, { signal: request.signal })
-      .then(result => { if (!request.signal.aborted) setOverview(result); })
-      .catch(error => { if (!request.signal.aborted) setOverviewError(error.message); });
+    setData(undefined);
+    setLoadError('');
+    adminRequest<{ items: Container[]; hasMore: boolean }>(
+      token, `/containers?offset=${page * containerPageSize}`, { signal: request.signal },
+    ).then(result => { if (!request.signal.aborted) setData(result); })
+      .catch(error => { if (!request.signal.aborted) setLoadError(error.message); });
     return () => request.abort();
   }, [token, page, revision]);
 
-  const projects = overview?.projects ?? [];
-  const counts = overview?.counts;
-  const total = counts?.projects;
-  return <section className="admin-panel">
-    <h2>{title}</h2>
-    {overviewError ? <><p role="alert">{overviewError}</p>
-      <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></>
-      : !overview ? <p role="status">Loading {title.toLowerCase()}…</p> : <>
-        {section === 'containers' && <>
-          <h3>Live projects</h3>
-          {!projects.some(project => project.kind === 'live') && <p>No live projects on this page.</p>}
-          <ul>{projects.filter(project => project.kind === 'live').map(project => <li key={project.id}>
-            <strong>{project.name || 'Untitled project'}</strong> · {project.portfolio}
-            <PreviewControls token={token} projectId={project.id} deployed={project.deployed} />
-          </li>)}</ul>
-        </>}
-        <div className="record-actions">
-          <button type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
-          <span>Page {page + 1}</span>
-          <button type="button" disabled={(page + 1) * 25 >= (total ?? 0)}
-            onClick={() => setPage(value => value + 1)}>Next</button>
-        </div>
-      </>}
-  </section>;
-}
+  function refresh() {
+    setSelected(undefined);
+    setStopError('');
+    setRevision(value => value + 1);
+  }
 
-function PreviewControls({ token, projectId, deployed }: { token: string; projectId: string; deployed: boolean }) {
-  const [state, setState] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [confirmStop, setConfirmStop] = useState(false);
-
-  async function run(stop: boolean) {
+  async function stop(item: Container) {
     setBusy(true);
-    setError('');
-    setConfirmStop(false);
+    setNotice('');
+    setStopError('');
     try {
-      const result = await adminRequest<{ state: string }>(token,
-        `/projects/${projectId}/${stop ? 'stop' : 'preview'}`,
-        { method: stop ? 'POST' : 'GET' });
-      setState(result.state);
+      const result = await adminRequest<{ state: string }>(token, `/projects/${item.projectId}/stop`, {
+        method: 'POST',
+        body: JSON.stringify({ previewSessionId: item.previewSessionId }),
+      });
+      setNotice(`${item.project || item.portfolio}: ${result.state === 'STOPPED' ? 'Preview stopped.' : 'Preview is stopping.'}`);
+      refresh();
     } catch (error) {
-      setError((error as Error).message);
+      if ((error as { status?: number }).status === 409) {
+        refresh();
+        setStopError('That preview has changed. Check the refreshed list before trying again.');
+      } else {
+        setStopError((error as Error).message);
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  return <div className="admin-controls">
-    <p role="status">{busy ? 'Checking preview…' : state || (deployed ? 'Image deployed' : 'No deployment recorded')}</p>
-    <button type="button" disabled={busy} onClick={() => run(false)}>Check status</button>{' '}
-    {confirmStop ? <button type="button" disabled={busy} onClick={() => run(true)}>Confirm stop for all viewers</button>
-      : <button type="button" disabled={busy} onClick={() => setConfirmStop(true)}>Stop preview</button>}
-    {confirmStop && <button type="button" onClick={() => setConfirmStop(false)}>Cancel</button>}
-    {error && <p role="alert">{error}</p>}
-  </div>;
+  return <section className="admin-panel">
+    <div className="admin-overview-heading">
+      <h2>Containers</h2>
+      <button type="button" className="button button-outline" disabled={busy || (!data && !loadError)}
+        onClick={refresh}>{loadError ? 'Retry' : 'Refresh'}</button>
+    </div>
+    {notice && <p role="status">{notice}</p>}
+    {stopError && <p role="alert">{stopError}</p>}
+    {loadError ? <p role="alert">Could not check live preview status. Try again.</p>
+      : !data ? <p role="status">Checking live previews…</p> : <>
+      {data.items.length ? <ul className="admin-user-list">
+        {data.items.map(item => <li key={item.projectId}>
+          <strong>{item.project || 'Untitled project'}</strong> · {item.portfolio}
+          <p>Owner <code>{item.owner}</code></p>
+          <p>{containerLabels[item.state]} · Runtime {formatRuntime(item.runtimeSeconds)}</p>
+          {item.previewSessionId && item.state !== 'STOPPING' && <div className="record-actions">
+            {selected === item.projectId ? <>
+              <button type="button" className="button button-primary" disabled={busy}
+                onClick={() => void stop(item)}>Confirm stop for all viewers</button>
+              <button type="button" className="button button-outline" disabled={busy}
+                onClick={() => setSelected(undefined)}>Cancel</button>
+            </> : <button type="button" className="button button-outline" disabled={busy}
+              onClick={() => { setStopError(''); setSelected(item.projectId); }}>Stop preview</button>}
+          </div>}
+        </li>)}
+      </ul> : <p>No active previews on this page.</p>}
+      <div className="record-actions">
+        <button type="button" disabled={busy || page === 0}
+          onClick={() => { setSelected(undefined); setPage(value => value - 1); }}>Previous</button>
+        <span>Page {page + 1}</span>
+        <button type="button" disabled={busy || !data.hasMore}
+          onClick={() => { setSelected(undefined); setPage(value => value + 1); }}>Next</button>
+      </div>
+    </>}
+  </section>;
 }
 
 function PolicyEditor({ token }: { token: string }) {

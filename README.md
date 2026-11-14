@@ -574,3 +574,24 @@ Use the existing uncached admin API routing and private IAM-signed
 `GET /v1/deployments/{jobId}` and `POST /v1/deployments` operations. No new AWS
 resources or preview routes are needed. Live end-to-end verification depends
 on J05.
+
+### Admin live containers (A26, issue #38)
+
+The Containers page checks up to 12 deployed live projects per page against
+Hijazi's private preview status API. It shows active task-backed previews,
+their owner, project, readiness and time elapsed since the preview start
+reported by the service. Empty pages can occur when projects are stopped.
+A status lookup failure shows an error and a retry button.
+
+The admin Stop request includes the preview session displayed on the page.
+FastAPI serializes Stop against platform visit and Launch requests and refuses
+a session that has been replaced. It sends a stop for the selected project
+and writes the admin, target and request result to application logs.
+The existing private stop operation is project-scoped. J08 must enforce a
+session check at the preview service for protection from changes outside
+the platform lock. J10 should provide the bulk ECS-backed inventory and
+authoritative task timing. Both integrations require live AWS verification.
+
+For Dokmak, use the existing uncached admin API routing and approved IAM
+permissions for `GET /v1/previews/{projectId}` and `POST /v1/previews/stop`.
+Keep admin logs in the approved operational log destination.

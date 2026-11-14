@@ -67,3 +67,9 @@ def read_published_portfolio(db: Connection, subdomain: str) -> tuple[UUID, dict
 def read_published(db: Connection, subdomain: str) -> dict | None:
     row = read_published_portfolio(db, subdomain)
     return row[1] if row else None
+
+
+def lock_preview_operations(db: Connection, portfolio_id: UUID) -> None:
+    # Serialize visit/launch and admin stop across platform API processes.
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+               (f"public-preview:{portfolio_id}",))
