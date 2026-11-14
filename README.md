@@ -535,3 +535,22 @@ refresh. If a complete count cannot be verified, the corresponding card shows
 reads when J10 supplies bulk status. Dokmak can use the existing uncached admin
 API routing and IAM-signed GET permissions for `/v1/previews/{projectId}` and
 `/v1/deployments/{jobId}`. No new AWS resources are required.
+
+### Admin users and portfolios (A24, issue #36)
+
+The **Users** page searches platform user IDs and portfolio subdomains. Filter
+by portfolio status and use the listed URL to inspect a portfolio. The user
+list reads PostgreSQL and includes platform users without a portfolio. It
+does not query the Cognito user pool directly.
+
+`GET /api/admin/users` lists and filters users.
+`PUT /api/admin/portfolios/{portfolioId}/visibility` accepts a boolean
+`disabled` field. Disabling hides only that portfolio from public routes.
+Restoring makes its active published version visible again if the owner still
+has it published. Each change writes the admin identity, portfolio, action,
+and time to PostgreSQL in the same transaction. Repeating the same request
+does not duplicate the audit event.
+
+For Dokmak, apply migration `0004_portfolio_audit` to the platform PostgreSQL
+database before deploying. The existing uncached admin and public API routing
+covers these endpoints. No preview service or IAM changes are required.

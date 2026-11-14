@@ -1031,3 +1031,86 @@ def test_admin_summary_reports_current_counts_and_handles_missing_upstream(db, m
         limited = client.get(path, headers=admin).json()
         assert limited["runningPreviews"] is None
         assert limited["failedDeployments"] is None
+
+
+def test_admin_portfolio_filter_disable_restore_and_audit(database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    with psycopg.connect(dsn) as db:
+        owner = create_user(db, "a24-alice")
+        alice = create_portfolio(db, owner, "a24-alice")
+        publish_draft(db, owner, alice, {"name": "Original"})
+        publish_draft(db, owner, alice, {"name": "Published version"})
+        save_draft(db, owner, alice, {"name": "Private draft"})
+        other = create_user(db, "a24-bob")
+        bob = create_portfolio(db, other, "a24-bob")
+        publish_draft(db, other, bob, {"name": "Bob"})
+        draft = create_portfolio(db, create_user(db, "a24-draft"), "a24-draft")
+        no_portfolio = create_user(db, "a24-awaiting")
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, token == "admin-a24")
+
+    path = f"/api/admin/portfolios/{alice}/visibility"
+    public = "/api/public/portfolios/a24-alice"
+    other_public = "/api/public/portfolios/a24-bob"
+    headers = {"Authorization": "Bearer admin-a24"}
+    developer = {"Authorization": "Bearer a24-alice"}
+    with TestClient(create_app(TestVerifier())) as client:
+        def users(**params):
+            response = client.get("/api/admin/users", params={"q": "A24", **params}, headers=headers)
+            assert response.status_code == 200
+            assert response.headers["Cache-Control"] == "no-store"
+            return response.json()
+
+        assert client.get("/api/admin/users").status_code == 401
+        assert client.put(path, headers=developer, json={"disabled": True}).status_code == 403
+        assert client.put(path, headers=headers, json={"disabled": "true"}).status_code == 422
+        assert client.put(f"/api/admin/portfolios/{uuid4()}/visibility", headers=headers,
+                          json={"disabled": True}).status_code == 404
+        assert client.put(f"/api/admin/portfolios/{draft}/visibility", headers=headers,
+                          json={"disabled": True}).status_code == 409
+        assert [item["portfolio"]["id"] for item in users(status="published")["items"]] == [str(alice), str(bob)]
+        assert users(limit=1)["hasMore"]
+        assert users(limit=1, offset=1)["items"][0]["portfolio"]["id"] == str(bob)
+        assert users(q="a24-bob")["items"][0]["portfolio"]["subdomain"] == "a24-bob"
+        assert users(q="%")["items"] == []
+        assert users(status="no-portfolio")["items"] == [
+            {"id": str(no_portfolio), "subject": "a24-awaiting", "portfolio": None},
+        ]
+        assert client.get(public).json()["name"] == "Published version"
+
+        for _ in range(2):
+            disabled = client.put(path, headers=headers, json={"disabled": True})
+            assert disabled.json()["disabled"]
+            assert disabled.headers["Cache-Control"] == "no-store"
+        assert client.get(public).status_code == 404
+        assert client.get(other_public).json()["name"] == "Bob"
+        assert users(status="disabled")["items"][0]["portfolio"]["id"] == str(alice)
+        assert client.post("/api/portfolio/publication", headers=developer).status_code == 403
+
+        restored = client.put(path, headers=headers, json={"disabled": False})
+        assert restored.status_code == 200
+        assert restored.json()["disabled"] is False
+        assert client.get(public).json()["name"] == "Published version"
+        assert client.get(other_public).json()["name"] == "Bob"
+
+    with psycopg.connect(dsn) as db:
+        assert db.execute("""
+            SELECT actor_issuer, actor_subject, action
+            FROM portfolio_audit_events WHERE portfolio_id = %s ORDER BY created_at
+        """, (alice,)).fetchall() == [
+            ("https://issuer.example.test/pool", "admin-a24", "DISABLED"),
+            ("https://issuer.example.test/pool", "admin-a24", "RESTORED"),
+        ]
+        assert db.execute("SELECT count(*) FROM portfolio_audit_events WHERE portfolio_id = %s",
+                          (bob,)).fetchone() == (0,)
+        assert db.execute("SELECT draft->>'name', published_1->>'name', active_slot FROM portfolios WHERE id = %s",
+                          (alice,)).fetchone() == ("Private draft", "Original", 2)
