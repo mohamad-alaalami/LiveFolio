@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars only after the team confirms the AWS region.
+aws_region  = "UNDEFINED"
+environment = "dev"
+
+tags = {
+  Owner = "HasanHijazi"
+}
