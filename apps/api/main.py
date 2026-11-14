@@ -13,6 +13,7 @@ from image_assets import router as image_assets_router
 from project_editor import router as project_editor_router
 from project_builds import router as project_builds_router
 from project_variables import router as project_variables_router
+from public_previews import router as public_previews_router
 from publication import router as publication_router
 from record_sections import router as record_sections_router
 
@@ -23,6 +24,7 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     install_error_handlers(app)
     app.include_router(admin_router)
     app.include_router(portfolio_entry_router)
+    app.include_router(public_previews_router)
     app.include_router(publication_router)
     app.include_router(personal_draft_router)
     app.include_router(record_sections_router)

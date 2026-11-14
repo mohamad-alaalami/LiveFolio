@@ -52,13 +52,18 @@ def rollback_publication(db: Connection, owner_id: UUID, portfolio_id: UUID) -> 
     return result.rowcount == 1
 
 
-def read_published(db: Connection, subdomain: str) -> dict | None:
+def read_published_portfolio(db: Connection, subdomain: str) -> tuple[UUID, dict] | None:
     row = db.execute(
         """
-        SELECT CASE active_slot WHEN 1 THEN published_1 WHEN 2 THEN published_2 END
+        SELECT id, CASE active_slot WHEN 1 THEN published_1 WHEN 2 THEN published_2 END
         FROM portfolios
         WHERE subdomain = %s AND is_published AND NOT is_disabled
         """,
         (subdomain,),
     ).fetchone()
-    return row[0] if row is not None else None
+    return row if row is not None and row[1] is not None else None
+
+
+def read_published(db: Connection, subdomain: str) -> dict | None:
+    row = read_published_portfolio(db, subdomain)
+    return row[1] if row else None

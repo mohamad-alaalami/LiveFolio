@@ -779,3 +779,157 @@ def test_live_build_retry_and_failed_redeploy_keep_working_image(database, monke
         with psycopg.connect(dsn) as conn:
             assert conn.execute("SELECT current_deployment_id FROM projects WHERE id = %s",
                                 (live["id"],)).fetchone()[0] == working
+
+
+def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime(database, monkeypatch):
+    from uuid import uuid4
+
+    from fastapi import HTTPException
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer preview-owner"}
+    foreign = {"Authorization": "Bearer preview-foreign"}
+    project_path = "/api/portfolio/projects"
+    publication = "/api/portfolio/publication"
+    public = "/api/public/portfolios/preview-owner"
+    visits = {}
+    starts = []
+    active_tasks = set()
+    heartbeats = []
+    state = "STARTING"
+    preview_url = "https://d123example.cloudfront.net"
+
+    def preview(method, path, payload=None, **kwargs):
+        if path.startswith("/v1/project-domains/"):
+            project_id = path.rsplit("/", 1)[-1]
+            assert project_id in {live, pending, another}
+            return {
+                "portfolioId": portfolio_id, "projectId": project_id,
+                "state": "PROVISIONING" if project_id == pending else "READY",
+            }
+        if path == "/v1/portfolio-visits":
+            assert payload["portfolioId"] == portfolio_id
+            assert payload["projectIds"] == sorted([live, another])
+            session = visits.setdefault(payload["requestId"], {"id": "vs-" + uuid4().hex, "allowed": payload["projectIds"]})
+            # The preview service owns prewarm policy and reuses an already-running task.
+            active_tasks.add(payload["projectIds"][0])
+            return {
+                "portfolioId": portfolio_id, "visitorSessionId": session["id"],
+                "policy": {"startupTimeoutSeconds": 180, "heartbeatIntervalSeconds": 30},
+                "previews": [{"taskArn": "internal"}],
+            }
+        if path == "/v1/visitor-sessions/heartbeat":
+            heartbeats.append(payload)
+            return {}
+        if path == "/v1/previews/start":
+            assert method == "POST"
+            assert payload["portfolioId"] == portfolio_id
+            allowed = next((session["allowed"] for session in visits.values()
+                            if session["id"] == payload["visitorSessionId"]), [])
+            if payload["projectId"] not in allowed:
+                raise HTTPException(403)
+            active_tasks.add(payload["projectId"])
+            starts.append(payload)
+        else:
+            assert method == "GET" and path == f"/v1/previews/{launch_project}"
+        return {
+            "projectId": launch_project, "portfolioId": portfolio_id, "state": state,
+            "previewUrl": preview_url, "taskArn": "internal",
+        }
+
+    monkeypatch.setattr("public_previews.preview_request", preview)
+    with TestClient(create_app(TestVerifier())) as client:
+        portfolio_id = client.post("/api/portfolio", headers=owner,
+                                   json={"subdomain": "preview-owner"}).json()["id"]
+        client.post("/api/portfolio", headers=foreign, json={"subdomain": "preview-foreign"})
+
+        def project(name, headers=owner, kind="live"):
+            data = {"kind": kind, "name": name}
+            if kind == "live":
+                data.update(repositoryUrl="https://github.com/example/app", source={
+                    "revision": "main", "dockerfilePath": "Dockerfile",
+                    "containerPort": 8000, "healthCheckPath": "/health",
+                })
+            result = client.post(project_path, headers=headers, json=data)
+            assert result.status_code == 201
+            return result.json()["id"]
+
+        def deploy(project_id):
+            with psycopg.connect(dsn) as conn:
+                deployment_id = conn.execute("""
+                    INSERT INTO deployments(project_id, commit_sha, image_ref)
+                    VALUES (%s, 'abc', 'image') RETURNING id
+                """, (project_id,)).fetchone()[0]
+                conn.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s",
+                             (deployment_id, project_id))
+
+        live, pending, another, no_build = (project(name) for name in ("Live", "Pending", "Another", "No build"))
+        launch_project = min(live, another)
+        regular = project("Regular", kind="regular")
+        foreign_id = project("Foreign", headers=foreign)
+        for project_id in (live, pending, another, foreign_id):
+            deploy(project_id)
+        visit_path = f"{public}/preview/visit"
+        visit_body = {"requestId": str(uuid4())}
+        assert client.post(visit_path, json=visit_body).status_code == 404
+        assert client.post(publication, headers=owner).status_code == 200
+        assert client.post(publication, headers=foreign).status_code == 200
+        assert client.delete(f"{project_path}/{live}", headers=owner).status_code == 204
+        draft_id = project("Draft")
+        deploy(draft_id)
+        project_info = client.get(public).json()["projects"]
+        assert {p["id"] for p in project_info if p.get("canLaunch")} == {live, pending, another}
+        assert client.post(visit_path, json={**visit_body, "projectIds": [foreign_id]}).status_code == 422
+        assert client.post(visit_path, json=visit_body, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+        assert not visits
+
+        first = client.post(visit_path, json=visit_body)
+        assert first.status_code == 200
+        assert first.headers["Cache-Control"] == "no-store"
+        assert client.post(visit_path, json=visit_body).json() == first.json()
+        second = client.post(visit_path, json={"requestId": str(uuid4())})
+        assert second.json()["visitorSessionId"] != first.json()["visitorSessionId"]
+        assert active_tasks == {launch_project}
+        assert not starts
+        sid = first.json()["visitorSessionId"]
+        launch_body = {"visitorSessionId": sid, "requestId": str(uuid4())}
+
+        def action(project_id, name="launch"):
+            return f"{public}/preview/projects/{project_id}/{name}"
+
+        for blocked in (regular, no_build, foreign_id, draft_id):
+            assert client.post(action(blocked), json=launch_body).status_code == 404
+        assert client.post(action(pending), json=launch_body).json() == {"state": "DOMAIN_PENDING"}
+        assert client.post(action(launch_project), json={**launch_body, "visitorSessionId": "vs-" + "0" * 32}).status_code == 403
+        assert client.post(action(launch_project), json=launch_body).json() == {"state": "STARTING"}
+        beat = f"{public}/preview/heartbeat"
+        assert client.put(beat, json={"visitorSessionId": sid, "activeProjectId": foreign_id}).status_code == 404
+        assert client.put(beat, json={"visitorSessionId": sid, "activeProjectId": launch_project}).status_code == 204
+        assert heartbeats[-1]["activeProjectId"] == launch_project
+        assert len(starts) == 1
+        assert active_tasks == {launch_project}
+        on_demand = max(live, another)
+        assert on_demand not in active_tasks
+        launch_project = on_demand
+        assert client.post(action(on_demand), json={**launch_body, "requestId": str(uuid4())}).json() == {"state": "STARTING"}
+        assert active_tasks == {live, another}
+        state = "READY"
+        assert client.get(action(launch_project, "status")).json() == {"state": "READY", "url": preview_url + "/"}
+        preview_url = "https://d123example.cloudfront.net.evil.example"
+        assert client.get(action(launch_project, "status")).status_code == 503
+        state = "FAILED"
+        assert client.get(action(launch_project, "status")).json() == {"state": "FAILED"}
+        assert client.delete(publication, headers=owner).status_code == 204
+        assert client.get(action(launch_project, "status")).status_code == 404
+        assert client.post(action(launch_project), json=launch_body).status_code == 404
