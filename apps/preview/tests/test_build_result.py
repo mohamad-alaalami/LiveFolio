@@ -9,7 +9,8 @@ os.environ.setdefault("PREVIEW_STATE_TABLE", "table")
 
 class Table:
     update: dict | None = None
-    put: dict | None = None
+    puts: list[dict] = []
+    domain_exists = False
 
     def get_item(self, **_: object) -> dict:
         return {
@@ -30,7 +31,15 @@ class Table:
         self.update = kwargs
 
     def put_item(self, **kwargs: object) -> None:
-        self.put = kwargs
+        if kwargs["Item"]["entityKey"].startswith("DOMAIN#"):
+            if self.domain_exists:
+                from botocore.exceptions import ClientError
+
+                raise ClientError(
+                    {"Error": {"Code": "ConditionalCheckFailedException"}}, "PutItem"
+                )
+            self.domain_exists = True
+        self.puts.append(kwargs)
 
 
 class CodeBuild:
@@ -68,13 +77,56 @@ def test_success_records_image_and_commit() -> None:
         ],
     }
     table.update = None
+    table.puts = []
+    table.domain_exists = False
     module.handler(event("SUCCEEDED"), None)
     values = table.update["ExpressionAttributeValues"]
     assert values[":state"] == "IMAGE_READY"
     assert values[":commit"] == "abc123"
-    assert table.put is not None
-    assert table.put["Item"]["entityKey"] == "PROJECT#project-123"
-    assert table.put["Item"]["payload"]["imageUri"] == "ecr.example/project:tag"
+    project = next(item for item in table.puts if item["Item"]["entityKey"] == "PROJECT#project-123")
+    domain = next(item for item in table.puts if item["Item"]["entityKey"] == "DOMAIN#project-123")
+    assert project["Item"]["payload"]["imageUri"] == "ecr.example/project:tag"
+    assert domain["ConditionExpression"] == "attribute_not_exists(entityKey)"
+    assert domain["Item"]["payload"]["state"] == "DOMAIN_REQUIRED"
+    assert len(domain["Item"]["payload"]["routeToken"]) >= 32
+
+
+def test_successful_redeploy_never_reassigns_project_domain() -> None:
+    table.puts = []
+    table.domain_exists = False
+    module.handler(event("SUCCEEDED"), None)
+    first = next(item for item in table.puts if item["Item"]["entityKey"] == "DOMAIN#project-123")
+    original = first["Item"]["payload"].copy()
+    module.handler(event("SUCCEEDED"), None)
+    domains = [item for item in table.puts if item["Item"]["entityKey"] == "DOMAIN#project-123"]
+    assert len(domains) == 1
+    assert domains[0]["Item"]["payload"] == original
+
+
+def test_redeploy_during_recovery_window_cancels_retirement_without_rotation() -> None:
+    from botocore.exceptions import ClientError
+
+    class ExistingDomainTable:
+        update: dict | None = None
+
+        def put_item(self, **_: object) -> None:
+            raise ClientError(
+                {"Error": {"Code": "ConditionalCheckFailedException"}}, "PutItem"
+            )
+
+        def update_item(self, **kwargs: object) -> None:
+            self.update = kwargs
+
+    previous = module.table
+    existing = ExistingDomainTable()
+    module.table = existing
+    try:
+        module._ensure_project_domain("portfolio-123", "project-123")
+    finally:
+        module.table = previous
+    assert existing.update["Key"] == {"entityKey": "DOMAIN#project-123"}
+    assert existing.update["ExpressionAttributeValues"][":ready"] == "READY"
+    assert "routeToken" not in existing.update["UpdateExpression"]
 
 
 def test_failure_records_safe_reason() -> None:

@@ -22,6 +22,12 @@ data "archive_file" "runtime_reconciler" {
   output_path = "${path.module}/.terraform/runtime_reconciler.zip"
 }
 
+data "archive_file" "domain_lifecycle" {
+  type        = "zip"
+  source_file = "${path.module}/../../apps/preview/lambdas/domain_lifecycle.py"
+  output_path = "${path.module}/.terraform/domain_lifecycle.zip"
+}
+
 data "aws_iam_policy_document" "lambda_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -31,6 +37,8 @@ data "aws_iam_policy_document" "lambda_assume" {
     }
   }
 }
+
+data "aws_caller_identity" "current" {}
 
 resource "aws_iam_role" "deployment_worker" {
   name               = "${local.name}-deployment-worker"
@@ -384,4 +392,125 @@ resource "aws_lambda_permission" "eventbridge_runtime_reconciler" {
   function_name = aws_lambda_function.runtime_reconciler.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.runtime_reconciler.arn
+}
+
+resource "aws_iam_role" "domain_lifecycle" {
+  name               = "${local.name}-domain-lifecycle"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "domain_lifecycle" {
+  statement {
+    sid       = "ReadAndUpdateProjectDomains"
+    effect    = "Allow"
+    actions   = ["dynamodb:Scan", "dynamodb:UpdateItem"]
+    resources = [aws_dynamodb_table.preview_state.arn]
+  }
+
+  statement {
+    sid    = "CreateAndDiscoverDistributions"
+    effect = "Allow"
+    actions = [
+      "cloudfront:CreateDistributionWithTags",
+      "cloudfront:ListDistributions"
+    ]
+    resources = ["*"]
+  }
+
+  statement {
+    sid    = "ManageLiveFolioDistributions"
+    effect = "Allow"
+    actions = [
+      "cloudfront:DeleteDistribution",
+      "cloudfront:GetDistribution",
+      "cloudfront:GetDistributionConfig",
+      "cloudfront:UpdateDistribution"
+    ]
+    resources = ["arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/*"]
+  }
+
+  statement {
+    sid       = "PublishCapacityMetric"
+    effect    = "Allow"
+    actions   = ["cloudwatch:PutMetricData"]
+    resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "cloudwatch:namespace"
+      values   = ["LiveFolio/Previews"]
+    }
+  }
+
+  statement {
+    sid       = "WriteLogs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.domain_lifecycle.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "domain_lifecycle" {
+  role   = aws_iam_role.domain_lifecycle.id
+  policy = data.aws_iam_policy_document.domain_lifecycle.json
+}
+
+resource "aws_cloudwatch_log_group" "domain_lifecycle" {
+  name              = "/livefolio/${var.environment}/domain-lifecycle"
+  retention_in_days = var.log_retention_days
+}
+
+resource "aws_lambda_function" "domain_lifecycle" {
+  function_name    = "${local.name}-domain-lifecycle"
+  role             = aws_iam_role.domain_lifecycle.arn
+  handler          = "domain_lifecycle.handler"
+  runtime          = "python3.12"
+  filename         = data.archive_file.domain_lifecycle.output_path
+  source_code_hash = data.archive_file.domain_lifecycle.output_base64sha256
+  timeout          = 60
+  memory_size      = 256
+
+  environment {
+    variables = {
+      PREVIEW_STATE_TABLE                 = aws_dynamodb_table.preview_state.name
+      PREVIEW_ALB_DNS_NAME                = aws_lb.preview.dns_name
+      CLOUDFRONT_CACHE_POLICY_ID          = data.aws_cloudfront_cache_policy.caching_disabled.id
+      CLOUDFRONT_ORIGIN_REQUEST_POLICY_ID = data.aws_cloudfront_origin_request_policy.all_viewer.id
+      DOMAIN_WARN_AT                      = tostring(var.project_domain_warn_at)
+      DOMAIN_STOP_AT                      = tostring(var.project_domain_stop_at)
+      MAX_DOMAIN_CREATIONS_PER_RUN        = "2"
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_group.domain_lifecycle]
+}
+
+resource "aws_cloudwatch_event_rule" "domain_lifecycle" {
+  name                = "${local.name}-domain-lifecycle"
+  schedule_expression = "rate(1 minute)"
+}
+
+resource "aws_cloudwatch_event_target" "domain_lifecycle" {
+  rule = aws_cloudwatch_event_rule.domain_lifecycle.name
+  arn  = aws_lambda_function.domain_lifecycle.arn
+}
+
+resource "aws_lambda_permission" "eventbridge_domain_lifecycle" {
+  statement_id  = "AllowEventBridgeDomainLifecycle"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.domain_lifecycle.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.domain_lifecycle.arn
+}
+
+resource "aws_cloudwatch_metric_alarm" "project_domain_capacity" {
+  alarm_name          = "${local.name}-project-domain-capacity"
+  alarm_description   = "LiveFolio project domains are approaching the reviewed CloudFront application ceiling."
+  namespace           = "LiveFolio/Previews"
+  metric_name         = "ProjectDomainCount"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  threshold           = var.project_domain_warn_at
+  treat_missing_data  = "notBreaching"
 }

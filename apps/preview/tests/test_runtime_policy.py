@@ -7,13 +7,13 @@ from livefolio_preview.models import (
     DeploymentState,
     PortfolioVisit,
     PreviewAction,
-    PreviewSlot,
+    ProjectDomain,
+    ProjectDomainState,
     RuntimePolicy,
     VisitorHeartbeat,
     RuntimeTask,
 )
 from livefolio_preview.service import PreviewService
-from livefolio_preview.slots import InMemorySlotAllocator
 
 
 class Clock:
@@ -181,14 +181,21 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
         )
     )
     runtime = Runtime()
-    slots = InMemorySlotAllocator(
-        [PreviewSlot(slotId="slot-01", distributionDomain="d111.cloudfront.net")]
+    store.save_project_domain(
+        ProjectDomain(
+            projectId="project-real",
+            portfolioId="portfolio-real",
+            state=ProjectDomainState.READY,
+            routeToken="route-token-that-is-at-least-thirty-two-bytes",
+            callerReference="project-real-generation-one",
+            distributionDomain="d111.cloudfront.net",
+            distributionId="EDISTRIBUTION1",
+        )
     )
     service = PreviewService(
         store=store,
         policy_store=store,
         runtime=runtime,
-        slot_allocator=slots,
         clock=clock,
     )
     session = visit(service, "portfolio-real", ["project-real"], "visitor-real")
@@ -205,7 +212,7 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
     assert started.previewUrl == "https://d111.cloudfront.net"
     route = store.get_runtime_route("arn:task/project")
     assert route is not None
-    assert route.slotId == "slot-01"
+    assert route.routeToken == "route-token-that-is-at-least-thirty-two-bytes"
     assert route.distributionDomain in started.previewUrl
 
     stopped = service.stop(
@@ -217,3 +224,23 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
     )
     assert stopped.state == DeploymentState.STOPPED
     assert runtime.stopped == ("project-real", "arn:task/project", "explicit preview stop")
+
+
+def test_public_domain_status_never_exposes_route_token() -> None:
+    service, _, store = make_service(RuntimePolicy())
+    token = "private-route-token-012345678901234567890123456789"
+    store.save_project_domain(
+        ProjectDomain(
+            projectId="project-safe",
+            portfolioId="portfolio-safe",
+            state=ProjectDomainState.READY,
+            routeToken=token,
+            callerReference="project-safe-generation-one",
+            distributionDomain="dsafe.cloudfront.net",
+            distributionId="EDISTSAFE",
+        )
+    )
+    response = service.project_domain_status("project-safe").model_dump(mode="json")
+    assert response["previewUrl"] == "https://dsafe.cloudfront.net"
+    assert "routeToken" not in response
+    assert token not in str(response)

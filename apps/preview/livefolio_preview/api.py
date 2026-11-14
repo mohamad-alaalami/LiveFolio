@@ -9,6 +9,8 @@ from .models import (
     PortfolioVisit,
     PreviewAction,
     PreviewStatus,
+    ProjectDomainRetirement,
+    ProjectDomainStatus,
     RuntimePolicy,
     VisitorHeartbeat,
     VisitorSession,
@@ -97,3 +99,21 @@ def stop_preview(action: PreviewAction) -> PreviewStatus:
 @app.get("/v1/previews/{project_id}", response_model=PreviewStatus)
 def preview_status(project_id: str) -> PreviewStatus:
     return service.preview_status(project_id)
+
+
+@app.get("/v1/project-domains/{project_id}", response_model=ProjectDomainStatus)
+def project_domain_status(project_id: str) -> ProjectDomainStatus:
+    try:
+        return service.project_domain_status(project_id)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.post("/v1/project-domains/{project_id}/retire", response_model=ProjectDomainStatus)
+def retire_project_domain(
+    project_id: str, request: ProjectDomainRetirement
+) -> ProjectDomainStatus:
+    try:
+        return service.request_domain_retirement(request.portfolioId, project_id)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error

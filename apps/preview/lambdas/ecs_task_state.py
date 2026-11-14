@@ -50,7 +50,7 @@ def _attach_running_task(route: dict[str, Any], detail: dict[str, Any]) -> None:
             TargetGroupArn=target_group_arn,
             Targets=[{"Id": private_ip, "Port": int(route["containerPort"])}],
         )
-        rule_arn = _create_rule(route["slotId"], target_group_arn, digest)
+        rule_arn = _create_rule(route["routeToken"], target_group_arn, digest)
     except Exception:
         elbv2.delete_target_group(TargetGroupArn=target_group_arn)
         raise
@@ -91,19 +91,7 @@ def _remove_stopped_task(route: dict[str, Any], detail: dict[str, Any]) -> None:
             ":reason": detail.get("stoppedReason", "ECS task stopped"),
         },
     )
-    try:
-        table.update_item(
-            Key={"entityKey": f"SLOT#{route['slotId']}"},
-            UpdateExpression="REMOVE payload.ownerSessionId, payload.portfolioId, payload.projectId",
-            ConditionExpression="payload.ownerSessionId = :owner",
-            ExpressionAttributeValues={":owner": route["previewSessionId"]},
-        )
-    except ClientError as error:
-        if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
-            raise
-
-
-def _create_rule(slot_id: str, target_group_arn: str, digest: str) -> str:
+def _create_rule(route_token: str, target_group_arn: str, digest: str) -> str:
     initial = 1000 + (int(digest[:8], 16) % 48000)
     for offset in range(50):
         priority = 1000 + ((initial - 1000 + offset) % 48000)
@@ -115,8 +103,8 @@ def _create_rule(slot_id: str, target_group_arn: str, digest: str) -> str:
                     {
                         "Field": "http-header",
                         "HttpHeaderConfig": {
-                            "HttpHeaderName": "X-Livefolio-Slot",
-                            "Values": [slot_id],
+                            "HttpHeaderName": "X-Livefolio-Route",
+                            "Values": [route_token],
                         },
                     }
                 ],

@@ -23,7 +23,7 @@ class Table:
                     "portfolioId": "portfolio-one",
                     "projectId": "project-one",
                     "previewSessionId": "preview-one",
-                    "slotId": "slot-01",
+                    "routeToken": "private-origin-route-token-1234567890",
                     "distributionDomain": "d111.cloudfront.net",
                     "containerPort": 3000,
                     "healthCheckPath": "/health",
@@ -95,7 +95,7 @@ def test_running_task_registers_private_ip_and_host_rule() -> None:
     }
     conditions = elb.rule["Conditions"]
     assert conditions[0]["HttpHeaderConfig"] == {
-        "HttpHeaderName": "X-Livefolio-Slot",
-        "Values": ["slot-01"],
+        "HttpHeaderName": "X-Livefolio-Route",
+        "Values": ["private-origin-route-token-1234567890"],
     }
     assert table.updates[-1]["ExpressionAttributeValues"][":state"] == "HEALTH_CHECKING"

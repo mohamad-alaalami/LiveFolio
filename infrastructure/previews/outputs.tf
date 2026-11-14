@@ -58,6 +58,14 @@ output "runtime_reconciler_function_name" {
   value = aws_lambda_function.runtime_reconciler.function_name
 }
 
+output "domain_lifecycle_function_name" {
+  value = aws_lambda_function.domain_lifecycle.function_name
+}
+
+output "project_domain_capacity_alarm_name" {
+  value = aws_cloudwatch_metric_alarm.project_domain_capacity.alarm_name
+}
+
 output "preview_alb_arn" {
   value = aws_lb.preview.arn
 }

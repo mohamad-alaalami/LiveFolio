@@ -138,7 +138,7 @@ Removing a project from a draft is not sufficient to delete its distribution,
 because a published snapshot may still reference it. HH must send an explicit
 retirement event only after no published slot references the project.
 
-The lifecycle worker marks the domain `RETIRING`, waits a seven-day recovery
+The lifecycle worker marks the domain `RETIREMENT_REQUESTED`, waits a seven-day recovery
 window, disables the distribution using its current ETag, waits for `Deployed`,
 then deletes it using the new ETag. AWS requires disable-and-propagate before
 deletion, and a deleted distribution cannot be recovered. Failed cleanup is
@@ -160,10 +160,19 @@ retried and surfaced in admin operations. The domain is never reused.
   origins solve cross-project persistence but do not make arbitrary containers
   safe to embed.
 
-CloudFront provisioning/deletion IAM is limited to the lifecycle Lambda and
-specific tagged LiveFolio distributions. This lifecycle is not implemented
-yet; CloudFront resources were removed from Terraform so the old pool cannot
-be applied accidentally.
+CloudFront provisioning/deletion IAM is limited to the lifecycle Lambda. The
+worker uses a stable caller reference and searches for the matching existing
+distribution before every create retry, so a crash after AWS accepted a create
+cannot allocate a second domain. It records only AWS error codes, never token
+values or service error messages. Terraform owns the worker, schedule, quota
+metric/alarm, and IAM; distributions are intentionally asynchronous resources.
+
+AWS documents that an origin custom header overwrites a viewer-supplied header
+of the same name before the request reaches the origin. Therefore a visitor
+cannot select another project by supplying `X-Livefolio-Route`. The ALB also
+accepts network traffic only from the CloudFront origin-facing managed prefix
+list. The public domain status model excludes `routeToken`, and tests assert
+that safe failures and API responses do not expose it.
 
 ## Cost estimate — us-east-1, November 2026
 
@@ -192,6 +201,13 @@ of **$26–$32/month** depending on ALB LCU, logs, image size, and task activity
 One continuously running 0.25-vCPU/0.5-GB preview with a public IPv4 is about
 `$12.66/month`; five continuously running previews are about `$63.30/month` in
 addition to the baseline. Idle shutdown is therefore a required cost control.
+
+The one-minute domain lifecycle schedule adds about 43,800 short Lambda
+invocations per month. At 256 MB and typical sub-second execution this remains
+inside Lambda's monthly free request and compute allowances for the expected
+course account; CloudWatch custom-metric/alarm charges can add roughly $0.40
+per month after any applicable free tier. The updated planning range is
+therefore **$26–$33/month**, still centered near **$29/month**.
 
 Recommended initial AWS Budget: `$50/month`, with notifications at 50%, 80%,
 and 100%. This recommendation is not authorization to create the budget.

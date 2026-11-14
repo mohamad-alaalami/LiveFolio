@@ -2,6 +2,14 @@ data "aws_ec2_managed_prefix_list" "cloudfront_origin_facing" {
   name = "com.amazonaws.global.cloudfront.origin-facing"
 }
 
+data "aws_cloudfront_cache_policy" "caching_disabled" {
+  name = "Managed-CachingDisabled"
+}
+
+data "aws_cloudfront_origin_request_policy" "all_viewer" {
+  name = "Managed-AllViewer"
+}
+
 resource "aws_security_group" "preview_alb" {
   name        = "${local.name}-alb"
   description = "Preview ALB traffic restricted to CloudFront origins"
@@ -71,6 +79,6 @@ resource "aws_lb_listener" "preview_http" {
   }
 }
 
-# CloudFront is intentionally absent from Terraform until the approved
-# permanent-per-project lifecycle worker is implemented and tested. See
-# docs/proposals/aws-preview-integration-revision.md.
+# Individual distributions are intentionally created asynchronously by the
+# domain lifecycle Lambda, not as Terraform resources. Terraform owns the
+# worker, its least-privilege permissions, schedule, metric, and quota alarm.

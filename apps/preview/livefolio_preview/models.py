@@ -33,6 +33,19 @@ class ReplacementPolicy(StrEnum):
     INACTIVE_LRU = "INACTIVE_LRU"
 
 
+class ProjectDomainState(StrEnum):
+    DOMAIN_REQUIRED = "DOMAIN_REQUIRED"
+    CREATING = "CREATING"
+    PROVISIONING = "PROVISIONING"
+    READY = "READY"
+    PROVISION_FAILED = "PROVISION_FAILED"
+    CAPACITY_BLOCKED = "CAPACITY_BLOCKED"
+    RETIREMENT_REQUESTED = "RETIREMENT_REQUESTED"
+    DISABLING = "DISABLING"
+    CLEANUP_FAILED = "CLEANUP_FAILED"
+    DELETED = "DELETED"
+
+
 class DeploymentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -210,14 +223,37 @@ class RuntimeRoute(BaseModel):
     portfolioId: str
     projectId: str
     previewSessionId: str
-    slotId: str
     distributionDomain: str
+    routeToken: Annotated[str, Field(min_length=32, max_length=256)]
     containerPort: int
     healthCheckPath: str
     targetGroupArn: str | None = None
     listenerRuleArn: str | None = None
 
 
-class PreviewSlot(BaseModel):
-    slotId: str
+class ProjectDomain(BaseModel):
+    projectId: str
+    portfolioId: str
+    state: ProjectDomainState
+    routeToken: Annotated[str, Field(min_length=32, max_length=256)]
+    callerReference: str
     distributionDomain: str
+    distributionId: str | None = None
+    etag: str | None = None
+    retireAfter: datetime | None = None
+    safeFailureReason: str | None = None
+
+
+class ProjectDomainStatus(BaseModel):
+    projectId: str
+    portfolioId: str
+    state: ProjectDomainState
+    previewUrl: str | None = None
+    retireAfter: datetime | None = None
+    safeFailureReason: str | None = None
+
+
+class ProjectDomainRetirement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    requestId: Identifier
+    portfolioId: Identifier

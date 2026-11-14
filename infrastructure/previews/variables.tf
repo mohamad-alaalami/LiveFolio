@@ -50,6 +50,28 @@ variable "retained_images" {
   default     = 5
 }
 
+variable "project_domain_warn_at" {
+  description = "CloudFront distribution count that triggers the capacity alarm."
+  type        = number
+  default     = 400
+
+  validation {
+    condition     = var.project_domain_warn_at >= 1 && var.project_domain_warn_at < var.project_domain_stop_at
+    error_message = "project_domain_warn_at must be positive and below project_domain_stop_at."
+  }
+}
+
+variable "project_domain_stop_at" {
+  description = "Application ceiling that blocks new project domains while preserving quota headroom."
+  type        = number
+  default     = 450
+
+  validation {
+    condition     = var.project_domain_stop_at <= 500
+    error_message = "project_domain_stop_at cannot exceed the reviewed 500-distribution account quota."
+  }
+}
+
 variable "vpc_id" {
   description = "Shared-network VPC ID."
   type        = string

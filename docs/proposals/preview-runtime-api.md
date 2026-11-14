@@ -71,7 +71,7 @@ Iframe source:    https://d<slot>.cloudfront.net
 ```
 
 Ten CloudFront distributions form a reusable slot pool. Each distribution adds
-an `X-Livefolio-Slot` origin header. An ECS RUNNING event registers the task's
+an origin-only `X-Livefolio-Route` token permanently assigned to the project. An ECS RUNNING event registers the task's
 private IP in a target group and adds the corresponding ALB header rule. The
 scheduled reconciler marks healthy targets READY and stops idle tasks. An ECS
 STOPPED event removes the rule/target group and releases the slot. Projects must

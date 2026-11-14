@@ -1,4 +1,6 @@
 import os
+import secrets
+from uuid import uuid4
 from typing import Any
 
 import boto3
@@ -94,6 +96,7 @@ def handler(event: dict[str, Any], _context: Any) -> None:
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
                 raise
+        _ensure_project_domain(job["portfolioId"], job["projectId"])
     else:
         table.update_item(
             Key={"entityKey": f"JOB#{job_id}"},
@@ -104,3 +107,44 @@ def handler(event: dict[str, Any], _context: Any) -> None:
                 ":reason": f"Container build ended with status {status}",
             },
         )
+
+
+def _ensure_project_domain(portfolio_id: str, project_id: str) -> None:
+    try:
+        table.put_item(
+            Item={
+                "entityKey": f"DOMAIN#{project_id}",
+                "entityType": "PROJECT_DOMAIN",
+                "payload": {
+                    "projectId": project_id,
+                    "portfolioId": portfolio_id,
+                    "state": "DOMAIN_REQUIRED",
+                    "routeToken": secrets.token_urlsafe(48),
+                    "callerReference": f"{project_id}-{uuid4().hex}",
+                    "distributionDomain": "pending.invalid",
+                },
+            },
+            ConditionExpression="attribute_not_exists(entityKey)",
+        )
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            raise
+        # A successful redeploy during the seven-day recovery window cancels
+        # retirement without rotating or reassigning the permanent domain.
+        try:
+            table.update_item(
+                Key={"entityKey": f"DOMAIN#{project_id}"},
+                UpdateExpression=(
+                    "SET payload.#state = :ready REMOVE payload.retireAfter, "
+                    "payload.safeFailureReason"
+                ),
+                ConditionExpression="payload.#state = :retirement_requested",
+                ExpressionAttributeNames={"#state": "state"},
+                ExpressionAttributeValues={
+                    ":ready": "READY",
+                    ":retirement_requested": "RETIREMENT_REQUESTED",
+                },
+            )
+        except ClientError as recovery_error:
+            if recovery_error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise

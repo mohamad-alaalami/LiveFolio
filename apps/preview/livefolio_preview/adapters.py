@@ -10,6 +10,7 @@ from .models import (
     PreviewStatus,
     RuntimePolicy,
     RuntimeRoute,
+    ProjectDomain,
     VisitorSession,
 )
 
@@ -24,6 +25,7 @@ class InMemoryDeploymentStore:
         self.sessions: dict[str, VisitorSession] = {}
         self.active_deployments: dict[str, ActiveProjectDeployment] = {}
         self.runtime_routes: dict[str, RuntimeRoute] = {}
+        self.project_domains: dict[str, ProjectDomain] = {}
 
     def get_request(self, request_id: str) -> DeploymentAccepted | None:
         return self.requests.get(request_id)
@@ -75,6 +77,12 @@ class InMemoryDeploymentStore:
 
     def save_runtime_route(self, route: RuntimeRoute) -> None:
         self.runtime_routes[route.taskArn] = route
+
+    def get_project_domain(self, project_id: str) -> ProjectDomain | None:
+        return self.project_domains.get(project_id)
+
+    def save_project_domain(self, domain: ProjectDomain) -> None:
+        self.project_domains[domain.projectId] = domain
 
 
 class InMemoryDeploymentQueue:
@@ -215,3 +223,9 @@ class DynamoDeploymentStore:
 
     def save_runtime_route(self, route: RuntimeRoute) -> None:
         self._save(f"TASK#{route.taskArn}", "RUNTIME_ROUTE", route)
+
+    def get_project_domain(self, project_id: str) -> ProjectDomain | None:
+        return self._get(f"DOMAIN#{project_id}", ProjectDomain)
+
+    def save_project_domain(self, domain: ProjectDomain) -> None:
+        self._save(f"DOMAIN#{domain.projectId}", "PROJECT_DOMAIN", domain)
