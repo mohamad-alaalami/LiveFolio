@@ -1,7 +1,7 @@
 PYTHON ?= python3.12
 API_PYTHON := .venv/bin/python
 
-.PHONY: setup dev-web dev-api test build docker-build docker-run
+.PHONY: setup dev-web dev-api test build docker-build docker-run db-migrate test-db
 
 setup:
 	npm ci
@@ -26,3 +26,10 @@ docker-build:
 
 docker-run:
 	docker run --rm -p 127.0.0.1:8000:8000 livefolio-api:local
+
+db-migrate:
+	cd apps/api && ../../$(API_PYTHON) -m alembic upgrade head
+
+test-db:
+	test -n "$$TEST_DATABASE_URL" || { echo "Set TEST_DATABASE_URL to a test PostgreSQL database."; exit 1; }
+	cd apps/api && ../../$(API_PYTHON) -m pytest tests/test_database.py

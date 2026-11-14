@@ -1,0 +1,208 @@
+import os
+from pathlib import Path
+from uuid import uuid4
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from psycopg import errors, sql
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+
+from portfolio_storage import publish_draft, read_published, rollback_publication, save_draft
+
+
+@pytest.fixture(scope="module")
+def database():
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration tests.")
+    schema = f"a02_test_{uuid4().hex}"
+    engine = create_engine(
+        make_url(url).set(drivername="postgresql+psycopg"),
+        connect_args={"options": f"-c search_path={schema}"},
+    )
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(f"CREATE SCHEMA {schema}")
+        with engine.connect() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+            command.upgrade(config, "head")
+        yield url, schema, engine, config
+    finally:
+        with psycopg.connect(url, autocommit=True) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
+        engine.dispose()
+
+
+@pytest.fixture
+def db(database):
+    url, schema, _, _ = database
+    with psycopg.connect(url, options=f"-c search_path={schema}") as connection:
+        try:
+            yield connection
+        finally:
+            connection.rollback()
+
+
+def create_user(db, subject):
+    return db.execute(
+        "INSERT INTO users (cognito_issuer, cognito_subject) VALUES (%s, %s) RETURNING id",
+        ("https://issuer.example.test/pool", subject),
+    ).fetchone()[0]
+
+
+def create_portfolio(db, owner, subdomain):
+    return db.execute(
+        "INSERT INTO portfolios (owner_id, subdomain) VALUES (%s, %s) RETURNING id",
+        (owner, subdomain),
+    ).fetchone()[0]
+
+
+def create_project(db, portfolio, kind="live"):
+    return db.execute(
+        "INSERT INTO projects (portfolio_id, kind) VALUES (%s, %s) RETURNING id",
+        (portfolio, kind),
+    ).fetchone()[0]
+
+
+def create_deployment(db, project, commit_sha=None, image_ref=None):
+    return db.execute(
+        "INSERT INTO deployments (project_id, commit_sha, image_ref) VALUES (%s, %s, %s) RETURNING id",
+        (project, commit_sha, image_ref),
+    ).fetchone()[0]
+
+
+def test_unique_identity_owner_and_subdomain(db):
+    owner = create_user(db, "owner")
+    other = create_user(db, "other")
+    create_portfolio(db, owner, "owner")
+
+    with pytest.raises(errors.UniqueViolation), db.transaction():
+        create_user(db, "owner")
+    with pytest.raises(errors.UniqueViolation), db.transaction():
+        create_portfolio(db, owner, "duplicate-owner")
+    with pytest.raises(errors.UniqueViolation), db.transaction():
+        create_portfolio(db, other, "owner")
+    with pytest.raises(errors.CheckViolation), db.transaction():
+        create_portfolio(db, other, "Invalid_Name")
+
+
+def test_project_cannot_select_another_project_or_unbuilt_deployment(db):
+    owner = create_user(db, "owner")
+    other_owner = create_user(db, "other")
+    portfolio = create_portfolio(db, owner, "owner")
+    other_portfolio = create_portfolio(db, other_owner, "other")
+    project = create_project(db, portfolio)
+    create_project(db, portfolio, kind="regular")
+    other_project = create_project(db, other_portfolio)
+    working = create_deployment(db, project, "commit-one", "registry/app@digest-one")
+    unfinished = create_deployment(db, project)
+    other_deployment = create_deployment(db, other_project, "commit-two", "registry/app@digest-two")
+    select_deployment = "UPDATE projects SET current_deployment_id = %s WHERE id = %s"
+
+    db.execute(select_deployment, (working, project))
+    for invalid_deployment in (unfinished, other_deployment):
+        with pytest.raises(errors.ForeignKeyViolation), db.transaction():
+            db.execute(select_deployment, (invalid_deployment, project))
+    with pytest.raises(errors.ForeignKeyViolation), db.transaction():
+        create_project(db, uuid4())
+    with pytest.raises(errors.ForeignKeyViolation), db.transaction():
+        create_deployment(db, uuid4())
+    assert db.execute(
+        "SELECT current_deployment_id FROM projects WHERE id = %s", (project,)
+    ).fetchone()[0] == working
+
+
+def test_only_owner_can_write_and_public_read_uses_live_snapshot(db):
+    owner = create_user(db, "owner")
+    other = create_user(db, "other")
+    portfolio = create_portfolio(db, owner, "owner")
+    assert read_published(db, "owner") is None
+    assert not save_draft(db, other, portfolio, {"title": "Other"})
+    assert not publish_draft(db, other, portfolio)
+    assert save_draft(db, owner, portfolio, {"title": "Original"})
+    assert publish_draft(db, owner, portfolio)
+    assert not rollback_publication(db, owner, portfolio)
+
+    assert save_draft(db, owner, portfolio, {"title": "Edited"})
+    assert read_published(db, "owner") == {"title": "Original"}
+    assert publish_draft(db, owner, portfolio)
+    assert not rollback_publication(db, other, portfolio)
+    assert read_published(db, "owner") == {"title": "Edited"}
+
+    db.execute("UPDATE portfolios SET is_disabled = true WHERE id = %s", (portfolio,))
+    assert read_published(db, "owner") is None
+    assert not publish_draft(db, owner, portfolio)
+
+
+def test_rollback_and_failed_publish_preserve_live_version(db):
+    owner = create_user(db, "owner")
+    portfolio = create_portfolio(db, owner, "owner")
+    project = create_project(db, portfolio)
+    deployment = create_deployment(db, project, "commit-one", "registry/app@digest-one")
+    db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (deployment, project))
+
+    for title in ("Original", "Edited"):
+        assert save_draft(db, owner, portfolio, {"title": title})
+        assert publish_draft(db, owner, portfolio)
+    assert rollback_publication(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "Original"}
+
+    assert save_draft(db, owner, portfolio, {"title": "Third"})
+    with pytest.raises(RuntimeError, match="publish failed"), db.transaction():
+        assert publish_draft(db, owner, portfolio)
+        raise RuntimeError("publish failed")
+    assert read_published(db, "owner") == {"title": "Original"}
+    assert db.execute("SELECT published_2 FROM portfolios WHERE id = %s", (portfolio,)).fetchone()[0] == {
+        "title": "Edited"
+    }
+
+    assert publish_draft(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "Third"}
+    assert rollback_publication(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "Original"}
+    assert db.execute(
+        "SELECT current_deployment_id FROM projects WHERE id = %s", (project,)
+    ).fetchone()[0] == deployment
+
+
+def test_database_rejects_empty_active_slot(db):
+    owner = create_user(db, "owner")
+    portfolio = create_portfolio(db, owner, "owner")
+    for slot in (1, 2, 3):
+        with pytest.raises(errors.CheckViolation), db.transaction():
+            db.execute("UPDATE portfolios SET active_slot = %s WHERE id = %s", (slot, portfolio))
+
+
+def test_migration_downgrade_and_upgrade(database):
+    _, _, engine, config = database
+    with engine.connect() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "base")
+        command.upgrade(config, "head")
+        assert connection.exec_driver_sql("SELECT count(*) FROM portfolios").scalar_one() == 0
+
+
+def test_two_slot_sequence_keeps_only_current_and_previous(db):
+    owner = create_user(db, "owner")
+    portfolio = create_portfolio(db, owner, "owner")
+
+    for title in ("A", "B"):
+        assert save_draft(db, owner, portfolio, {"title": title})
+        assert publish_draft(db, owner, portfolio)
+    assert rollback_publication(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "A"}
+
+    assert save_draft(db, owner, portfolio, {"title": "B revised"})
+    assert publish_draft(db, owner, portfolio)
+    assert rollback_publication(db, owner, portfolio)
+    for title in ("C", "D"):
+        assert save_draft(db, owner, portfolio, {"title": title})
+        assert publish_draft(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "D"}
+    assert rollback_publication(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "C"}
