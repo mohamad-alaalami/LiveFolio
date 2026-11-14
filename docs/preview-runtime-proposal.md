@@ -64,6 +64,29 @@ secrets integration, lifecycle events, logs, prewarming, start/stop, and idle
 cleanup. Hasan Dokmak owns shared VPC, DNS, and platform infrastructure. Their
 Terraform configurations and state remain separate.
 
+## Product domains and analytics boundary
+
+- `livefolio.com` hosts the authenticated creator experience: portfolio editor,
+  deployments, project controls, owner settings, and per-project analytics.
+- `livefolio.com/admin` hosts authorized LiveFolio administrator controls.
+- `<username>.livefolio.com` hosts only the public portfolio and its in-page,
+  full-screen project preview experience.
+
+Launching a project must not redirect the address bar to a separate public
+project website. The portfolio frontend switches to an in-page preview view
+with a collapsible LiveFolio header while internal routing sends application
+traffic to the correct task.
+
+Infrastructure and HTTP activity statistics are returned only through an
+authenticated platform API after verifying portfolio ownership or an admin
+role. Public portfolio pages never expose owner analytics, logs, deployment
+controls, environment configuration, secrets, or internal AWS identifiers.
+
+Automatically collected request statistics are labeled as HTTP application
+activity (`GET`, `POST`, `PUT`, `PATCH`, and `DELETE` with response classes),
+not exact database operations. Direct browser-to-third-party traffic that does
+not pass through LiveFolio is outside these statistics.
+
 ## Required reviews before AWS implementation
 
 The team must approve the private HTTP API, IAM authentication design,
