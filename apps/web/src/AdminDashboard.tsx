@@ -43,7 +43,7 @@ async function adminRequest<T>(token: string, path: string, options: RequestInit
   if (response.status === 401 || response.status === 403) throw new Error('Sign in with an admin account.');
   if (!response.ok) {
     throw Object.assign(new Error('This operation is unavailable. Try again or check the service connection.'), {
-      status: response.status,
+      status: response.status, requestId: response.headers.get('X-Request-ID'),
     });
   }
   return response.json();
@@ -64,16 +64,110 @@ export function AdminDashboard({ token, section, follow }: {
         onClick={event => follow(event, adminPath(key))}>{name}</a>)}
     </nav>
     {section === 'settings' ? <PolicyEditor token={token} />
-      : section === 'monitoring' ? <section className="admin-panel">
-        <h2>Monitoring</h2>
-        <p>Monitoring data is unavailable.</p>
-      </section>
+      : section === 'monitoring' ? <AdminMonitoring token={token} />
       : section === 'overview' ? <AdminOverview token={token} />
       : section === 'deployments' ? <AdminDeployments token={token} />
       : section === 'users' ? <AdminUsers token={token} />
       : section === 'containers' ? <AdminContainers token={token} />
       : <h2>Admin page not found.</h2>}
   </main>;
+}
+
+const monitoringMetrics = [
+  ['platform_health', 'EC2 status checks', ''],
+  ['platform_cpu', 'EC2 CPU', '%'],
+  ['preview_cpu', 'Preview CPU', ' CPU units'],
+  ['preview_memory', 'Preview memory', ' MiB'],
+  ['preview_tasks', 'Preview tasks', ''],
+] as const;
+
+type MetricSample = { value: number; timestamp: string };
+type MetricReport = { state: string; metrics: Record<string, MetricSample | null> };
+type ErrorLog = { id: string; stream: string; timestamp: number; event: string; requestId: string; status: number; route: string | null };
+type LogReport = { state: string; events: ErrorLog[]; truncated: boolean };
+
+function AdminMonitoring({ token }: { token: string }) {
+  const [source, setSource] = useState('platform');
+  const [revision, setRevision] = useState(0);
+  const [metrics, setMetrics] = useState<MetricReport>();
+  const [logs, setLogs] = useState<LogReport>();
+  const [metricError, setMetricError] = useState('');
+  const [logError, setLogError] = useState('');
+
+  useEffect(() => {
+    const request = new AbortController();
+    setMetricError('');
+    setMetrics(undefined);
+    adminRequest<MetricReport>(token, '/monitoring/metrics', { signal: request.signal })
+      .then(report => { if (!request.signal.aborted) setMetrics(report); })
+      .catch(error => { if (!request.signal.aborted) setMetricError(monitoringError(error)); });
+    return () => request.abort();
+  }, [token, revision]);
+
+  useEffect(() => {
+    const request = new AbortController();
+    setLogError('');
+    setLogs(undefined);
+    adminRequest<LogReport>(token, '/monitoring/logs?source=' + source, { signal: request.signal })
+      .then(report => { if (!request.signal.aborted) setLogs(report); })
+      .catch(error => { if (!request.signal.aborted) setLogError(monitoringError(error)); });
+    return () => request.abort();
+  }, [token, revision, source]);
+
+  return <section className="admin-panel">
+    <div className="admin-overview-heading">
+      <h2>Monitoring</h2>
+      <button type="button" className="button button-outline"
+        disabled={(!metrics && !metricError) || (!logs && !logError)}
+        onClick={() => setRevision(value => value + 1)}>Refresh</button>
+    </div>
+    <h3>Health and resources</h3>
+    {metricError ? <p role="alert">{metricError}</p> : !metrics ? <p role="status">Loading metrics…</p>
+      : metrics.state !== 'available' ? <p role="status">{metrics.state === 'not_configured'
+        ? 'CloudWatch metrics are not configured.' : 'CloudWatch metrics are unavailable.'}</p>
+      : <dl className="admin-counts admin-monitoring-metrics">
+        {monitoringMetrics.filter(([key]) => key in metrics.metrics).map(([key, label, unit]) => {
+          const sample = metrics.metrics[key];
+          return <div key={key}>
+            <dt>{label}</dt>
+            <dd>{sample ? key === 'platform_health' ? (sample.value === 0 ? 'Passed' : 'Failed')
+              : sample.value.toLocaleString(undefined, { maximumFractionDigits: 2 }) + unit : 'No data'}</dd>
+            {sample && <time dateTime={sample.timestamp}>{new Date(sample.timestamp).toLocaleString()}</time>}
+          </div>;
+        })}
+      </dl>}
+    <section className="admin-activity">
+      <h3>CloudWatch errors</h3>
+      <label>Log source<select value={source} onChange={event => {
+        setLogs(undefined);
+        setLogError('');
+        setSource(event.target.value);
+      }}>
+        <option value="platform">Platform API</option>
+        <option value="preview">Preview operations</option>
+      </select></label>
+      {logError ? <p role="alert">{logError}</p> : !logs ? <p role="status">Loading error events…</p>
+        : logs.state !== 'available' ? <p role="status">{logs.state === 'not_configured'
+          ? 'This log source is not configured.' : 'This log source is unavailable.'}</p>
+        : <>
+          {logs.truncated && <p>Results are limited to the most recent records scanned.</p>}
+          {logs.events.length === 0 ? <p>No matching error events found in the last hour.</p> : <ul>
+            {logs.events.map(event => <li key={event.id}>
+              <strong>{event.event === 'livefolio_request_error' ? 'API request error' : 'Preview operation error'}</strong>
+              {' · HTTP '}{event.status}
+              <time dateTime={new Date(event.timestamp).toISOString()}>{new Date(event.timestamp).toLocaleString()}</time>
+              {event.route && <p>Route <code>{event.route}</code></p>}
+              <p>Request ID <code>{event.requestId}</code></p>
+              <p>CloudWatch stream <code>{event.stream}</code></p>
+            </li>)}
+          </ul>}
+        </>}
+    </section>
+  </section>;
+}
+
+function monitoringError(error: { message: string; requestId?: string }) {
+  return error.requestId ? `${error.message} Request ID ${error.requestId}.` : error.message;
 }
 
 function AdminOverview({ token }: { token: string }) {

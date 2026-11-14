@@ -386,8 +386,7 @@ Sign in via Cognito with an account Dokmak has already added to the configured
 `COGNITO_ADMIN_GROUP` (currently `admins`). The same sign-in flow works from
 the **Admin sign-in** link or a direct link to `/admin`. Use **My portfolio** to
 return to the regular editor. The admin navigation links to Overview, Users,
-Deployments, Containers, Monitoring, and Settings. Monitoring awaits the
-metrics and logs integration. FastAPI checks the signed group claim on every
+Deployments, Containers, Monitoring, and Settings. FastAPI checks the signed group claim on every
 `/api/admin/*` request. Developers are refused even if they open a direct link.
 
 For Dokmak, serve the same static entry point at `/admin` and `/admin/*` on the
@@ -595,3 +594,32 @@ authoritative task timing. Both integrations require live AWS verification.
 For Dokmak, use the existing uncached admin API routing and approved IAM
 permissions for `GET /v1/previews/{projectId}` and `POST /v1/previews/stop`.
 Keep admin logs in the approved operational log destination.
+
+### Admin monitoring and logs (A27, issue #39)
+
+The **Monitoring** page reads the latest available EC2 CPU and instance
+status checks, plus ECS Container Insights CPU, memory, and task count.
+Each reading shows its CloudWatch timestamp. The error list shows up to
+25 matching events from the last hour, including the request ID, route
+template when available, and CloudWatch stream. Match the request ID to the
+`X-Request-ID` response header. Raw log messages and request data are excluded.
+
+For Dokmak, configure `MONITORING_AWS_REGION`, `MONITORING_EC2_INSTANCE_ID`,
+and `MONITORING_PLATFORM_LOG_GROUP` using the I10 deployment outputs. Ship
+FastAPI's error output to the platform operations log group, preserving each
+JSON error record. Keep `/api/admin/monitoring/*` uncached and forward
+Authorization. Preserve `X-Request-ID` on error responses.
+
+For Hijazi, use the cluster name from J10 for
+`MONITORING_PREVIEW_CLUSTER_NAME`. Configure
+`MONITORING_PREVIEW_OPERATIONS_LOG_GROUP` for an approved operations log
+group once it emits structured error records. The reader expects
+`level: ERROR`, `event: livefolio_preview_error`, a UUID `requestId`, and an
+HTTP 5xx numeric `status`. An optional `route` is a route template.
+Keep user-container stdout out of this group. The preview log feed still
+needs J10 to supply these events.
+
+Use the platform's AWS role for `cloudwatch:GetMetricData` and
+`logs:FilterLogEvents` scoped to the approved log groups where supported.
+No AWS resources are provisioned and no database migration is required.
+Live verification requires I10/J10 configuration and IAM review.

@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, Response
 from admin import router as admin_router
 from api_errors import install_error_handlers
 from authorization import CognitoTokenVerifier, Identity, authenticated_identity
+import monitoring  # Registers CloudWatch endpoints on the admin router.
 from personal_draft import router as personal_draft_router
 from portfolio_entry import router as portfolio_entry_router
 from image_assets import router as image_assets_router
