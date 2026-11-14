@@ -2,6 +2,7 @@ import os
 from typing import Any
 
 import boto3
+from botocore.exceptions import ClientError
 
 codebuild = boto3.client("codebuild")
 dynamodb = boto3.resource("dynamodb")
@@ -31,6 +32,21 @@ def handler(event: dict[str, Any], _context: Any) -> None:
         raise RuntimeError("CodeBuild build is missing JOB_ID")
 
     if status == SUCCESS:
+        job = table.get_item(
+            Key={"entityKey": f"JOB#{job_id}"}, ConsistentRead=True
+        ).get("Item", {}).get("payload", {})
+        required = {
+            "portfolioId",
+            "projectId",
+            "containerPort",
+            "healthCheckPath",
+            "environmentVariables",
+            "secretNames",
+            "createdAt",
+        }
+        missing = required.difference(job)
+        if missing:
+            raise RuntimeError(f"deployment job is missing runtime fields: {sorted(missing)}")
         exported = {
             item["name"]: item.get("value", "")
             for item in build.get("exportedEnvironmentVariables", [])
@@ -52,6 +68,32 @@ def handler(event: dict[str, Any], _context: Any) -> None:
                 ":image": image_uri,
             },
         )
+        try:
+            table.put_item(
+                Item={
+                    "entityKey": f"PROJECT#{job['projectId']}",
+                    "entityType": "ACTIVE_PROJECT_DEPLOYMENT",
+                    "payload": {
+                        "portfolioId": job["portfolioId"],
+                        "projectId": job["projectId"],
+                        "jobId": job_id,
+                        "commitSha": commit_sha,
+                        "imageUri": image_uri,
+                        "containerPort": job["containerPort"],
+                        "healthCheckPath": job["healthCheckPath"],
+                        "environmentVariables": job["environmentVariables"],
+                        "secretNames": job["secretNames"],
+                        "createdAt": job["createdAt"],
+                    },
+                },
+                ConditionExpression=(
+                    "attribute_not_exists(entityKey) OR payload.createdAt <= :created_at"
+                ),
+                ExpressionAttributeValues={":created_at": job["createdAt"]},
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                raise
     else:
         table.update_item(
             Key={"entityKey": f"JOB#{job_id}"},

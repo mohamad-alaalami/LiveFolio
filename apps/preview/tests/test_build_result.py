@@ -9,9 +9,28 @@ os.environ.setdefault("PREVIEW_STATE_TABLE", "table")
 
 class Table:
     update: dict | None = None
+    put: dict | None = None
+
+    def get_item(self, **_: object) -> dict:
+        return {
+            "Item": {
+                "payload": {
+                    "portfolioId": "portfolio-123",
+                    "projectId": "project-123",
+                    "containerPort": 3000,
+                    "healthCheckPath": "/health",
+                    "environmentVariables": {"NODE_ENV": "production"},
+                    "secretNames": ["DATABASE_URL"],
+                    "createdAt": "2026-11-14T10:00:00Z",
+                }
+            }
+        }
 
     def update_item(self, **kwargs: object) -> None:
         self.update = kwargs
+
+    def put_item(self, **kwargs: object) -> None:
+        self.put = kwargs
 
 
 class CodeBuild:
@@ -53,6 +72,9 @@ def test_success_records_image_and_commit() -> None:
     values = table.update["ExpressionAttributeValues"]
     assert values[":state"] == "IMAGE_READY"
     assert values[":commit"] == "abc123"
+    assert table.put is not None
+    assert table.put["Item"]["entityKey"] == "PROJECT#project-123"
+    assert table.put["Item"]["payload"]["imageUri"] == "ecr.example/project:tag"
 
 
 def test_failure_records_safe_reason() -> None:

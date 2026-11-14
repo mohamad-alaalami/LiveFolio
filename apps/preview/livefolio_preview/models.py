@@ -84,8 +84,14 @@ class DeploymentAccepted(BaseModel):
 
 class DeploymentStatus(BaseModel):
     jobId: str
+    portfolioId: str | None = None
     projectId: str
     state: DeploymentState
+    createdAt: datetime | None = None
+    containerPort: int | None = None
+    healthCheckPath: str | None = None
+    environmentVariables: dict[str, str] = Field(default_factory=dict)
+    secretNames: list[str] = Field(default_factory=list)
     commitSha: str | None = None
     imageUri: str | None = None
     safeFailureReason: str | None = None
@@ -105,6 +111,8 @@ class PreviewStatus(BaseModel):
     portfolioId: str | None = None
     previewSessionId: str | None = None
     previewUrl: str | None = None
+    taskArn: str | None = None
+    taskDefinitionArn: str | None = None
     startedAt: datetime | None = None
     lastVisitedAt: datetime | None = None
 
@@ -179,3 +187,16 @@ class RuntimeTask(BaseModel):
     lastStatus: str
     desiredStatus: str | None = None
     stoppedReason: str | None = None
+
+
+class ActiveProjectDeployment(BaseModel):
+    portfolioId: str
+    projectId: str
+    jobId: str
+    commitSha: str
+    imageUri: str
+    containerPort: int
+    healthCheckPath: str
+    environmentVariables: dict[str, str] = Field(default_factory=dict)
+    secretNames: list[str] = Field(default_factory=list)
+    createdAt: datetime

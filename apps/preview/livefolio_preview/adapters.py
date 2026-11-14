@@ -4,6 +4,7 @@ from typing import Any
 
 from .models import (
     DeploymentAccepted,
+    ActiveProjectDeployment,
     DeploymentRequest,
     DeploymentStatus,
     PreviewStatus,
@@ -20,6 +21,7 @@ class InMemoryDeploymentStore:
         self.previews: dict[str, PreviewStatus] = {}
         self.policy = RuntimePolicy()
         self.sessions: dict[str, VisitorSession] = {}
+        self.active_deployments: dict[str, ActiveProjectDeployment] = {}
 
     def get_request(self, request_id: str) -> DeploymentAccepted | None:
         return self.requests.get(request_id)
@@ -59,6 +61,12 @@ class InMemoryDeploymentStore:
 
     def list_visitor_sessions(self, portfolio_id: str) -> list[VisitorSession]:
         return [session for session in self.sessions.values() if session.portfolioId == portfolio_id]
+
+    def get_active_deployment(self, project_id: str) -> ActiveProjectDeployment | None:
+        return self.active_deployments.get(project_id)
+
+    def save_active_deployment(self, deployment: ActiveProjectDeployment) -> None:
+        self.active_deployments[deployment.projectId] = deployment
 
 
 class InMemoryDeploymentQueue:
@@ -187,3 +195,9 @@ class DynamoDeploymentStore:
 
     def list_visitor_sessions(self, portfolio_id: str) -> list[VisitorSession]:
         return [session for session in self._scan("VISITOR_SESSION", VisitorSession) if session.portfolioId == portfolio_id]
+
+    def get_active_deployment(self, project_id: str) -> ActiveProjectDeployment | None:
+        return self._get(f"PROJECT#{project_id}", ActiveProjectDeployment)
+
+    def save_active_deployment(self, deployment: ActiveProjectDeployment) -> None:
+        self._save(f"PROJECT#{deployment.projectId}", "ACTIVE_PROJECT_DEPLOYMENT", deployment)

@@ -1,6 +1,7 @@
 import os
 
 from .adapters import DynamoDeploymentStore, SqsDeploymentQueue, SsmRuntimePolicyStore
+from .ecs_runtime import EcsPreviewRuntime
 from .service import PreviewService
 
 
@@ -19,10 +20,21 @@ def create_service() -> PreviewService:
     table = boto3.resource("dynamodb").Table(table_name)
     queue = SqsDeploymentQueue(boto3.client("sqs"), queue_url)
     policy_store = SsmRuntimePolicyStore(boto3.client("ssm"), policy_parameter)
+    runtime = EcsPreviewRuntime(
+        boto3.client("ecs"),
+        cluster_arn=_required("LIVEFOLIO_ECS_CLUSTER_ARN"),
+        subnet_ids=[item.strip() for item in _required("LIVEFOLIO_PUBLIC_SUBNET_IDS").split(",")],
+        security_group_id=_required("LIVEFOLIO_PREVIEW_SECURITY_GROUP_ID"),
+        execution_role_arn=_required("LIVEFOLIO_TASK_EXECUTION_ROLE_ARN"),
+        task_role_arn=_required("LIVEFOLIO_TASK_ROLE_ARN"),
+        log_group=_required("LIVEFOLIO_TASK_LOG_GROUP"),
+        aws_region=_required("AWS_REGION"),
+    )
     return PreviewService(
         store=DynamoDeploymentStore(table),
         queue=queue,
         policy_store=policy_store,
+        runtime=runtime,
     )
 
 

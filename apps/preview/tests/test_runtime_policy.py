@@ -2,12 +2,14 @@ from datetime import datetime, timedelta, timezone
 
 from livefolio_preview.adapters import InMemoryDeploymentStore
 from livefolio_preview.models import (
+    ActiveProjectDeployment,
     ActivationMode,
     DeploymentState,
     PortfolioVisit,
     PreviewAction,
     RuntimePolicy,
     VisitorHeartbeat,
+    RuntimeTask,
 )
 from livefolio_preview.service import PreviewService
 
@@ -140,3 +142,62 @@ def test_session_rejects_projects_outside_published_portfolio() -> None:
         assert str(error) == "project is not allowed for this visitor session"
     else:
         raise AssertionError("session launched a project outside its allowed list")
+
+
+def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
+    class Runtime:
+        launched = None
+        stopped = None
+
+        def start(self, launch_spec):
+            self.launched = launch_spec
+            return RuntimeTask(
+                projectId=launch_spec.projectId,
+                taskArn="arn:task/project",
+                taskDefinitionArn="arn:task-definition/project:1",
+                lastStatus="PROVISIONING",
+            )
+
+        def stop(self, project_id: str, task_arn: str, reason: str):
+            self.stopped = (project_id, task_arn, reason)
+            return RuntimeTask(projectId=project_id, taskArn=task_arn, lastStatus="DEACTIVATING")
+
+    clock = Clock()
+    store = InMemoryDeploymentStore()
+    store.save_policy(RuntimePolicy(activationMode=ActivationMode.MANUAL))
+    store.save_active_deployment(
+        ActiveProjectDeployment(
+            portfolioId="portfolio-real",
+            projectId="project-real",
+            jobId="job-real",
+            commitSha="abc123",
+            imageUri="ecr.example/project-real:image",
+            containerPort=3000,
+            healthCheckPath="/health",
+            environmentVariables={"NODE_ENV": "production"},
+            createdAt=clock.now,
+        )
+    )
+    runtime = Runtime()
+    service = PreviewService(store=store, policy_store=store, runtime=runtime, clock=clock)
+    session = visit(service, "portfolio-real", ["project-real"], "visitor-real")
+    started = service.start(
+        PreviewAction(
+            requestId="launch-real",
+            portfolioId="portfolio-real",
+            projectId="project-real",
+            visitorSessionId=session,
+        )
+    )
+    assert runtime.launched.imageUri == "ecr.example/project-real:image"
+    assert started.taskArn == "arn:task/project"
+
+    stopped = service.stop(
+        PreviewAction(
+            requestId="stop-real",
+            portfolioId="portfolio-real",
+            projectId="project-real",
+        )
+    )
+    assert stopped.state == DeploymentState.STOPPED
+    assert runtime.stopped == ("project-real", "arn:task/project", "explicit preview stop")

@@ -117,7 +117,7 @@ data "aws_iam_policy_document" "build_result" {
   statement {
     sid       = "UpdateJob"
     effect    = "Allow"
-    actions   = ["dynamodb:UpdateItem"]
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
     resources = [aws_dynamodb_table.preview_state.arn]
   }
 

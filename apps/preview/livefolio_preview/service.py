@@ -16,10 +16,11 @@ from .models import (
     PreviewAction,
     PreviewStatus,
     RuntimePolicy,
+    RuntimeLaunchSpec,
     VisitorHeartbeat,
     VisitorSession,
 )
-from .ports import DeploymentQueue, DeploymentStore, RuntimePolicyStore
+from .ports import DeploymentQueue, DeploymentStore, PreviewRuntime, RuntimePolicyStore
 
 
 RUNNING_STATES = {
@@ -37,11 +38,13 @@ class PreviewService:
         store: DeploymentStore | None = None,
         queue: DeploymentQueue | None = None,
         policy_store: RuntimePolicyStore | None = None,
+        runtime: PreviewRuntime | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.store = store or InMemoryDeploymentStore()
         self.queue = queue or InMemoryDeploymentQueue()
         self.policy_store = policy_store or self.store
+        self.runtime = runtime
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     def _lock(self):
@@ -58,12 +61,18 @@ class PreviewService:
                 jobId=job_id,
                 projectId=request.projectId,
                 state=DeploymentState.QUEUED,
+                createdAt=self.clock(),
                 duplicate=False,
             )
             deployment = DeploymentStatus(
                 jobId=job_id,
+                portfolioId=request.portfolioId,
                 projectId=request.projectId,
                 state=DeploymentState.QUEUED,
+                containerPort=request.containerPort,
+                healthCheckPath=request.healthCheckPath,
+                environmentVariables=request.environmentVariables,
+                secretNames=request.secretNames,
             )
             self.store.save_request(accepted)
             self.store.save_deployment(deployment)
@@ -111,7 +120,13 @@ class PreviewService:
                 prewarm_ids = []
 
             for project_id in prewarm_ids:
-                self._ensure_started(visit.portfolioId, project_id, now, protect_active=False)
+                self._ensure_started(
+                    visit.portfolioId,
+                    project_id,
+                    now,
+                    request_id=f"{visit.requestId}-{project_id}"[:128],
+                    protect_active=False,
+                )
 
             return PortfolioRuntimeStatus(
                 portfolioId=visit.portfolioId,
@@ -183,13 +198,19 @@ class PreviewService:
                         }
                     )
                 )
-            return self._ensure_started(action.portfolioId, action.projectId, now)
+            return self._ensure_started(
+                action.portfolioId,
+                action.projectId,
+                now,
+                request_id=action.requestId,
+            )
 
     def _ensure_started(
         self,
         portfolio_id: str,
         project_id: str,
         now: datetime,
+        request_id: str,
         protect_active: bool = True,
     ) -> PreviewStatus:
         existing = self.store.get_preview(project_id)
@@ -211,15 +232,36 @@ class PreviewService:
                     inactive,
                     key=lambda p: p.lastVisitedAt or p.startedAt or datetime.min.replace(tzinfo=timezone.utc),
                 )
-                self.store.save_preview(victim.model_copy(update={"state": DeploymentState.STOPPED}))
+                self._stop_running_preview(victim, "replaced by requested preview")
             elif not policy.allowActiveOverflow:
                 raise RuntimeError("all preview capacity is actively in use")
+
+        task_arn = None
+        task_definition_arn = None
+        if self.runtime is not None:
+            deployment = self.store.get_active_deployment(project_id)
+            if deployment is None or deployment.portfolioId != portfolio_id:
+                raise LookupError("project has no successful active deployment")
+            task = self.runtime.start(
+                RuntimeLaunchSpec(
+                    requestId=request_id,
+                    portfolioId=portfolio_id,
+                    projectId=project_id,
+                    imageUri=deployment.imageUri,
+                    containerPort=deployment.containerPort,
+                    environmentVariables=deployment.environmentVariables,
+                )
+            )
+            task_arn = getattr(task, "taskArn")
+            task_definition_arn = getattr(task, "taskDefinitionArn")
 
         status = PreviewStatus(
             projectId=project_id,
             portfolioId=portfolio_id,
             state=DeploymentState.STARTING,
             previewSessionId=f"preview-{uuid4().hex}",
+            taskArn=task_arn,
+            taskDefinitionArn=task_definition_arn,
             startedAt=now,
             lastVisitedAt=now if protect_active else None,
         )
@@ -229,13 +271,11 @@ class PreviewService:
     def stop(self, action: PreviewAction) -> PreviewStatus:
         with self._lock():
             existing = self.store.get_preview(action.projectId)
-            status = PreviewStatus(
-                projectId=action.projectId,
-                portfolioId=action.portfolioId,
-                state=DeploymentState.STOPPED,
-                startedAt=existing.startedAt if existing else None,
-                lastVisitedAt=existing.lastVisitedAt if existing else None,
-            )
+            if existing and existing.portfolioId not in {None, action.portfolioId}:
+                raise PermissionError("project belongs to another portfolio")
+            if existing:
+                return self._stop_running_preview(existing, "explicit preview stop")
+            status = PreviewStatus(projectId=action.projectId, portfolioId=action.portfolioId, state=DeploymentState.STOPPED)
             self.store.save_preview(status)
             return status
 
@@ -265,7 +305,14 @@ class PreviewService:
                 and last_use is not None
                 and last_use <= idle_before
             ):
-                self.store.save_preview(preview.model_copy(update={"state": DeploymentState.STOPPED}))
+                self._stop_running_preview(preview, "idle timeout")
+
+    def _stop_running_preview(self, preview: PreviewStatus, reason: str) -> PreviewStatus:
+        if self.runtime is not None and preview.taskArn:
+            self.runtime.stop(preview.projectId, preview.taskArn, reason)
+        stopped = preview.model_copy(update={"state": DeploymentState.STOPPED})
+        self.store.save_preview(stopped)
+        return stopped
 
     def _active_project_ids(self, portfolio_id: str, now: datetime) -> set[str]:
         return {
