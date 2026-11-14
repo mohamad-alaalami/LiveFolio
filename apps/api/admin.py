@@ -4,6 +4,7 @@ import json
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -14,10 +15,11 @@ from botocore.awsrequest import AWSRequest
 from botocore.exceptions import BotoCoreError
 from botocore.httpsession import URLLib3Session
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from authorization import Identity, require_admin
 from portfolio_entry import Database
+from portfolio_storage import lock_preview_operations
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
 Admin = Annotated[Identity, Depends(require_admin)]
@@ -301,28 +303,95 @@ def live_portfolio(db, project_id):
     return row[0]
 
 
-def checked_state(method, path, project_id, body=None):
+PreviewSessionId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")]
+active_preview_states = ("STARTING", "HEALTH_CHECKING", "READY", "STOPPING")
+container_page_size = 12
+
+
+class ContainerStatus(OverviewPreviewStatus):
+    previewSessionId: PreviewSessionId | None = None
+    startedAt: AwareDatetime | None = None
+    taskArn: str | None = None
+
+
+class StopPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    previewSessionId: PreviewSessionId
+
+
+def checked_state(method, path, portfolio_id, project_id, body=None):
     try:
-        state = PreviewState.model_validate(preview_request(method, path, body))
+        state = ContainerStatus.model_validate(preview_request(method, path, body))
     except ValidationError:
         raise HTTPException(503) from None
-    if state.projectId != project_id:
+    if state.projectId != project_id or state.portfolioId not in (None, portfolio_id):
+        raise HTTPException(503)
+    if state.state in active_preview_states and state.portfolioId != portfolio_id:
         raise HTTPException(503)
     return state
 
 
-@router.get("/projects/{project_id}/preview")
-def get_preview(project_id: UUID, db: Database, response: Response):
-    live_portfolio(db, project_id)
+def read_container(row, now):
+    project_id, portfolio_id, name, subdomain, owner = row
+    preview = checked_state("GET", f"/v1/previews/{project_id}", portfolio_id, project_id)
+    if preview.state not in active_preview_states or not preview.taskArn:
+        return None
+    return {
+        "projectId": project_id,
+        "project": name,
+        "portfolio": subdomain,
+        "owner": owner,
+        "state": preview.state,
+        "previewSessionId": preview.previewSessionId,
+        "runtimeSeconds": max(0, int((now - preview.startedAt).total_seconds())) if preview.startedAt else None,
+    }
+
+
+@router.get("/containers")
+def list_containers(db: Database, response: Response, offset: Annotated[int, Query(ge=0)] = 0):
     response.headers["Cache-Control"] = "no-store"
-    return checked_state("GET", f"/v1/previews/{project_id}", project_id)
+    rows = db.execute("""
+        SELECT p.id, p.portfolio_id, p.details->>'name', f.subdomain, u.cognito_subject
+        FROM projects p JOIN portfolios f ON p.portfolio_id = f.id
+        JOIN users u ON u.id = f.owner_id
+        WHERE p.kind = 'live' AND p.current_deployment_id IS NOT NULL
+        ORDER BY f.subdomain, p.id LIMIT %s OFFSET %s
+    """, (container_page_size + 1, offset)).fetchall()
+    db.commit()
+    now = datetime.now(timezone.utc)
+    with ThreadPoolExecutor(max_workers=6) as workers:
+        items = [item for item in workers.map(lambda row: read_container(row, now), rows[:container_page_size])
+                 if item is not None]
+    return {"items": items, "hasMore": len(rows) > container_page_size}
+
+
+@router.get("/projects/{project_id}/preview")
+def get_preview(project_id: UUID, db: Database, response: Response) -> PreviewState:
+    portfolio_id = live_portfolio(db, project_id)
+    response.headers["Cache-Control"] = "no-store"
+    return checked_state("GET", f"/v1/previews/{project_id}", portfolio_id, project_id)
 
 
 @router.post("/projects/{project_id}/stop")
-def stop_preview(project_id: UUID, admin: Admin, db: Database, response: Response):
+def stop_preview(project_id: UUID, body: StopPreview, admin: Admin, db: Database,
+                 response: Response) -> PreviewState:
     response.headers["Cache-Control"] = "no-store"
     portfolio_id = live_portfolio(db, project_id)
-    logger.info("Admin preview stop requested by %s for %s", admin.subject, project_id)
-    return checked_state("POST", "/v1/previews/stop", project_id, {
-        "requestId": str(uuid4()), "portfolioId": str(portfolio_id), "projectId": str(project_id),
+    lock_preview_operations(db, portfolio_id)
+    selected = checked_state("GET", f"/v1/previews/{project_id}", portfolio_id, project_id)
+    if selected.previewSessionId != body.previewSessionId or not selected.taskArn:
+        raise HTTPException(409)
+    if selected.state in ("STOPPING", "STOPPED"):
+        return selected
+    if selected.state not in active_preview_states:
+        raise HTTPException(409)
+    request_id = uuid4()
+    logger.info("Admin %s issuer=%s requested preview stop request=%s project=%s session=%s",
+                admin.subject, admin.issuer, request_id, project_id, body.previewSessionId)
+    stopped = checked_state("POST", "/v1/previews/stop", portfolio_id, project_id, {
+        "requestId": str(request_id), "portfolioId": str(portfolio_id), "projectId": str(project_id),
     })
+    if stopped.state not in ("STOPPING", "STOPPED") or stopped.previewSessionId != body.previewSessionId:
+        raise HTTPException(503)
+    logger.info("Preview stop request=%s result=%s", request_id, stopped.state)
+    return stopped

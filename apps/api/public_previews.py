@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from admin import PreviewState, preview_request
+from portfolio_storage import lock_preview_operations
 from portfolio_entry import Database, Subdomain
 from publication import no_cache, public_path, published_live_projects, published_portfolio
 
@@ -81,13 +82,6 @@ def domain_ready(portfolio_id, project_id):
     return domain.state == "READY"
 
 
-def serialize_starts(db, portfolio_id):
-    # The preview service owns task reuse. Serialize start/visit calls from
-    # FastAPI processes for one portfolio while the upstream handles each start.
-    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-               (f"public-preview:{portfolio_id}",))
-
-
 def require_project(db, subdomain, project_id):
     portfolio_id, snapshot = published_portfolio(db, subdomain)
     if str(project_id) not in published_live_projects(db, portfolio_id, snapshot):
@@ -126,7 +120,7 @@ def visit_portfolio(subdomain: Subdomain, body: Visit, request: Request, db: Dat
     if not ready:
         return None
 
-    serialize_starts(db, portfolio_id)
+    lock_preview_operations(db, portfolio_id)
     current_portfolio, snapshot = published_portfolio(db, subdomain)
     if current_portfolio != portfolio_id:
         raise HTTPException(404, headers=no_cache)
@@ -150,7 +144,7 @@ def launch(subdomain: Subdomain, project_id: UUID, body: Launch, request: Reques
     portfolio_id = require_project(db, subdomain, project_id)
     if not domain_ready(portfolio_id, project_id):
         return {"state": "DOMAIN_PENDING"}
-    serialize_starts(db, portfolio_id)
+    lock_preview_operations(db, portfolio_id)
     if require_project(db, subdomain, project_id) != portfolio_id:
         raise HTTPException(404, headers=no_cache)
     status = private_response(RuntimeStatus, "POST", "/v1/previews/start", {

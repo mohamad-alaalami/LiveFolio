@@ -512,19 +512,25 @@ def test_admin_overview_and_stop_use_database_project_identity(db, database, mon
             return Identity("https://issuer.example.test/pool", token, token == "admin")
 
     def stop(method, path, body):
+        if method == "GET":
+            assert path == f"/v1/previews/{project}"
+            return {"projectId": str(project), "portfolioId": str(portfolio), "state": "READY",
+                    "previewSessionId": "preview-original", "taskArn": "internal"}
         assert (method, path) == ("POST", "/v1/previews/stop")
         assert body["portfolioId"] == str(portfolio)
         assert body["projectId"] == str(project)
-        return {"projectId": str(project), "state": "STOPPED", "taskArn": "internal"}
+        return {"projectId": str(project), "state": "STOPPED", "taskArn": "internal",
+                "previewSessionId": "preview-original"}
 
     monkeypatch.setattr("admin.preview_request", stop)
     with TestClient(create_app(TestVerifier())) as client:
         admin = {"Authorization": "Bearer admin"}
         developer = {"Authorization": "Bearer developer"}
         path = f"/api/admin/projects/{project}/stop"
-        assert client.post(path, headers=developer).status_code == 403
-        assert client.post(f"/api/admin/projects/{uuid4()}/stop", headers=admin).status_code == 404
-        assert client.post(path, headers=admin).json() == {"projectId": str(project), "state": "STOPPED"}
+        body = {"previewSessionId": "preview-original"}
+        assert client.post(path, headers=developer, json=body).status_code == 403
+        assert client.post(f"/api/admin/projects/{uuid4()}/stop", headers=admin, json=body).status_code == 404
+        assert client.post(path, headers=admin, json=body).json() == {"projectId": str(project), "state": "STOPPED"}
         overview = client.get("/api/admin/overview?limit=100", headers=admin)
         assert overview.headers["Cache-Control"] == "no-store"
         assert any(item["id"] == str(project) for item in overview.json()["projects"])
@@ -1209,3 +1215,89 @@ def test_admin_deployment_history_refresh_retry_and_audit(database, monkeypatch)
             SELECT retry_of, retry_actor_subject, build_state FROM deployments WHERE id = %s
         """, (retry_id,)).fetchone() == (failed, "admin-a25", "FAILED")
         assert db.execute("SELECT build_state FROM deployments WHERE id = %s", (failed,)).fetchone() == ("FAILED",)
+
+
+def test_admin_containers_lists_live_tasks_and_stops_only_selected_session(database, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from fastapi import HTTPException
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    with psycopg.connect(dsn) as db:
+        first = create_portfolio(db, create_user(db, "a26-alice"), "a26-alice")
+        second = create_portfolio(db, create_user(db, "a26-bob"), "a26-bob")
+        project = create_project(db, first)
+        other = create_project(db, second)
+        idle = create_project(db, second)
+        for entry in (project, other, idle):
+            image = create_deployment(db, entry, "sha", "image")
+            db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (image, entry))
+        db.execute("""UPDATE projects SET details = '{"name": "Weather"}' WHERE id = %s""", (project,))
+
+    started = (datetime.now(timezone.utc) - timedelta(minutes=3)).isoformat()
+    previews = {
+        str(project): {"portfolioId": str(first), "state": "READY", "previewSessionId": "preview-a",
+                       "taskArn": "internal-task-a", "startedAt": started},
+        str(other): {"portfolioId": str(second), "state": "HEALTH_CHECKING", "previewSessionId": "preview-b",
+                     "taskArn": "internal-task-b", "startedAt": started},
+    }
+    stops = []
+    offline = False
+
+    def preview(method, path, body):
+        if offline:
+            raise HTTPException(503)
+        if method == "GET":
+            target = path.rsplit("/", 1)[-1]
+            return {"projectId": target, **previews.get(target, {"state": "STOPPED"})}
+        assert (method, path) == ("POST", "/v1/previews/stop")
+        assert body["projectId"] == str(project)
+        assert body["portfolioId"] == str(first)
+        stops.append(body)
+        previews[str(project)]["state"] = "STOPPED"
+        return {"projectId": str(project), **previews[str(project)]}
+
+    monkeypatch.setattr("admin.preview_request", preview)
+
+    class Verifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, token == "admin-a26")
+
+    with TestClient(create_app(Verifier())) as client:
+        admin = {"Authorization": "Bearer admin-a26"}
+        developer = {"Authorization": "Bearer a26-alice"}
+        base = "/api/admin/containers"
+        stop = f"/api/admin/projects/{project}/stop"
+        assert client.get(base).status_code == 401
+        assert client.get(base, headers=developer).status_code == 403
+        assert client.post(stop, headers=developer, json={"previewSessionId": "preview-a"}).status_code == 403
+        monkeypatch.setattr("admin.container_page_size", 1)
+        first_page = client.get(base, headers=admin).json()
+        assert first_page["hasMore"]
+        monkeypatch.setattr("admin.container_page_size", 100)
+        response = client.get(base, headers=admin)
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "no-store"
+        visible = response.json()["items"]
+        assert [entry["projectId"] for entry in visible] == [str(project), str(other)]
+        assert visible[0]["owner"] == "a26-alice" and visible[0]["project"] == "Weather"
+        assert visible[0]["runtimeSeconds"] >= 180
+        assert [entry["state"] for entry in visible] == ["READY", "HEALTH_CHECKING"]
+        assert "internal-task" not in response.text
+
+        assert client.post(stop, headers=admin, json={"previewSessionId": "replaced"}).status_code == 409
+        assert not stops
+        offline = True
+        assert client.get(base, headers=admin).status_code == 503
+        assert client.post(stop, headers=admin, json={"previewSessionId": "preview-a"}).status_code == 503
+        offline = False
+        for _ in range(2):
+            assert client.post(stop, headers=admin, json={"previewSessionId": "preview-a"}).json()["state"] == "STOPPED"
+        assert len(stops) == 1
+        assert [entry["projectId"] for entry in client.get(base, headers=admin).json()["items"]] == [str(other)]
