@@ -23,7 +23,7 @@ const buildLabels: Record<string, string> = {
 };
 
 type Policy = {
-  activationMode: string;
+  activationMode: 'PREWARM_ALL' | 'PREWARM_FIRST_N' | 'MANUAL' | 'DISABLED';
   prewarmProjectCount: number;
   maxRunningContainersPerPortfolio: number;
   idleTimeoutMinutes: number;
@@ -588,48 +588,113 @@ function AdminContainers({ token }: { token: string }) {
   </section>;
 }
 
+export function prewarmCount(policy: Pick<Policy, 'activationMode' | 'prewarmProjectCount' | 'maxRunningContainersPerPortfolio'>) {
+  if (policy.activationMode === 'PREWARM_FIRST_N') {
+    return Math.min(policy.prewarmProjectCount, policy.maxRunningContainersPerPortfolio);
+  }
+  return policy.activationMode === 'PREWARM_ALL' ? policy.maxRunningContainersPerPortfolio : 0;
+}
+
 function PolicyEditor({ token }: { token: string }) {
-  const [policy, setPolicy] = useState<Policy>();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  async function request(next?: Policy) {
-    setBusy(true);
-    setMessage('');
+  const [saved, setSaved] = useState<Policy>();
+  const [draft, setDraft] = useState<Policy>();
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    const request = new AbortController();
+    setLoading(true);
+    setError('');
+    adminRequest<Policy>(token, '/runtime-policy', { signal: request.signal })
+      .then(policy => {
+        if (request.signal.aborted) return;
+        setSaved(policy);
+        setDraft(policy);
+      })
+      .catch(error => { if (!request.signal.aborted) setError(error.message); })
+      .finally(() => { if (!request.signal.aborted) setLoading(false); });
+    return () => request.abort();
+  }, [token, attempt]);
+
+  const changed = Boolean(saved && draft && (
+    saved.activationMode !== draft.activationMode ||
+    saved.prewarmProjectCount !== draft.prewarmProjectCount ||
+    saved.maxRunningContainersPerPortfolio !== draft.maxRunningContainersPerPortfolio ||
+    saved.idleTimeoutMinutes !== draft.idleTimeoutMinutes
+  ));
+
+  function change(policy: Policy) {
+    setDraft(policy);
+    setError('');
+    setNotice('');
+  }
+
+  async function save(policy: Policy) {
+    if (!changed || saving) return;
+    setSaving(true);
+    setNotice('');
+    setError('');
     try {
-      setPolicy(await adminRequest<Policy>(token, '/runtime-policy', next
-        ? { method: 'PUT', body: JSON.stringify(next) } : {}));
-      if (next) setMessage('Runtime policy saved.');
+      const updated = await adminRequest<Policy>(token, '/runtime-policy', {
+        method: 'PUT', body: JSON.stringify(policy),
+      });
+      setSaved(updated);
+      setDraft(updated);
+      setNotice('Settings saved. New visits use this policy without republishing.');
     } catch (error) {
-      setMessage((error as Error).message);
+      setError((error as Error).message);
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
-  return <section className="admin-panel">
+  return <section className="admin-panel admin-preview-settings">
     <h2>Preview settings</h2>
-    {!policy ? <button type="button" disabled={busy} onClick={() => request()}>Load preview settings</button>
-      : <form onSubmit={event => { event.preventDefault(); void request(policy); }}>
-        <fieldset disabled={busy} className="record-controls">
-          <label>Activation mode<select value={policy.activationMode}
-            onChange={event => setPolicy({ ...policy, activationMode: event.target.value })}>
+    {loading ? <p role="status">Loading preview settings…</p> : draft ? (
+      <form onSubmit={event => { event.preventDefault(); void save(draft); }}>
+        <fieldset disabled={saving} className="record-controls">
+          <label>Activation mode<select value={draft.activationMode}
+            onChange={event => change({
+              ...draft,
+              activationMode: event.target.value as Policy['activationMode'],
+              prewarmProjectCount: !Number.isInteger(draft.prewarmProjectCount) ||
+                draft.prewarmProjectCount < 0 || draft.prewarmProjectCount > 100
+                ? (saved?.prewarmProjectCount ?? draft.prewarmProjectCount) : draft.prewarmProjectCount,
+            })}>
             <option value="PREWARM_ALL">Prewarm in display order</option>
             <option value="PREWARM_FIRST_N">Prewarm the first N projects</option>
             <option value="MANUAL">Launch on demand</option>
             <option value="DISABLED">Disable previews</option>
           </select></label>
+          <label>Projects to prewarm (N)
+            <input type="number" required min={0} max={100} step={1}
+              disabled={draft.activationMode !== 'PREWARM_FIRST_N'}
+              value={Number.isNaN(draft.prewarmProjectCount) ? '' : draft.prewarmProjectCount}
+              onChange={event => change({ ...draft, prewarmProjectCount: event.target.valueAsNumber })} />
+          </label>
           {([
-            ['prewarmProjectCount', 'Projects to prewarm', 0, 100],
             ['maxRunningContainersPerPortfolio', 'Soft container limit per portfolio', 1, 100],
             ['idleTimeoutMinutes', 'Idle timeout in minutes', 5, 10],
           ] as const).map(([key, label, min, max]) => <label key={key}>{label}
-            <input type="number" required min={min} max={max} value={Number.isNaN(policy[key]) ? '' : policy[key]}
-              onChange={event => setPolicy({ ...policy, [key]: event.target.valueAsNumber })} />
+            <input type="number" required min={min} max={max} step={1} value={Number.isNaN(draft[key]) ? '' : draft[key]}
+              onChange={event => change({ ...draft, [key]: event.target.valueAsNumber })} />
           </label>)}
-          <button className="button button-primary">Save settings</button>
+          <p>Automatic starts per visit: {Number.isFinite(prewarmCount(draft)) ? `up to ${prewarmCount(draft)}` : 'Unavailable'}</p>
+          <p>Active previews may exceed the soft limit: {draft.allowActiveOverflow ? 'Yes' : 'No'}</p>
+          <p>Hard maximum runtime: Pending runtime support</p>
+          <div className="record-actions">
+            <button className="button button-primary" disabled={!changed}>{saving ? 'Saving…' : 'Save settings'}</button>
+            <button className="button button-outline" type="button" disabled={!changed}
+              onClick={() => { if (saved) change(saved); }}>Discard changes</button>
+          </div>
         </fieldset>
-      </form>}
-    {busy && <p role="status">Updating preview settings…</p>}
-    {message && <p role="status">{message}</p>}
+      </form>
+    ) : <button type="button" className="button button-outline"
+      onClick={() => setAttempt(value => value + 1)}>Retry loading settings</button>}
+    {error && <p role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
   </section>;
 }

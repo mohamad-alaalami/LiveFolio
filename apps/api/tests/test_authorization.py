@@ -153,10 +153,14 @@ def test_admin_policy_rejects_developers_and_proxies_only_valid_changes(verifier
         "heartbeatIntervalSeconds": 30, "sessionExpirationSeconds": 90, "startupTimeoutSeconds": 180,
     }
     calls = []
+    stale = False
 
     def preview(method, path, body=None):
+        nonlocal policy
         calls.append((method, path, body))
-        return body if body is not None else policy
+        if method == "PUT" and not stale:
+            policy = body
+        return policy
 
     monkeypatch.setattr("admin.preview_request", preview)
     client = TestClient(create_app(verifier))
@@ -164,13 +168,28 @@ def test_admin_policy_rejects_developers_and_proxies_only_valid_changes(verifier
     admin = auth_header(token(**{"cognito:groups": ["test-admins"]}))
     path = "/api/admin/runtime-policy"
     assert client.get(path).status_code == 401
-    assert client.get("/api/admin/overview", headers=developer).status_code == 403
+    assert client.get(path, headers=developer).status_code == 403
     assert client.put(path, headers=developer, json=policy).status_code == 403
-    assert client.put(path, headers=admin, json=policy | {"idleTimeoutMinutes": 1}).status_code == 422
+    for change in (
+        {"idleTimeoutMinutes": 1}, {"activationMode": "UNKNOWN"}, {"prewarmProjectCount": -1},
+        {"maxRunningContainersPerPortfolio": 0}, {"sessionExpirationSeconds": 30},
+        {"maxRuntimeMinutes": 60},
+    ):
+        assert client.put(path, headers=admin, json=policy | change).status_code == 422
     assert calls == []
-    assert client.get(path, headers=admin).json() == policy
-    assert client.put(path, headers=admin, json=policy).json() == policy
-    assert calls == [("GET", "/v1/runtime-policy", None), ("PUT", "/v1/runtime-policy", policy)]
+    initial = client.get(path, headers=admin)
+    assert initial.json() == policy
+    assert initial.headers["Cache-Control"] == "no-store"
+    original = policy
+    next_policy = policy | {"activationMode": "PREWARM_FIRST_N", "prewarmProjectCount": 6,
+                            "maxRunningContainersPerPortfolio": 2, "idleTimeoutMinutes": 5}
+    assert client.put(path, headers=admin, json=next_policy).json() == next_policy
+    assert client.get(path, headers=admin).json() == next_policy
+
+    stale = True
+    assert client.put(path, headers=admin, json=original).status_code == 503
+    assert calls == [("GET", "/v1/runtime-policy", None), ("PUT", "/v1/runtime-policy", next_policy),
+                     ("GET", "/v1/runtime-policy", None), ("PUT", "/v1/runtime-policy", original)]
 
 
 def test_every_admin_route_checks_the_signed_role_before_accessing_services(verifier, token, monkeypatch):

@@ -623,3 +623,23 @@ Use the platform's AWS role for `cloudwatch:GetMetricData` and
 `logs:FilterLogEvents` scoped to the approved log groups where supported.
 No AWS resources are provisioned and no database migration is required.
 Live verification requires I10/J10 configuration and IAM review.
+
+### Admin preview settings (A28, issue #40)
+
+Open **Admin → Settings** to load the global preview policy. Admins can
+choose display-order prewarm, first N, launch on demand, or disabled. For
+first N, the service starts at most the smaller of N and the per-portfolio
+soft limit. Admins can also change the idle timeout from five to ten minutes.
+New visits read the saved policy without republishing portfolios.
+
+FastAPI validates and forwards settings to Hijazi's existing
+`GET/PUT /v1/runtime-policy` API over the IAM-signed connection. Hijazi's
+service persists the policy in its existing SSM Parameter Store entry.
+For Dokmak, confirm the approved admin invocation permissions and keep
+`/api/admin/runtime-policy` uncached. No new AWS resources or migration are
+required.
+
+Hard maximum runtime still needs a J12 policy field and enforcement in
+the preview reconciler. The page shows it as pending and sends only fields
+that the current preview service supports. Live SSM verification depends on
+the I11/J12 deployment.
