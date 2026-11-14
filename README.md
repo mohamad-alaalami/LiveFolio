@@ -105,8 +105,8 @@ make setup
 ```
 
 Run `make dev-api` and `make dev-web` in separate terminals. Open
-[the web app](http://127.0.0.1:5173). Vite proxies the health request to the API
-on port 8000. The page displays whether it received a healthy API response.
+[the web app](http://127.0.0.1:5173). The public landing page can be browsed without signing in or starting the API.
+Vite proxies direct requests to `/health` to the API on port 8000.
 
 ```sh
 make test
