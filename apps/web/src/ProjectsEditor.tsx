@@ -216,21 +216,11 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
   </div>;
 }
 
-export function ProjectsPreview({ projects, accessToken }: { projects?: Project[]; accessToken?: string }) {
-  if (!projects?.length) return null;
-  return <section className="record-preview">
-    <h4>Projects</h4>
-    <ul>{projects.map(project => <li key={project.id}>
-      <strong>{project.name || 'Untitled project'}</strong>
-      {project.description && <p>{project.description}</p>}
-      <div className="record-actions">
-        {project.repositoryUrl && <a href={project.repositoryUrl} target="_blank" rel="noreferrer">Repository</a>}
-        {project.hasImage && <ProjectImage key={project.imageVersion ?? 0} project={project} accessToken={accessToken} />}
-        {!project.hasImage && project.screenshotUrl && <a href={project.screenshotUrl} target="_blank" rel="noreferrer">Screenshot</a>}
-        {project.hasVideo && <ProjectVideo key={project.videoVersion ?? 0} id={project.id} accessToken={accessToken} />}
-      </div>
-    </li>)}</ul>
-  </section>;
+export function DraftProjectMedia({ project, accessToken }: { project: Project; accessToken?: string }) {
+  return <>
+    {project.hasImage && <ProjectImage key={project.imageVersion ?? 0} project={project} accessToken={accessToken} />}
+    {project.hasVideo && <ProjectVideo key={project.videoVersion ?? 0} id={project.id} accessToken={accessToken} />}
+  </>;
 }
 
 function ProjectVideo({ id, accessToken }: { id: string; accessToken?: string }) {

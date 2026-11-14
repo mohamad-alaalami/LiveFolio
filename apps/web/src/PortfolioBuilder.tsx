@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { RecordEditor, RecordPreview, recordLabels, useRecords } from './RecordSections';
-import { ProjectsEditor, ProjectsPreview, useProjects } from './ProjectsEditor';
+import { RecordEditor, recordLabels, useRecords } from './RecordSections';
+import { ProjectsEditor, DraftProjectMedia, useProjects } from './ProjectsEditor';
+import { PortfolioTemplate } from './PortfolioTemplate';
 import { ImageUpload, useImageAsset } from './ImageAsset';
 import { fieldError, personalFields } from './personalFields.js';
 
@@ -20,7 +21,16 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const activeFields = section === 'Profile' || section === 'About' || section === 'Links'
     ? personalFields[section] : null;
 
-  const links = personalFields.Links.filter((field) => draft[field.key]);
+  const previewContent = {
+    ...draft, ...records,
+    projects: projects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage }) => ({
+      id, name, description, repositoryUrl, screenshotUrl: hasImage ? undefined : screenshotUrl,
+    })),
+  };
+  const hasPreviewContent = Boolean(
+    Object.values(draft).some(Boolean) || portrait.url || projects?.some(project => project.name?.trim())
+    || Object.values(records ?? {}).some(entries => entries.length > 0)
+  );
 
   return (
     <div className="builder">
@@ -92,29 +102,15 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
             <h2 id="preview-heading">Portfolio preview</h2>
             <a className="text-link builder-jump" href="#portfolio-editor">Back to editor ↑</a>
           </div>
-          <article className="builder-preview-page">
-            {portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" /> : (
-              <div className="builder-preview-avatar" aria-hidden="true">
-                {(draft.name || subdomain).slice(0, 2).toUpperCase()}
-              </div>
-            )}
-            <h3>{draft.name || 'Your name'}</h3>
-            {draft.title && <p className="builder-preview-title">{draft.title}</p>}
-            {draft.about ? <p>{draft.about}</p> : <p>Add a name and bio to see how they look here.</p>}
-            {links.length > 0 && (
-              <ul className="builder-contact" aria-label="Contact links">
-                {links.map(({ key, label }) => (
-                  <li key={key}>
-                    <a href={key === 'email' ? `mailto:${encodeURIComponent(draft[key])}` : new URL(draft[key]).href}>
-                      {key === 'email' ? draft[key] : label.replace(' URL', '')}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <RecordPreview records={records} />
-            <ProjectsPreview projects={projects} accessToken={accessToken} />
-          </article>
+          <div className="builder-preview-page">
+            {!hasPreviewContent && <p className="builder-preview-empty">Add a name and bio to start your preview.</p>}
+            <PortfolioTemplate content={previewContent}
+              portrait={portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" /> : undefined}
+              projectMedia={(id) => {
+                const project = projects?.find(item => item.id === id);
+                return project ? <DraftProjectMedia project={project} accessToken={accessToken} /> : undefined;
+              }} />
+          </div>
         </section>
       </div>
     </div>
