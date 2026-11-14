@@ -284,3 +284,12 @@ A07 uses the authenticated A06 portfolio lookup and the existing AWS routing
 for `/api/portfolio`. The preview renders in the browser as part of the
 static frontend build. Profile and About edits update this preview in memory.
 Draft persistence and public publishing use later app workflows.
+
+### Personal details editor (A08, issue #20)
+
+Profile, About, and Links keep draft edits in memory and preview valid changes.
+Portraits use a temporary browser URL. For AWS integration, Dokmak and the app
+team will need to agree on the private S3 media bucket, the upload policy, and
+how FastAPI issues owner-scoped upload and read access. Save the S3 object key
+with the draft after upload. Apply file size and type checks on the server as
+well. The temporary browser URL is only for the editor preview.
