@@ -2,18 +2,12 @@
 aws_region  = "UNDEFINED"
 environment = "dev"
 
-# Copy reviewed outputs from infrastructure/shared-network after it is applied.
-vpc_id                        = "vpc-REPLACE"
-public_subnet_ids              = ["subnet-REPLACE-1", "subnet-REPLACE-2"]
-preview_task_security_group_id = "sg-REPLACE"
-http_listener_arn               = "arn:aws:elasticloadbalancing:us-east-1:ACCOUNT:listener/app/REPLACE"
-preview_slots = [
-  { slot_id = "slot-01", domain = "d111example.cloudfront.net" },
-  { slot_id = "slot-02", domain = "d222example.cloudfront.net" },
-  { slot_id = "slot-03", domain = "d333example.cloudfront.net" },
-  { slot_id = "slot-04", domain = "d444example.cloudfront.net" },
-  { slot_id = "slot-05", domain = "d555example.cloudfront.net" }
-]
+# Copy reviewed outputs from Dokmak's platform Terraform stack.
+vpc_id           = "vpc-REPLACE"
+public_subnet_ids = ["subnet-REPLACE-1", "subnet-REPLACE-2"]
+
+# Review gate: do not apply until reusable browser-origin isolation is approved.
+preview_slot_count = 10
 
 tags = {
   Owner = "HasanHijazi"

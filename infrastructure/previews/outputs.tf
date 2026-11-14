@@ -57,3 +57,32 @@ output "ecs_task_state_function_name" {
 output "runtime_reconciler_function_name" {
   value = aws_lambda_function.runtime_reconciler.function_name
 }
+
+output "preview_alb_arn" {
+  value = aws_lb.preview.arn
+}
+
+output "preview_alb_dns_name" {
+  value = aws_lb.preview.dns_name
+}
+
+output "preview_alb_security_group_id" {
+  value = aws_security_group.preview_alb.id
+}
+
+output "preview_task_security_group_id" {
+  value = aws_security_group.preview_tasks.id
+}
+
+output "preview_http_listener_arn" {
+  value = aws_lb_listener.preview_http.arn
+}
+
+output "preview_slots" {
+  value = [
+    for index, distribution in aws_cloudfront_distribution.preview_slot : {
+      slot_id = format("slot-%02d", index + 1)
+      domain  = distribution.domain_name
+    }
+  ]
+}

@@ -56,7 +56,7 @@ variable "vpc_id" {
 }
 
 variable "public_subnet_ids" {
-  description = "Two shared public subnet IDs used by public-IP Fargate tasks."
+  description = "Public subnet IDs supplied by Dokmak's platform stack for the preview ALB and public-IP Fargate tasks."
   type        = list(string)
 
   validation {
@@ -65,26 +65,14 @@ variable "public_subnet_ids" {
   }
 }
 
-variable "preview_task_security_group_id" {
-  description = "Shared-network security group allowing inbound traffic only from the ALB."
-  type        = string
-}
-
-variable "http_listener_arn" {
-  description = "Shared ALB HTTP listener ARN used for CloudFront slot rules."
-  type        = string
-}
-
-variable "preview_slots" {
-  description = "CloudFront HTTPS slot IDs and generated domains from shared-network outputs."
-  type = list(object({
-    slot_id = string
-    domain  = string
-  }))
+variable "preview_slot_count" {
+  description = "Reusable CloudFront preview slots; deployment remains blocked until browser-origin isolation is approved."
+  type        = number
+  default     = 10
 
   validation {
-    condition     = length(var.preview_slots) >= 5
-    error_message = "At least five preview slots are required."
+    condition     = var.preview_slot_count >= 5 && var.preview_slot_count <= 20
+    error_message = "preview_slot_count must be between 5 and 20."
   }
 }
 

@@ -3,11 +3,11 @@ terraform {
 
   required_providers {
     aws = {
-      source  = "hashicorp/aws"
+      source  = "registry.terraform.io/hashicorp/aws"
       version = "~> 6.0"
     }
     archive = {
-      source  = "hashicorp/archive"
+      source  = "registry.terraform.io/hashicorp/archive"
       version = "~> 2.7"
     }
   }

@@ -1,8 +1,0 @@
-aws_region  = "us-east-1"
-environment = "dev"
-
-preview_slot_count = 10
-
-tags = {
-  Owner = "LiveFolioTeam"
-}

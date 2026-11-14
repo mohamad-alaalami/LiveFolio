@@ -1,14 +1,17 @@
 # LiveFolio Preview Infrastructure
 
 This Terraform configuration is owned by the preview workstream and has
-separate state from `infrastructure/platform/`. It currently defines the
-reviewable build foundation: DynamoDB state, SQS/DLQ, a Lambda queue worker,
-ECR, CodeBuild, an EventBridge build-result Lambda, CloudWatch Logs, SSM runtime policy, and
-least-privilege IAM.
+separate state from Dokmak's platform stack. It consumes the platform `vpc_id`
+and `public_subnet_ids`; it does not create a VPC, subnet, Internet Gateway, or
+route table. It owns the preview ALB/security groups/CloudFront proposal plus
+DynamoDB, SQS/DLQ, Lambda workers, ECR, CodeBuild, ECS/Fargate, EventBridge,
+CloudWatch Logs, SSM runtime policy, and preview-specific IAM.
 
-Do not apply it until the team reviews the region, limits, IAM boundary, costs,
-and Terraform plan. No backend block is committed because the state bucket and
-state key require reviewed platform coordination.
+Do not apply it until the team approves the API/IAM and secret contracts, a
+safe reusable-CloudFront-origin design, the cost limit, and the Terraform plan.
+See `docs/proposals/aws-preview-integration-revision.md`. No backend block is
+committed because the state key and GitHub OIDC workflow require Mohamad's
+review.
 
 ```sh
 terraform init -backend=false
