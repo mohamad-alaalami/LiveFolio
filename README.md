@@ -396,3 +396,20 @@ Authorization for /api/admin/* to FastAPI and disable caching. Admin operations
 return an unavailable error until the upstream is configured. This dashboard
 does not expose owner activity statistics. Runtime settings are stored by
 Hijazi's service. Deploying this branch does not provision AWS resources.
+
+### Publishing a portfolio (A15, issue #27)
+
+The editor publishes a snapshot of saved presentation data to the existing
+PostgreSQL slots. Unpublish hides the active snapshot and keeps the draft and
+reserved label. Publication never queues a project build. Locally, the static
+app displays public portfolios at `/p/<label>`.
+
+For Dokmak (I04), the proposed deployment uses the existing static CloudFront
+app shell. Set `VITE_PORTFOLIO_DOMAIN` to the approved wildcard suffix when
+available, and serve index.html for the portfolio host's root and for direct
+`/p/<label>` links. Route `/api/public/portfolios/*` and the owner-only
+`/api/portfolio/publication` to FastAPI with caching disabled. Forward
+Authorization on owner requests. The media routes authorize from the active
+published snapshot before redirecting to short-lived S3 reads. Public data
+comes from RDS and the frontend remains a static build. Review this delivery
+with I04 before enabling wildcard DNS.

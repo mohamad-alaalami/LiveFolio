@@ -17,10 +17,13 @@ class PortfolioEntry(BaseModel):
     subdomain: str
 
 
+Subdomain = Annotated[str, Field(pattern=r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")]
+
+
 class CreatePortfolio(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    subdomain: str = Field(pattern=r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+    subdomain: Subdomain
 
 
 def portfolio_db():

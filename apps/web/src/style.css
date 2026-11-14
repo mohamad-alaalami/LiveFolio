@@ -210,3 +210,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .admin-panel label { display: block; margin-bottom: 12px; }
 .admin-panel input, .admin-panel select { display: block; max-width: 100%; padding: 7px; font: inherit; }
 .admin-controls p { margin-block: 5px; }
+
+.public-portfolio { max-width: 850px; background: white; padding: clamp(20px, 6vw, 60px); margin-block: 24px; border-radius: 14px; }
+.public-portfolio h3 { font-size: clamp(2rem, 6vw, 3.8rem); margin: 10px 0 0; overflow-wrap: anywhere; }
+.public-portfolio p { white-space: pre-wrap; overflow-wrap: anywhere; }

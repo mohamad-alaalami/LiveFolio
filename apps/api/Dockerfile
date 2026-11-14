@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
-COPY main.py admin.py personal_draft.py image_assets.py media_storage.py project_editor.py project_video.py record_sections.py portfolio_entry.py api_errors.py authorization.py portfolio_storage.py alembic.ini ./
+COPY main.py publication.py admin.py personal_draft.py image_assets.py media_storage.py project_editor.py project_video.py record_sections.py portfolio_entry.py api_errors.py authorization.py portfolio_storage.py alembic.ini ./
 COPY migrations/ ./migrations/
 USER 10001:10001
 EXPOSE 8000

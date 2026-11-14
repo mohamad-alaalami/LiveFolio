@@ -20,19 +20,20 @@ def save_draft(
     return result.rowcount == 1
 
 
-def publish_draft(db: Connection, owner_id: UUID, portfolio_id: UUID) -> bool:
+def publish_draft(db: Connection, owner_id: UUID, portfolio_id: UUID, snapshot: dict | None = None) -> bool:
     # PostgreSQL locks the row during UPDATE. The slot and snapshot used by
     # these expressions come from the same row version, even during retries.
+    content = Jsonb(snapshot) if snapshot is not None else None
     result = db.execute(
         """
         UPDATE portfolios
-        SET published_1 = CASE WHEN active_slot = 1 THEN published_1 ELSE draft END,
-            published_2 = CASE WHEN active_slot = 1 THEN draft ELSE published_2 END,
+        SET published_1 = CASE WHEN active_slot = 1 THEN published_1 ELSE COALESCE(%s::jsonb, draft) END,
+            published_2 = CASE WHEN active_slot = 1 THEN COALESCE(%s::jsonb, draft) ELSE published_2 END,
             active_slot = CASE WHEN active_slot = 1 THEN 2 ELSE 1 END,
             is_published = true
         WHERE id = %s AND owner_id = %s AND NOT is_disabled
         """,
-        (portfolio_id, owner_id),
+        (content, content, portfolio_id, owner_id),
     )
     return result.rowcount == 1
 
