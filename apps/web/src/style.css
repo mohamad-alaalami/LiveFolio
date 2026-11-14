@@ -158,3 +158,10 @@ button:disabled { cursor: wait; opacity: .65; }
   .builder-heading .builder-jump { margin-top: 12px; }
   .builder-preview-page { min-height: 250px; }
 }
+
+.builder-fields .field-error { margin-top: 5px; color: #a11c3a; }
+.builder-fields [aria-invalid="true"] { border-color: #a11c3a; }
+.builder-fields input[type="file"] { max-width: 100%; font-size: .85rem; }
+.builder-portrait { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; }
+.builder-preview-page .builder-preview-title { margin-top: 4px; font-weight: 700; }
+.builder-contact { display: flex; flex-wrap: wrap; gap: 8px 18px; list-style: none; padding: 0; }

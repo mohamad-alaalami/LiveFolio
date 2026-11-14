@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { fieldError, personalFields, portraitError } from './personalFields.js';
 
 const sections = [
   'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template',
@@ -6,8 +7,47 @@ const sections = [
 
 export function PortfolioBuilder({ subdomain }: { subdomain: string }) {
   const [section, setSection] = useState<typeof sections[number]>('Profile');
-  const [name, setName] = useState('');
-  const [about, setAbout] = useState('');
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [portrait, setPortrait] = useState<File | null>(null);
+  const [portraitUrl, setPortraitUrl] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const activeFields = section === 'Profile' || section === 'About' || section === 'Links'
+    ? personalFields[section] : null;
+
+  useEffect(() => {
+    if (!portrait) {
+      setPortraitUrl('');
+      return;
+    }
+    // Local preview only. The future S3 upload uses an owner-scoped URL from FastAPI.
+    const url = URL.createObjectURL(portrait);
+    const image = new Image();
+    image.onload = () => setPortraitUrl(url);
+    image.onerror = () => {
+      setPortraitUrl('');
+      setPhotoError('This image could not be opened. Choose another file.');
+    };
+    image.src = url;
+    return () => {
+      image.onload = image.onerror = null;
+      URL.revokeObjectURL(url);
+    };
+  }, [portrait]);
+
+  function selectPortrait(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const error = portraitError(file);
+    setPhotoError(error);
+    if (!error) {
+      setPortraitUrl('');
+      setPortrait(file);
+    }
+  }
+
+  const links = personalFields.Links.filter((field) => draft[field.key]);
 
   return (
     <div className="builder">
@@ -26,18 +66,47 @@ export function PortfolioBuilder({ subdomain }: { subdomain: string }) {
           </nav>
           <section className="builder-fields" aria-labelledby="section-heading">
             <h2 id="section-heading">{section}</h2>
-            {section === 'Profile' ? (
+            {activeFields ? (
               <>
-                <label htmlFor="builder-name">Display name</label>
-                <input id="builder-name" value={name} maxLength={100}
-                  onChange={(event) => setName(event.target.value)} />
-                <p>Changes here are for preview only.</p>
-              </>
-            ) : section === 'About' ? (
-              <>
-                <label htmlFor="builder-about">Short bio</label>
-                <textarea id="builder-about" value={about} maxLength={500} rows={5}
-                  onChange={(event) => setAbout(event.target.value)} />
+                {activeFields.map((field) => {
+                  const id = `builder-${field.key}`;
+                  const value = fields[field.key] ?? '';
+                  const error = fieldError(field, value);
+                  const props = {
+                    id, value, 'aria-invalid': Boolean(error),
+                    'aria-describedby': error ? `${id}-error` : undefined,
+                    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                      const next = event.target.value;
+                      setFields((previous) => ({ ...previous, [field.key]: next }));
+                      if (!fieldError(field, next)) {
+                        setDraft((previous) => ({ ...previous, [field.key]: next.trim() }));
+                      }
+                    },
+                  };
+                  return (
+                    <div key={field.key}>
+                      <label htmlFor={id}>{field.label}</label>
+                      {'multiline' in field ? <textarea {...props} rows={5} />
+                        : <input {...props} type={'type' in field ? field.type : 'text'} />}
+                      {error && <p id={`${id}-error`} className="field-error" role="alert">{error}</p>}
+                    </div>
+                  );
+                })}
+                {section === 'Profile' && (
+                  <>
+                    <label htmlFor="builder-portrait">Portrait</label>
+                    <input id="builder-portrait" type="file" accept="image/jpeg,image/png,image/webp"
+                      aria-describedby={photoError ? 'portrait-error' : 'portrait-hint'}
+                      aria-invalid={Boolean(photoError)} onChange={selectPortrait} />
+                    <p id="portrait-hint">JPEG, PNG, or WebP. Up to 5 MB.</p>
+                    {photoError && <p id="portrait-error" className="field-error" role="alert">{photoError}</p>}
+                    {portrait && <button className="button button-outline" type="button" onClick={() => {
+                      setPortrait(null);
+                      setPortraitUrl('');
+                      setPhotoError('');
+                    }}>Remove portrait</button>}
+                  </>
+                )}
                 <p>Changes here are for preview only.</p>
               </>
             ) : (
@@ -51,11 +120,25 @@ export function PortfolioBuilder({ subdomain }: { subdomain: string }) {
             <a className="text-link builder-jump" href="#portfolio-editor">Back to editor ↑</a>
           </div>
           <article className="builder-preview-page">
-            <div className="builder-preview-avatar" aria-hidden="true">
-              {(name.trim() || subdomain).slice(0, 2).toUpperCase()}
-            </div>
-            <h3>{name.trim() || 'Your name'}</h3>
-            {about.trim() ? <p>{about.trim()}</p> : <p>Add a name and bio to see how they look here.</p>}
+            {portraitUrl ? <img className="builder-portrait" src={portraitUrl} alt="" /> : (
+              <div className="builder-preview-avatar" aria-hidden="true">
+                {(draft.name || subdomain).slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <h3>{draft.name || 'Your name'}</h3>
+            {draft.title && <p className="builder-preview-title">{draft.title}</p>}
+            {draft.about ? <p>{draft.about}</p> : <p>Add a name and bio to see how they look here.</p>}
+            {links.length > 0 && (
+              <ul className="builder-contact" aria-label="Contact links">
+                {links.map(({ key, label }) => (
+                  <li key={key}>
+                    <a href={key === 'email' ? `mailto:${encodeURIComponent(draft[key])}` : new URL(draft[key]).href}>
+                      {key === 'email' ? draft[key] : label.replace(' URL', '')}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
           </article>
         </section>
       </div>
