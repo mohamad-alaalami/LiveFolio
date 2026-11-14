@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { RecordEditor, recordLabels, useRecords } from './RecordSections';
-import { ProjectsEditor, DraftProjectMedia, useProjects } from './ProjectsEditor';
+import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry, type Records } from './RecordSections';
+import { ProjectsEditor, DraftProjectMedia, useProjects, type Project } from './ProjectsEditor';
 import { PortfolioTemplate } from './PortfolioTemplate';
 import { ImageUpload, useImageAsset } from './ImageAsset';
 import { fieldError, personalFields } from './personalFields.js';
@@ -21,16 +21,36 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const activeFields = section === 'Profile' || section === 'About' || section === 'Links'
     ? personalFields[section] : null;
 
+  const [recordEdits, setRecordEdits] = useState<Partial<Records>>({});
+  const [projectEdit, setProjectEdit] = useState<Project>();
+  const displayedRecords = { ...records, ...recordEdits };
+  const displayedProjects = projectEdit
+    ? [...(projects ?? []).map(project => project.id === projectEdit.id ? projectEdit : project),
+        ...(projectEdit.id === 'unsaved-project' ? [projectEdit] : [])]
+    : projects;
   const previewContent = {
-    ...draft, ...records,
-    projects: projects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage }) => ({
+    ...draft, ...displayedRecords,
+    projects: displayedProjects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage }) => ({
       id, name, description, repositoryUrl, screenshotUrl: hasImage ? undefined : screenshotUrl,
     })),
   };
   const hasPreviewContent = Boolean(
-    Object.values(draft).some(Boolean) || portrait.url || projects?.some(project => project.name?.trim())
-    || Object.values(records ?? {}).some(entries => entries.length > 0)
+    Object.values(draft).some(Boolean) || portrait.url || displayedProjects?.some(project => project.name?.trim())
+    || Object.values(displayedRecords).some(entries => entries.some(entry => entry.name.trim()))
   );
+
+  function previewRecords(section: RecordSection, entries: Entry[]) {
+    setRecordEdits(previous => ({ ...previous, [section]: entries }));
+  }
+
+  async function saveRecords(section: RecordSection, entries: Entry[]) {
+    await save(section, entries);
+    setRecordEdits(previous => {
+      const next = { ...previous };
+      delete next[section];
+      return next;
+    });
+  }
 
   return (
     <div className="builder">
@@ -89,10 +109,10 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
             ) : (
               <p>{section === 'Template' ? 'The preview uses the default template.' : `No ${section.toLowerCase()} added yet.`}</p>
             )}
-            {projects && <div hidden={section !== 'Projects'}><ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken} updateImageFlag={updateImageFlag} /></div>}
+            {projects && <div hidden={section !== 'Projects'}><ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken} updateImageFlag={updateImageFlag} onPreview={setProjectEdit} /></div>}
             {records && Object.values(recordLabels).map((key) => (
               <div key={key} hidden={recordSection !== key}>
-                <RecordEditor section={key} saved={records[key]} save={save} />
+                <RecordEditor section={key} saved={records[key]} save={saveRecords} onPreview={previewRecords} />
               </div>
             ))}
           </section>

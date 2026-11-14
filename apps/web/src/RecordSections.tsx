@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 
 export const recordLabels = { Education: 'education', Experience: 'experience', Skills: 'skills' } as const;
 export type RecordSection = typeof recordLabels[keyof typeof recordLabels];
-type Entry = { name: string; organization?: string; start?: string | null; end?: string | null; description?: string };
-type Records = Record<RecordSection, Entry[]>;
+export type Entry = { name: string; organization?: string; start?: string | null; end?: string | null; description?: string };
+export type Records = Record<RecordSection, Entry[]>;
 
 export function useRecords(accessToken?: string) {
   const [records, setRecords] = useState<Records>();
@@ -44,15 +44,23 @@ export function useRecords(accessToken?: string) {
   return { records, error, save, retry: () => { setError(''); setAttempt(value => value + 1); } };
 }
 
-export function RecordEditor({ section, saved, save }: {
+export function RecordEditor({ section, saved, save, onPreview }: {
+  onPreview: (section: RecordSection, entries: Entry[]) => void;
   section: RecordSection; saved: Entry[]; save: (section: RecordSection, entries: Entry[]) => Promise<void>;
 }) {
-  const [entries, setEntries] = useState(() => saved.map((entry, id) => ({ id, entry })));
+  const [entries, setRows] = useState(() => saved.map((entry, id) => ({ id, entry })));
   const [nextId, setNextId] = useState(saved.length);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const timeline = section !== 'skills';
   const invalidDate = (entry: Entry) => Boolean(entry.end && (!entry.start || entry.end < entry.start));
+
+  function setEntries(rows: typeof entries) {
+    setRows(rows);
+    onPreview(section, rows.map(({ entry }) =>
+      invalidDate(entry) ? { ...entry, end: null } : entry
+    ));
+  }
 
   function move(index: number, offset: number) {
     const reordered = [...entries];
