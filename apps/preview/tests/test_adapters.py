@@ -1,7 +1,7 @@
 import json
 
-from livefolio_preview.adapters import InMemoryDeploymentQueue, SqsDeploymentQueue
-from livefolio_preview.models import DeploymentRequest
+from livefolio_preview.adapters import InMemoryDeploymentQueue, SqsDeploymentQueue, SsmRuntimePolicyStore
+from livefolio_preview.models import DeploymentRequest, RuntimePolicy
 
 
 def request() -> DeploymentRequest:
@@ -43,3 +43,20 @@ def test_sqs_queue_serializes_internal_message() -> None:
     body = json.loads(str(client.call["MessageBody"]))
     assert body["jobId"] == "job-queue"
     assert body["repositoryUrl"] == "https://github.com/example/project"
+
+
+def test_ssm_policy_store_round_trips_json() -> None:
+    class Client:
+        value = RuntimePolicy().model_dump_json()
+
+        def get_parameter(self, **_: object) -> dict:
+            return {"Parameter": {"Value": self.value}}
+
+        def put_parameter(self, **kwargs: object) -> None:
+            self.value = str(kwargs["Value"])
+
+    client = Client()
+    store = SsmRuntimePolicyStore(client, "/livefolio/dev/previews/runtime-policy")
+    changed = RuntimePolicy(idleTimeoutMinutes=5, prewarmProjectCount=2)
+    store.save_policy(changed)
+    assert store.get_policy() == changed

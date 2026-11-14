@@ -1,30 +1,54 @@
+from collections.abc import Callable
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 from uuid import uuid4
 
 from .adapters import InMemoryDeploymentQueue, InMemoryDeploymentStore
 from .models import (
+    ActivationMode,
     DeploymentAccepted,
     DeploymentRequest,
     DeploymentState,
     DeploymentStatus,
+    PortfolioRuntimeStatus,
+    PortfolioVisit,
     PreviewAction,
     PreviewStatus,
+    RuntimePolicy,
+    VisitorHeartbeat,
+    VisitorSession,
 )
-from .ports import DeploymentQueue, DeploymentStore
+from .ports import DeploymentQueue, DeploymentStore, RuntimePolicyStore
+
+
+RUNNING_STATES = {
+    DeploymentState.STARTING,
+    DeploymentState.HEALTH_CHECKING,
+    DeploymentState.READY,
+}
 
 
 class PreviewService:
-    """Domain service with replaceable persistence and AWS adapters."""
+    """Preview build and runtime policy service with replaceable AWS adapters."""
 
     def __init__(
         self,
         store: DeploymentStore | None = None,
         queue: DeploymentQueue | None = None,
+        policy_store: RuntimePolicyStore | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.store = store or InMemoryDeploymentStore()
         self.queue = queue or InMemoryDeploymentQueue()
+        self.policy_store = policy_store or self.store
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+
+    def _lock(self):
+        return self.store.lock if isinstance(self.store, InMemoryDeploymentStore) else nullcontext()
 
     def deploy(self, request: DeploymentRequest) -> DeploymentAccepted:
-        with self.store.lock if isinstance(self.store, InMemoryDeploymentStore) else _NoopLock():
+        with self._lock():
             existing = self.store.get_request(request.requestId)
             if existing:
                 return existing.model_copy(update={"duplicate": True})
@@ -49,26 +73,153 @@ class PreviewService:
     def deployment_status(self, job_id: str) -> DeploymentStatus | None:
         return self.store.get_deployment(job_id)
 
-    def start(self, action: PreviewAction) -> PreviewStatus:
-        with self.store.lock if isinstance(self.store, InMemoryDeploymentStore) else _NoopLock():
-            existing = self.store.get_preview(action.projectId)
-            if existing and existing.state in {
-                DeploymentState.STARTING,
-                DeploymentState.HEALTH_CHECKING,
-                DeploymentState.READY,
-            }:
-                return existing
-            status = PreviewStatus(
-                projectId=action.projectId,
-                state=DeploymentState.STARTING,
-                previewSessionId=f"session-{uuid4().hex}",
+    def get_policy(self) -> RuntimePolicy:
+        return self.policy_store.get_policy()
+
+    def update_policy(self, policy: RuntimePolicy) -> RuntimePolicy:
+        self.policy_store.save_policy(policy)
+        return policy
+
+    def open_portfolio(self, visit: PortfolioVisit) -> PortfolioRuntimeStatus:
+        """Create an idempotent visitor session and prewarm eligible projects."""
+        with self._lock():
+            now = self.clock()
+            self._reconcile(visit.portfolioId, now)
+            policy = self.policy_store.get_policy()
+            session_id = "vs-" + sha256(visit.requestId.encode()).hexdigest()[:32]
+            existing_session = self.store.get_visitor_session(session_id)
+            session = VisitorSession(
+                visitorSessionId=session_id,
+                portfolioId=visit.portfolioId,
+                activeProjectId=(
+                    existing_session.activeProjectId
+                    if existing_session and existing_session.portfolioId == visit.portfolioId
+                    else None
+                ),
+                lastHeartbeatAt=now,
+                expiresAt=now + timedelta(seconds=policy.sessionExpirationSeconds),
             )
-            self.store.save_preview(status)
-            return status
+            self.store.save_visitor_session(session)
+
+            if policy.activationMode == ActivationMode.PREWARM_ALL:
+                prewarm_ids = visit.projectIds[: policy.maxRunningContainersPerPortfolio]
+            elif policy.activationMode == ActivationMode.PREWARM_FIRST_N:
+                count = min(policy.prewarmProjectCount, policy.maxRunningContainersPerPortfolio)
+                prewarm_ids = visit.projectIds[:count]
+            else:
+                prewarm_ids = []
+
+            for project_id in prewarm_ids:
+                self._ensure_started(visit.portfolioId, project_id, now, protect_active=False)
+
+            return PortfolioRuntimeStatus(
+                portfolioId=visit.portfolioId,
+                visitorSessionId=session_id,
+                policy=policy,
+                previews=self.store.list_previews(visit.portfolioId),
+            )
+
+    def heartbeat(self, heartbeat: VisitorHeartbeat) -> VisitorSession:
+        with self._lock():
+            now = self.clock()
+            self._reconcile(heartbeat.portfolioId, now)
+            session = self.store.get_visitor_session(heartbeat.visitorSessionId)
+            if session is None or session.portfolioId != heartbeat.portfolioId:
+                raise LookupError("visitor session not found or expired")
+            policy = self.policy_store.get_policy()
+            session = session.model_copy(
+                update={
+                    "activeProjectId": heartbeat.activeProjectId,
+                    "lastHeartbeatAt": now,
+                    "expiresAt": now + timedelta(seconds=policy.sessionExpirationSeconds),
+                }
+            )
+            self.store.save_visitor_session(session)
+            if heartbeat.activeProjectId:
+                self._ensure_started(heartbeat.portfolioId, heartbeat.activeProjectId, now)
+            return session
+
+    def close_session(self, portfolio_id: str, session_id: str) -> bool:
+        with self._lock():
+            session = self.store.get_visitor_session(session_id)
+            if session is None or session.portfolioId != portfolio_id:
+                return False
+            self.store.delete_visitor_session(session_id)
+            return True
+
+    def start(self, action: PreviewAction) -> PreviewStatus:
+        with self._lock():
+            now = self.clock()
+            self._reconcile(action.portfolioId, now)
+            policy = self.policy_store.get_policy()
+            if policy.activationMode == ActivationMode.DISABLED:
+                raise PermissionError("preview runtime is disabled")
+            if action.visitorSessionId:
+                session = self.store.get_visitor_session(action.visitorSessionId)
+                if session is None or session.portfolioId != action.portfolioId:
+                    raise LookupError("visitor session not found or expired")
+                self.store.save_visitor_session(
+                    session.model_copy(
+                        update={
+                            "activeProjectId": action.projectId,
+                            "lastHeartbeatAt": now,
+                            "expiresAt": now + timedelta(seconds=policy.sessionExpirationSeconds),
+                        }
+                    )
+                )
+            return self._ensure_started(action.portfolioId, action.projectId, now)
+
+    def _ensure_started(
+        self,
+        portfolio_id: str,
+        project_id: str,
+        now: datetime,
+        protect_active: bool = True,
+    ) -> PreviewStatus:
+        existing = self.store.get_preview(project_id)
+        if existing and existing.portfolioId not in {None, portfolio_id}:
+            raise ValueError("project belongs to another portfolio")
+        if existing and existing.state in RUNNING_STATES:
+            if protect_active:
+                existing = existing.model_copy(update={"lastVisitedAt": now})
+                self.store.save_preview(existing)
+            return existing
+
+        policy = self.policy_store.get_policy()
+        running = [p for p in self.store.list_previews(portfolio_id) if p.state in RUNNING_STATES]
+        if len(running) >= policy.maxRunningContainersPerPortfolio:
+            active_ids = self._active_project_ids(portfolio_id, now)
+            inactive = [p for p in running if p.projectId not in active_ids]
+            if inactive:
+                victim = min(
+                    inactive,
+                    key=lambda p: p.lastVisitedAt or p.startedAt or datetime.min.replace(tzinfo=timezone.utc),
+                )
+                self.store.save_preview(victim.model_copy(update={"state": DeploymentState.STOPPED}))
+            elif not policy.allowActiveOverflow:
+                raise RuntimeError("all preview capacity is actively in use")
+
+        status = PreviewStatus(
+            projectId=project_id,
+            portfolioId=portfolio_id,
+            state=DeploymentState.STARTING,
+            previewSessionId=f"preview-{uuid4().hex}",
+            startedAt=now,
+            lastVisitedAt=now if protect_active else None,
+        )
+        self.store.save_preview(status)
+        return status
 
     def stop(self, action: PreviewAction) -> PreviewStatus:
-        with self.store.lock if isinstance(self.store, InMemoryDeploymentStore) else _NoopLock():
-            status = PreviewStatus(projectId=action.projectId, state=DeploymentState.STOPPED)
+        with self._lock():
+            existing = self.store.get_preview(action.projectId)
+            status = PreviewStatus(
+                projectId=action.projectId,
+                portfolioId=action.portfolioId,
+                state=DeploymentState.STOPPED,
+                startedAt=existing.startedAt if existing else None,
+                lastVisitedAt=existing.lastVisitedAt if existing else None,
+            )
             self.store.save_preview(status)
             return status
 
@@ -78,7 +229,31 @@ class PreviewService:
             state=DeploymentState.STOPPED,
         )
 
+    def reconcile(self, portfolio_id: str) -> list[PreviewStatus]:
+        with self._lock():
+            self._reconcile(portfolio_id, self.clock())
+            return self.store.list_previews(portfolio_id)
 
-class _NoopLock:
-    def __enter__(self) -> None: return None
-    def __exit__(self, *_: object) -> None: return None
+    def _reconcile(self, portfolio_id: str, now: datetime) -> None:
+        for session in self.store.list_visitor_sessions(portfolio_id):
+            if session.expiresAt <= now:
+                self.store.delete_visitor_session(session.visitorSessionId)
+
+        active_ids = self._active_project_ids(portfolio_id, now)
+        idle_before = now - timedelta(minutes=self.policy_store.get_policy().idleTimeoutMinutes)
+        for preview in self.store.list_previews(portfolio_id):
+            last_use = preview.lastVisitedAt or preview.startedAt
+            if (
+                preview.state in RUNNING_STATES
+                and preview.projectId not in active_ids
+                and last_use is not None
+                and last_use <= idle_before
+            ):
+                self.store.save_preview(preview.model_copy(update={"state": DeploymentState.STOPPED}))
+
+    def _active_project_ids(self, portfolio_id: str, now: datetime) -> set[str]:
+        return {
+            session.activeProjectId
+            for session in self.store.list_visitor_sessions(portfolio_id)
+            if session.expiresAt > now and session.activeProjectId is not None
+        }

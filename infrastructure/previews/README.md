@@ -3,7 +3,7 @@
 This Terraform configuration is owned by the preview workstream and has
 separate state from `infrastructure/platform/`. It currently defines the
 reviewable build foundation: DynamoDB state, SQS/DLQ, a Lambda queue worker,
-ECR, CodeBuild, an EventBridge build-result Lambda, CloudWatch Logs, and
+ECR, CodeBuild, an EventBridge build-result Lambda, CloudWatch Logs, SSM runtime policy, and
 least-privilege IAM.
 
 Do not apply it until the team reviews the region, limits, IAM boundary, costs,
@@ -31,3 +31,8 @@ maximum concurrency two. A project build message is retried five times before
 SQS moves it to the DLQ. CodeBuild itself is limited to two simultaneous builds.
 The worker returns after starting CodeBuild; terminal results arrive through
 EventBridge and update the DynamoDB job record.
+
+The global runtime policy is created at
+`/<project>/<environment>/previews/runtime-policy`. Terraform seeds the reviewed
+defaults and then ignores value changes because the authorized admin API owns
+subsequent edits.

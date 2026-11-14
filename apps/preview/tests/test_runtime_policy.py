@@ -1,0 +1,101 @@
+from datetime import datetime, timedelta, timezone
+
+from livefolio_preview.adapters import InMemoryDeploymentStore
+from livefolio_preview.models import (
+    ActivationMode,
+    DeploymentState,
+    PortfolioVisit,
+    PreviewAction,
+    RuntimePolicy,
+)
+from livefolio_preview.service import PreviewService
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = datetime(2026, 11, 14, tzinfo=timezone.utc)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def make_service(policy: RuntimePolicy) -> tuple[PreviewService, Clock, InMemoryDeploymentStore]:
+    clock = Clock()
+    store = InMemoryDeploymentStore()
+    store.save_policy(policy)
+    return PreviewService(store=store, clock=clock), clock, store
+
+
+def visit(service: PreviewService, portfolio: str, projects: list[str], request: str = "visit") -> str:
+    result = service.open_portfolio(
+        PortfolioVisit(requestId=request, portfolioId=portfolio, projectIds=projects)
+    )
+    return result.visitorSessionId
+
+
+def test_prewarm_first_n_is_distinct_from_soft_maximum_m() -> None:
+    service, _, _ = make_service(
+        RuntimePolicy(
+            activationMode=ActivationMode.PREWARM_FIRST_N,
+            prewarmProjectCount=2,
+            maxRunningContainersPerPortfolio=4,
+        )
+    )
+    visit(service, "portfolio-nm", ["p1", "p2", "p3", "p4", "p5"])
+    assert {p.projectId for p in service.reconcile("portfolio-nm") if p.state in {DeploymentState.STARTING, DeploymentState.READY}} == {"p1", "p2"}
+
+
+def test_requested_project_replaces_oldest_never_visited_inactive_preview() -> None:
+    service, clock, _ = make_service(
+        RuntimePolicy(maxRunningContainersPerPortfolio=2)
+    )
+    session = visit(service, "portfolio-lru", ["old", "new"], "visit-lru")
+    clock.now += timedelta(seconds=1)
+    started = service.start(
+        PreviewAction(
+            requestId="start-requested",
+            portfolioId="portfolio-lru",
+            projectId="requested",
+            visitorSessionId=session,
+        )
+    )
+    assert started.state == DeploymentState.STARTING
+    assert service.preview_status("old").state == DeploymentState.STOPPED
+    assert service.preview_status("new").state == DeploymentState.STARTING
+
+
+def test_active_projects_can_overflow_soft_limit() -> None:
+    service, _, _ = make_service(
+        RuntimePolicy(
+            activationMode=ActivationMode.MANUAL,
+            maxRunningContainersPerPortfolio=1,
+            allowActiveOverflow=True,
+        )
+    )
+    first_session = visit(service, "portfolio-overflow", [], "visitor-one")
+    second_session = visit(service, "portfolio-overflow", [], "visitor-two")
+    service.start(
+        PreviewAction(
+            requestId="start-one",
+            portfolioId="portfolio-overflow",
+            projectId="project-one",
+            visitorSessionId=first_session,
+        )
+    )
+    service.start(
+        PreviewAction(
+            requestId="start-two",
+            portfolioId="portfolio-overflow",
+            projectId="project-two",
+            visitorSessionId=second_session,
+        )
+    )
+    running = [p for p in service.reconcile("portfolio-overflow") if p.state == DeploymentState.STARTING]
+    assert {p.projectId for p in running} == {"project-one", "project-two"}
+
+
+def test_inactive_preview_stops_after_idle_timeout() -> None:
+    service, clock, _ = make_service(RuntimePolicy(idleTimeoutMinutes=5))
+    visit(service, "portfolio-idle", ["idle-project"])
+    clock.now += timedelta(minutes=5)
+    assert service.reconcile("portfolio-idle")[0].state == DeploymentState.STOPPED

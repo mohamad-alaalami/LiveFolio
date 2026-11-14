@@ -1,6 +1,6 @@
 import os
 
-from .adapters import DynamoDeploymentStore, SqsDeploymentQueue
+from .adapters import DynamoDeploymentStore, SqsDeploymentQueue, SsmRuntimePolicyStore
 from .service import PreviewService
 
 
@@ -13,11 +13,17 @@ def create_service() -> PreviewService:
 
     table_name = _required("LIVEFOLIO_PREVIEW_TABLE")
     queue_url = _required("LIVEFOLIO_DEPLOYMENT_QUEUE_URL")
+    policy_parameter = _required("LIVEFOLIO_RUNTIME_POLICY_PARAMETER")
     import boto3
 
     table = boto3.resource("dynamodb").Table(table_name)
     queue = SqsDeploymentQueue(boto3.client("sqs"), queue_url)
-    return PreviewService(store=DynamoDeploymentStore(table), queue=queue)
+    policy_store = SsmRuntimePolicyStore(boto3.client("ssm"), policy_parameter)
+    return PreviewService(
+        store=DynamoDeploymentStore(table),
+        queue=queue,
+        policy_store=policy_store,
+    )
 
 
 def _required(name: str) -> str:

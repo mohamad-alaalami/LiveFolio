@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
 
@@ -19,6 +20,17 @@ class DeploymentState(StrEnum):
     STOPPING = "STOPPING"
     STOPPED = "STOPPED"
     FAILED = "FAILED"
+
+
+class ActivationMode(StrEnum):
+    PREWARM_ALL = "PREWARM_ALL"
+    PREWARM_FIRST_N = "PREWARM_FIRST_N"
+    MANUAL = "MANUAL"
+    DISABLED = "DISABLED"
+
+
+class ReplacementPolicy(StrEnum):
+    INACTIVE_LRU = "INACTIVE_LRU"
 
 
 class DeploymentRequest(BaseModel):
@@ -82,11 +94,66 @@ class DeploymentStatus(BaseModel):
 class PreviewAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
     requestId: Identifier
+    portfolioId: Identifier
     projectId: Identifier
+    visitorSessionId: Identifier | None = None
 
 
 class PreviewStatus(BaseModel):
     projectId: str
     state: DeploymentState
+    portfolioId: str | None = None
     previewSessionId: str | None = None
     previewUrl: str | None = None
+    startedAt: datetime | None = None
+    lastVisitedAt: datetime | None = None
+
+
+class RuntimePolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    activationMode: ActivationMode = ActivationMode.PREWARM_ALL
+    prewarmProjectCount: Annotated[int, Field(ge=0, le=100)] = 3
+    maxRunningContainersPerPortfolio: Annotated[int, Field(ge=1, le=100)] = 5
+    allowActiveOverflow: bool = True
+    idleTimeoutMinutes: Annotated[int, Field(ge=5, le=10)] = 10
+    replacementPolicy: ReplacementPolicy = ReplacementPolicy.INACTIVE_LRU
+    heartbeatIntervalSeconds: Annotated[int, Field(ge=10, le=60)] = 30
+    sessionExpirationSeconds: Annotated[int, Field(ge=30, le=300)] = 90
+    startupTimeoutSeconds: Annotated[int, Field(ge=30, le=900)] = 180
+
+
+class PortfolioVisit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    requestId: Identifier
+    portfolioId: Identifier
+    projectIds: Annotated[list[Identifier], Field(max_length=100)]
+
+    @field_validator("projectIds")
+    @classmethod
+    def projects_are_unique(cls, value: list[str]) -> list[str]:
+        if len(value) != len(set(value)):
+            raise ValueError("projectIds must be unique")
+        return value
+
+
+class VisitorSession(BaseModel):
+    visitorSessionId: str
+    portfolioId: str
+    activeProjectId: str | None = None
+    lastHeartbeatAt: datetime
+    expiresAt: datetime
+
+
+class VisitorHeartbeat(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    portfolioId: Identifier
+    visitorSessionId: Identifier
+    activeProjectId: Identifier | None = None
+
+
+class PortfolioRuntimeStatus(BaseModel):
+    portfolioId: str
+    visitorSessionId: str
+    policy: RuntimePolicy
+    previews: list[PreviewStatus]

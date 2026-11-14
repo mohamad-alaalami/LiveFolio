@@ -25,3 +25,7 @@ output "deployment_worker_function_name" {
 output "build_result_function_name" {
   value = aws_lambda_function.build_result.function_name
 }
+
+output "runtime_policy_parameter_name" {
+  value = aws_ssm_parameter.runtime_policy.name
+}
