@@ -8,6 +8,8 @@ import { useDraftAutosave } from './useDraftAutosave';
 import { usePersonalDraft } from './usePersonalDraft';
 import { fieldError, personalFields } from './personalFields.js';
 
+const editablePersonalFields = Object.values(personalFields).flat();
+
 const sections = [
   'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template',
 ] as const;
@@ -20,6 +22,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const { projects, error: projectsError, change, changeVideo, updateImageFlag, retry: retryProjects } = useProjects(accessToken);
   const personal = usePersonalDraft(accessToken);
   const { fields, draft } = personal;
+  const invalidPersonalFields = editablePersonalFields.some(field => fieldError(field, fields[field.key] ?? ''));
   const autosave = useDraftAutosave(personal.pending, personal.save);
   const portrait = useImageAsset('/api/portfolio/portrait', accessToken);
   const activeFields = section === 'Profile' || section === 'About' || section === 'Links'
@@ -62,10 +65,10 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
       <header className="builder-heading">
         <h1>Edit your portfolio</h1>
         <p>{subdomain}</p>
-        {accessToken && <PublicationControls token={accessToken} pending={
-          personal.status !== 'ready' || Boolean(personal.pending) || Object.keys(recordEdits).length > 0
-          || Boolean(projectEdit)
-        } />}
+        {accessToken && <PublicationControls token={accessToken}
+          blocked={invalidPersonalFields ? 'Fix invalid profile or link fields before publishing.' : undefined}
+          pending={personal.status !== 'ready' || Boolean(personal.pending) ||
+            Object.keys(recordEdits).length > 0 || Boolean(projectEdit)} />}
         <a className="text-link builder-jump" href="#portfolio-preview">Jump to preview ↓</a>
       </header>
       <div className="builder-workspace">

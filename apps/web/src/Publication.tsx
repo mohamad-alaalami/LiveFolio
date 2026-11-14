@@ -7,7 +7,7 @@ export function publicPortfolioUrl(subdomain: string) {
   return suffix ? `https://${subdomain}.${suffix}/` : `/p/${subdomain}`;
 }
 
-export function PublicationControls({ token, pending }: { token: string; pending: boolean }) {
+export function PublicationControls({ token, pending, blocked }: { token: string; pending: boolean; blocked?: string }) {
   const [state, setState] = useState<{ published: boolean; subdomain: string; canRollback: boolean }>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -30,7 +30,7 @@ export function PublicationControls({ token, pending }: { token: string; pending
   }, [token, attempt]);
 
   async function change(action: 'publish' | 'unpublish' | 'rollback') {
-    if (!state || busy || (action === 'publish' && pending)) return;
+    if (!state || busy || (action === 'publish' && (pending || blocked))) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -41,6 +41,11 @@ export function PublicationControls({ token, pending }: { token: string; pending
       if (action === 'rollback' && response.status === 409) {
         setError('There is no other published version to restore.');
         setAttempt(value => value + 1);
+        return;
+      }
+      if (response.status === 401 || response.status === 403) {
+        setError(response.status === 401 ? 'Your session has expired. Sign in again.'
+          : 'Publication changes are unavailable while an admin has disabled this portfolio.');
         return;
       }
       if (!response.ok) throw new Error();
@@ -56,7 +61,7 @@ export function PublicationControls({ token, pending }: { token: string; pending
   const publicUrl = state && publicPortfolioUrl(state.subdomain);
   return <div className="record-actions">
     {state ? <>
-      <button type="button" className="button button-primary" disabled={busy || pending}
+      <button type="button" className="button button-primary" disabled={busy || pending || Boolean(blocked)}
         onClick={() => change('publish')}>{state.published ? 'Publish changes' : 'Publish'}</button>
       {state.published && <>
         {state.canRollback && <button type="button" className="button button-outline" disabled={busy}
@@ -65,8 +70,8 @@ export function PublicationControls({ token, pending }: { token: string; pending
         <button type="button" className="button button-outline" disabled={busy}
           onClick={() => change('unpublish')}>Unpublish</button>
       </>}
-      <p role="status">{busy ? 'Updating publication…' : pending ? 'Save draft changes before publishing.' :
-        notice || (state.published ? 'Published' : 'Unpublished')}</p>
+      <p role="status">{busy ? 'Updating publication…' : blocked || (pending ? 'Save draft changes before publishing.' :
+        notice || (state.published ? 'Published' : 'Unpublished'))}</p>
     </> : error ? <button type="button" onClick={() => {
       setError('');
       setAttempt(value => value + 1);
