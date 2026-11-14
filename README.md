@@ -85,35 +85,63 @@ The application framework, programming languages, database implementation, and C
 
 ## Project Structure
 
-The repository structure will evolve as the implementation takes shape. A possible organization is:
-
 ```text
-livefolio/
-├── frontend/          # User interface and dashboard
-├── backend/           # APIs and application logic
-├── workers/           # Asynchronous deployment jobs
-├── infrastructure/    # Terraform and AWS resources
-├── tests/             # Automated tests
-├── docs/              # Architecture and project documentation
-├── .gitignore
-└── README.md
+apps/web/            React frontend and Vite build
+apps/api/            FastAPI app, Dockerfile, and API tests
+packages/contracts/  Shared web/API contract fixtures
+Makefile             Setup, development, build, and test commands
 ```
-
-This is a proposed structure, not a description of files already implemented.
 
 ## Getting Started
 
-LiveFolio is under development. Setup instructions will be added once the application stack and local development workflow are established.
+The A01 draft uses Node.js 22.12+ (LTS), npm, Python 3.12, and Make.
+Docker is required for the container path. Local setup requires no cloud
+credentials.
 
-The eventual setup guide will cover:
+From the repository root:
 
-1. Required tools and dependencies.
-2. Environment variable configuration.
-3. Local development and testing.
-4. AWS credentials and infrastructure configuration.
-5. Deployment and verification.
+```sh
+make setup
+```
 
-**Security note:** Never commit AWS credentials, API tokens, passwords, private keys, or real application secrets to this repository.
+Run `make dev-api` and `make dev-web` in separate terminals. Open
+[the web app](http://127.0.0.1:5173). Vite proxies the health request to the API
+on port 8000. The page displays whether it received a healthy API response.
+
+```sh
+make test
+make build
+```
+
+The build writes `apps/web/dist/`. To check the built files locally, keep the
+API running and use `npm run preview --workspace @livefolio/web`. The preview
+server is available at `http://127.0.0.1:4173` and uses the same local API proxy.
+
+To run the API in Docker, stop the local API to free port 8000 and run:
+
+```sh
+make docker-build
+make docker-run
+```
+
+From another terminal, `curl -fsS http://127.0.0.1:8000/health` should return
+`{"status":"ok"}`. The web app works against either API runtime.
+
+### A01 draft interfaces
+
+| Item | Proposed value |
+| --- | --- |
+| Static web artifact | `apps/web/dist/` |
+| API Docker build context | `apps/api/` |
+| Container HTTP port | `8000` |
+| Public health probe | `GET /health` with HTTP 200 and `{"status":"ok"}` |
+
+The health probe is public and returns a constant liveness result. Login and
+protected routes belong to A03. The portfolio API and deployment interfaces
+remain subject to P05 and P07. The browser uses a relative health URL through
+the local proxy. Production routing is part of the platform deployment
+contract. A static build can be hosted independently of the API, and the same
+API image can run locally or on a managed container runtime.
 
 ## Security and Reliability
 

@@ -1,0 +1,28 @@
+PYTHON ?= python3.12
+API_PYTHON := .venv/bin/python
+
+.PHONY: setup dev-web dev-api test build docker-build docker-run
+
+setup:
+	npm ci
+	$(PYTHON) -m venv .venv
+	$(API_PYTHON) -m pip install -r apps/api/requirements-dev.txt
+
+dev-web:
+	npm run dev:web
+
+dev-api:
+	$(API_PYTHON) -m uvicorn --app-dir apps/api main:app --reload --reload-dir apps/api --port 8000
+
+test:
+	npm test
+	cd apps/api && ../../$(API_PYTHON) -m pytest
+
+build:
+	npm run build
+
+docker-build:
+	docker build -t livefolio-api:local apps/api
+
+docker-run:
+	docker run --rm -p 127.0.0.1:8000:8000 livefolio-api:local
