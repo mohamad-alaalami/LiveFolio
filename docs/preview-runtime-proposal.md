@@ -77,15 +77,23 @@ project website. The portfolio frontend switches to an in-page preview view
 with a collapsible LiveFolio header while internal routing sends application
 traffic to the correct task.
 
-Infrastructure and HTTP activity statistics are returned only through an
-authenticated platform API after verifying portfolio ownership or an admin
-role. Public portfolio pages never expose owner analytics, logs, deployment
-controls, environment configuration, secrets, or internal AWS identifiers.
+Owner HTTP activity statistics are returned only through an authenticated
+platform API after verifying portfolio ownership. Public portfolio pages never
+expose owner analytics, logs, deployment controls, environment configuration,
+secrets, or internal AWS identifiers.
 
 Automatically collected request statistics are labeled as HTTP application
 activity (`GET`, `POST`, `PUT`, `PATCH`, and `DELETE` with response classes),
 not exact database operations. Direct browser-to-third-party traffic that does
 not pass through LiveFolio is outside these statistics.
+
+The LiveFolio administrator dashboard does not expose per-project HTTP method,
+form, or database-interaction analytics. It is operational and shows only what
+the platform team needs to run the service: active/starting/stopped tasks,
+build and deployment states, CPU and memory usage, runtime duration, queue and
+concurrency utilization, health-check and container failures, log access,
+estimated AWS cost, policy configuration, retries, and authorized stop or
+emergency-stop actions.
 
 ## Required reviews before AWS implementation
 
