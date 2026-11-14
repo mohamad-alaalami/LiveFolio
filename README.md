@@ -643,3 +643,18 @@ Hard maximum runtime still needs a J12 policy field and enforcement in
 the preview reconciler. The page shows it as pending and sends only fields
 that the current preview service supports. Live SSM verification depends on
 the I11/J12 deployment.
+
+### Application integration test (A29, issue #41)
+
+The application-checks workflow runs `npm run test:e2e` with Chromium and a
+disposable PostgreSQL database. Locally, run `make setup`, install Chromium
+with `npx --no-install playwright-core install chromium`, set
+`TEST_DATABASE_URL` to a test database, and run `npm run test:e2e`.
+You can set `E2E_CHROMIUM_PATH` to use an installed Chrome or Chromium binary.
+
+The test builds the static frontend and starts FastAPI with a temporary
+database schema. It covers sign-in, creation, draft validation and save retry,
+deploying a project, publishing, owner access checks, launching in the public
+portfolio, and unpublishing. It uses signed test tokens and simulated Cognito
+and preview responses. Live AWS verification still requires the deployed
+Cognito, private preview API, and CloudFront preview delivery.
