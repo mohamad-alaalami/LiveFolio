@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { usePublicPreview } from './PublicProjectPreview';
 import { PortfolioTemplate, type PortfolioContent } from './PortfolioTemplate';
 
 export function publishedLabel(path: string, hostname: string, suffix = '') {
@@ -17,6 +18,7 @@ export function PublicPortfolio({ label }: { label: string }) {
   const [content, setContent] = useState<PortfolioContent>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const preview = usePublicPreview(label, Boolean(content?.projects?.some(project => project.canLaunch)));
   const unavailable = label === '' || error === 'unavailable';
 
   useEffect(() => {
@@ -40,11 +42,15 @@ export function PublicPortfolio({ label }: { label: string }) {
   }, [label, attempt]);
 
   return <main id="main" className="shell public-portfolio">
-    {content ? <PortfolioTemplate content={content} /> : unavailable ? (
+    {content ? <PortfolioTemplate content={content} projectAction={project => project.canLaunch && (
+      <button type="button" className="button button-primary" onClick={() => preview.open(project)}
+        aria-label={`Launch ${project.name || 'project'}`}>Launch</button>
+    )} /> : unavailable ? (
       <h1>This portfolio is unavailable.</h1>
     ) : error ? <>
       <p role="alert">{error}</p>
       <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Try again</button>
     </> : <p role="status">Loading portfolio…</p>}
+    {preview.dialog}
   </main>;
 }

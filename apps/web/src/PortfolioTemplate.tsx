@@ -27,6 +27,7 @@ export type PortfolioContent = {
     repositoryUrl?: string | null;
     screenshotUrl?: string | null;
     videoUrl?: string | null;
+    canLaunch?: boolean;
   }[];
 };
 
@@ -63,10 +64,11 @@ function Timeline({ title, entries = [] }: { title: string; entries?: Detail[] }
   );
 }
 
-export function PortfolioTemplate({ content, portrait, projectMedia }: {
+export function PortfolioTemplate({ content, portrait, projectMedia, projectAction }: {
   content: PortfolioContent;
   portrait?: ReactNode;
   projectMedia?: (id: string) => ReactNode;
+  projectAction?: (project: NonNullable<PortfolioContent["projects"]>[number]) => ReactNode;
 }) {
   const name = content.name?.trim();
   const email = content.email?.trim();
@@ -107,6 +109,7 @@ export function PortfolioTemplate({ content, portrait, projectMedia }: {
                 {screenshot && <img className="project-preview-image" src={screenshot} alt={`Screenshot of ${project.name}`} loading="lazy" />}
                 {video && <video className="project-preview-image" src={video} controls playsInline preload="none" aria-label={`Demo of ${project.name}`} />}
                 {projectMedia?.(project.id)}
+                {projectAction?.(project)}
               </li>;
             })}
           </ul>

@@ -478,3 +478,23 @@ contract. The integration needs to list names, stage changes in project-scoped
 AWS Secrets Manager, and activate the selected secret revision on explicit
 Redeploy using the existing image for secret-only changes. Keep secret values
 out of PostgreSQL, build requests, SQS, logs, and API responses.
+
+### Public live project launch (A20, issue #32)
+
+A visible published portfolio requests a visitor session when it has eligible
+live projects. FastAPI selects projects in snapshot display order. It requires a
+successful image and checks domain readiness with Hijazi's preview service.
+The service applies the current prewarm policy and owns container reuse. The
+browser's Launch button opens a full-screen sandboxed iframe on the portfolio
+page once the service reports READY. Heartbeats only renew a viewing session.
+Older snapshots need to be republished once to record which projects were
+published as live. A draft removal keeps the project launchable while it still
+belongs to the active published snapshot.
+
+For Dokmak and Hijazi, the existing platform SigV4 adapter needs the private
+visit, start, status and heartbeat routes plus read-only
+`GET /v1/project-domains/{projectId}` to skip domains that are still provisioning.
+Keep the public `/api/public/portfolios/*/preview/*` routes uncached and apply
+edge throttling to visit and launch before enabling public previews. Serve the portfolio over HTTPS
+and allow `https://*.cloudfront.net` in its iframe policy. The project must
+allow the portfolio origin to embed it. No AWS resources are provisioned here.

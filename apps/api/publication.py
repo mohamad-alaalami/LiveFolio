@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 from media_storage import media_response
 from personal_draft import PersonalDraft
 from portfolio_entry import Database, Owner, Subdomain
-from portfolio_storage import publish_draft, read_published, rollback_publication
+from portfolio_storage import publish_draft, read_published_portfolio, rollback_publication
 from record_sections import RecordSections
 
 router = APIRouter()
@@ -49,12 +49,12 @@ def publish(identity: Owner, db: Database, response: Response):
         *PersonalDraft.model_fields, *RecordSections.model_fields, "portraitKey"
     ) if key in draft}
     snapshot["projects"] = []
-    for project_id, repository_url, details in db.execute("""
-        SELECT id, github_url, details FROM projects
+    for project_id, repository_url, details, kind in db.execute("""
+        SELECT id, github_url, details, kind FROM projects
         WHERE portfolio_id = %s AND NOT retired ORDER BY id
     """, (portfolio_id,)):
         snapshot["projects"].append({
-            "id": str(project_id), "repositoryUrl": repository_url,
+            "id": str(project_id), "repositoryUrl": repository_url, "kind": kind,
             **{key: details[key] for key in (*project_fields, "imageKey", "videoKey") if key in details},
         })
 
@@ -81,16 +81,47 @@ def unpublish(identity: Owner, db: Database):
 
 
 def active_snapshot(db, subdomain):
-    snapshot = read_published(db, subdomain)
-    if snapshot is None:
+    return published_portfolio(db, subdomain)[1]
+
+
+def published_portfolio(db, subdomain):
+    row = read_published_portfolio(db, subdomain)
+    if row is None:
         raise HTTPException(404, headers=no_cache)
-    return snapshot
+    return row
+
+
+def published_live_projects(db, portfolio_id, snapshot):
+    # Only snapshots that explicitly published a project as live can launch it.
+    projects = [project for project in snapshot.get("projects", []) if project.get("kind") == "live"]
+    if not projects:
+        return []
+    candidates = {
+        str(project_id): (repository_url, build_request)
+        for project_id, repository_url, build_request in db.execute("""
+            SELECT p.id, p.github_url, d.build_request
+            FROM projects p JOIN deployments d ON d.id = p.current_deployment_id
+            WHERE p.portfolio_id = %s AND p.kind = 'live'
+        """, (portfolio_id,))
+    }
+    eligible = []
+    for project in projects:
+        candidate = candidates.get(project["id"])
+        if candidate is None:
+            continue
+        repository_url, build_request = candidate
+        deployed_repo = (build_request or {}).get("repositoryUrl", repository_url)
+        if project.get("repositoryUrl") == deployed_repo:
+            eligible.append(project["id"])
+    # Hijazi’s visitor-session request accepts at most 100 IDs.
+    return eligible[:100]
 
 
 @router.get(public_path + "/{subdomain}")
 def public_portfolio(subdomain: Subdomain, db: Database, response: Response):
     response.headers.update(no_cache)
-    snapshot = active_snapshot(db, subdomain)
+    portfolio_id, snapshot = published_portfolio(db, subdomain)
+    eligible = set(published_live_projects(db, portfolio_id, snapshot))
     prefix = f"{public_path}/{subdomain}"
     # Serve media through the current snapshot, never through private draft endpoints.
     content = {key: snapshot[key] for key in (
@@ -101,6 +132,8 @@ def public_portfolio(subdomain: Subdomain, db: Database, response: Response):
     content["projects"] = []
     for project in snapshot.get("projects", []):
         item = {key: project[key] for key in ("id", "repositoryUrl", *project_fields) if key in project}
+        if project["id"] in eligible:
+            item["canLaunch"] = True
         media = f"{prefix}/projects/{project['id']}"
         if project.get("imageKey"):
             item["screenshotUrl"] = media + "/image"

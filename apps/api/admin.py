@@ -48,7 +48,7 @@ class PreviewState(BaseModel):
                    "HEALTH_CHECKING", "READY", "STOPPING", "STOPPED", "FAILED"]
 
 
-def preview_request(method: str, path: str, payload: dict | None = None):
+def preview_request(method: str, path: str, payload: dict | None = None, *, expected_errors=()):
     # Dokmak supplies the approved IAM-protected API Gateway URL and EC2 role.
     base = os.getenv("PREVIEW_API_BASE_URL", "").rstrip("/")
     region = os.getenv("PREVIEW_API_REGION")
@@ -65,9 +65,11 @@ def preview_request(method: str, path: str, payload: dict | None = None):
             raise HTTPException(503)
         SigV4Auth(credentials.get_frozen_credentials(), "execute-api", region).add_auth(request)
         upstream = session.send(request.prepare())
+        if upstream.status_code in expected_errors:
+            raise HTTPException(upstream.status_code)
         if not 200 <= upstream.status_code < 300:
             raise HTTPException(503)
-        return json.loads(upstream.content)
+        return None if upstream.status_code == 204 else json.loads(upstream.content)
     except (BotoCoreError, ValueError):
         raise HTTPException(503) from None
     finally:
