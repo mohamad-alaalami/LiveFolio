@@ -269,3 +269,56 @@ def test_portfolio_entry_creates_once_and_only_returns_the_signed_in_account(dat
         assert client.get("/api/portfolio", headers=other).json() is None
         collision = client.post("/api/portfolio", headers=other, json={"subdomain": first.json()["subdomain"]})
         assert collision.status_code == 409
+
+
+def test_record_sections_persist_in_order_and_are_owner_scoped(db, database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    monkeypatch.setenv("DATABASE_URL", psycopg.conninfo.make_conninfo(
+        url, options=f"-c search_path={schema}"
+    ))
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer records-owner"}
+    other = {"Authorization": "Bearer records-other"}
+    path = "/api/portfolio/records"
+
+    with TestClient(create_app(TestVerifier())) as client:
+        assert client.get(path).status_code == 401
+        assert client.patch(path, json={"section": "skills", "entries": []}).status_code == 401
+        assert client.get(path, headers=owner).status_code == 404
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "record-test"}).status_code == 201
+        assert client.get(path, headers=owner).json() == {"education": [], "experience": [], "skills": []}
+
+        def save(section, entries):
+            return client.patch(path, headers=owner, json={"section": section, "entries": entries})
+
+        assert save("education", [{"name": "BS", "organization": "AUB"}]).status_code == 200
+        assert save("experience", [{"name": "Engineer", "organization": "Example"}]).status_code == 200
+        assert save("skills", [{"name": "Python"}, {"name": "SQL"}]).status_code == 200
+        assert save("skills", [{"name": "SQL"}, {"name": "Python 3"}]).status_code == 200
+        assert save("education", [{"name": "BS", "organization": "AUB", "start": "2025-01", "end": "2024-12"}]).status_code == 422
+        assert save("skills", [{"name": "  "}]).status_code == 422
+        assert save("profile", []).status_code == 422
+        assert client.get(path, headers=other).status_code == 404
+        assert client.patch(path, headers=other, json={"section": "skills", "entries": []}).status_code == 404
+
+        saved = client.get(path, headers=owner)
+        assert saved.headers["Cache-Control"] == "no-store"
+        assert [item["name"] for item in saved.json()["skills"]] == ["SQL", "Python 3"]
+        assert saved.json()["experience"][0]["name"] == "Engineer"
+        assert saved.json()["education"][0]["organization"] == "AUB"
+        assert save("skills", [{"name": "SQL"}]).json()["skills"] == [{"name": "SQL"}]
+
+    with db.transaction():
+        # This test uses HTTP transactions, so remove its dedicated account and portfolio.
+        db.execute("DELETE FROM portfolios WHERE subdomain = 'record-test'")
+        db.execute("DELETE FROM users WHERE cognito_subject = 'records-owner'")
+    db.commit()

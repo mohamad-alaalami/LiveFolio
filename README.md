@@ -293,3 +293,15 @@ team will need to agree on the private S3 media bucket, the upload policy, and
 how FastAPI issues owner-scoped upload and read access. Save the S3 object key
 with the draft after upload. Apply file size and type checks on the server as
 well. The temporary browser URL is only for the editor preview.
+
+### Education, experience, and skills (A09, issue #21)
+
+These sections save ordered lists in the owner's PostgreSQL draft. Use
+`GET /api/portfolio/records` to load them and `PATCH /api/portfolio/records`
+with `section` and `entries` to save one list. The proposed P05 draft keys
+are `education`, `experience`, and `skills`. Saving leaves the published
+versions alone.
+
+For Dokmak, route this path to FastAPI with Authorization forwarded, GET and
+PATCH allowed, and caching disabled. It uses the existing private RDS
+connection and schema.

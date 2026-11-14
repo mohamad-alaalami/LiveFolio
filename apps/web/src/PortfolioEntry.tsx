@@ -52,7 +52,7 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
   return (
     <main id="main" className={portfolio ? "portfolio-entry portfolio-entry-builder" : "shell portfolio-entry"}>
       {portfolio ? (
-        <PortfolioBuilder key={portfolio.id} subdomain={portfolio.subdomain} />
+        <PortfolioBuilder key={portfolio.id} subdomain={portfolio.subdomain} accessToken={accessToken} />
       ) : portfolio === null ? (
         <section>
           <h1>Create your portfolio</h1>

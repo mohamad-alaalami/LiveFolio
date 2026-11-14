@@ -165,3 +165,12 @@ button:disabled { cursor: wait; opacity: .65; }
 .builder-portrait { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; }
 .builder-preview-page .builder-preview-title { margin-top: 4px; font-weight: 700; }
 .builder-contact { display: flex; flex-wrap: wrap; gap: 8px 18px; list-style: none; padding: 0; }
+
+.record-controls, .record-entry { min-width: 0; margin: 0; }
+.record-controls { padding: 0; border: 0; }
+.record-entry { border: 1px solid var(--line); border-radius: 8px; margin-block: 12px; }
+.record-entry input, .record-entry textarea { display: block; margin-top: 4px; }
+.record-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 10px; }
+.record-preview h4 { margin-bottom: 8px; }
+.record-preview ul { padding-inline-start: 20px; }
+.record-preview li { margin-bottom: 10px; }
