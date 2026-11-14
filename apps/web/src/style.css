@@ -196,3 +196,17 @@ button:disabled { cursor: wait; opacity: .65; }
 .portfolio-projects .project-video-preview { margin-top: 12px; }
 .portfolio-skills { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 12px; }
 .portfolio-skills li { border-radius: 999px; padding: 4px 12px; background: #eee5f7; }
+
+.admin-dashboard { padding-block: 36px 64px; }
+.admin-dashboard h1 { font-size: clamp(2rem, 5vw, 3rem); margin-bottom: 20px; }
+.admin-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.admin-counts div, .admin-panel { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+.admin-counts dt { text-transform: capitalize; }
+.admin-counts dd { font-size: 1.7rem; font-weight: 700; margin: 0; }
+.admin-panel { margin-block: 16px; overflow-wrap: anywhere; }
+.admin-panel h2 { margin-bottom: 12px; }
+.admin-panel ul { padding-inline-start: 20px; }
+.admin-panel li { margin-block: 10px; }
+.admin-panel label { display: block; margin-bottom: 12px; }
+.admin-panel input, .admin-panel select { display: block; max-width: 100%; padding: 7px; font: inherit; }
+.admin-controls p { margin-block: 5px; }

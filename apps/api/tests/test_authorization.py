@@ -143,3 +143,31 @@ def test_account_session_reports_only_verified_identity_and_role(verifier, token
         assert result.status_code == 200
         assert result.json() == {"subject": "developer", "role": role}
         assert result.headers["Cache-Control"] == "no-store"
+
+
+def test_admin_policy_rejects_developers_and_proxies_only_valid_changes(verifier, token, monkeypatch):
+    policy = {
+        "activationMode": "MANUAL", "prewarmProjectCount": 3,
+        "maxRunningContainersPerPortfolio": 5, "allowActiveOverflow": True,
+        "idleTimeoutMinutes": 10, "replacementPolicy": "INACTIVE_LRU",
+        "heartbeatIntervalSeconds": 30, "sessionExpirationSeconds": 90, "startupTimeoutSeconds": 180,
+    }
+    calls = []
+
+    def preview(method, path, body=None):
+        calls.append((method, path, body))
+        return body if body is not None else policy
+
+    monkeypatch.setattr("admin.preview_request", preview)
+    client = TestClient(create_app(verifier))
+    developer = auth_header(token())
+    admin = auth_header(token(**{"cognito:groups": ["test-admins"]}))
+    path = "/api/admin/runtime-policy"
+    assert client.get(path).status_code == 401
+    assert client.get("/api/admin/overview", headers=developer).status_code == 403
+    assert client.put(path, headers=developer, json=policy).status_code == 403
+    assert client.put(path, headers=admin, json=policy | {"idleTimeoutMinutes": 1}).status_code == 422
+    assert calls == []
+    assert client.get(path, headers=admin).json() == policy
+    assert client.put(path, headers=admin, json=policy).json() == policy
+    assert calls == [("GET", "/v1/runtime-policy", None), ("PUT", "/v1/runtime-policy", policy)]

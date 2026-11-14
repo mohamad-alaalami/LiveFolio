@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { AdminDashboard } from './AdminDashboard';
 import { PortfolioEntry } from './PortfolioEntry';
 import { useAccount } from './useAccount';
 
@@ -65,6 +66,8 @@ function PortfolioPreview({ example }: { example: typeof examples[number] }) {
 
 export function App() {
   const { session, message, busy, start, logout } = useAccount();
+  const [showPortfolio, setShowPortfolio] = useState(false);
+  const showAdmin = session?.role === 'admin' && !showPortfolio;
 
   return (
     <>
@@ -81,8 +84,10 @@ export function App() {
         <div className="header-actions">
           {session ? (
             <>
+              {session.role === 'admin' && <button className="button button-outline" type="button"
+                onClick={() => setShowPortfolio(value => !value)}>{showAdmin ? 'My portfolio' : 'Admin dashboard'}</button>}
               <span>{session.role === 'admin' ? 'Admin' : 'Developer'}</span>
-              <button className="button button-outline" onClick={logout}>Log out</button>
+              <button className="button button-outline" onClick={() => { setShowPortfolio(false); logout(); }}>Log out</button>
             </>
           ) : (
             <>
@@ -93,7 +98,7 @@ export function App() {
         </div>
       </header>
 
-      {session ? <PortfolioEntry key={session.subject} accessToken={session.accessToken} /> : <main id="main">
+      {showAdmin && session ? <AdminDashboard key={session.subject} token={session.accessToken} /> : session ? <PortfolioEntry key={session.subject} accessToken={session.accessToken} /> : <main id="main">
         {(message || busy) && <p className="account-status shell" role="status">{busy ? 'Connecting to Cognito…' : message}</p>}
         <section className="hero shell" aria-labelledby="hero-title">
           <div className="hero-copy">
@@ -130,6 +135,7 @@ export function App() {
 
       <footer className="site-footer">
         <a className="wordmark" href="./">LiveFolio</a>
+        {!session && <button className="text-link reset-link" disabled={busy} onClick={() => start('login')}>Admin sign-in</button>}
         {!session && <button className="text-link reset-link" disabled={busy} onClick={() => start('reset')}>Reset password</button>}
         <a className="text-link" href="#main">Back to top ↑</a>
       </footer>

@@ -379,3 +379,20 @@ For Dokmak, forward GET and PATCH on `/api/portfolio/draft/personal` and
 `/api/portfolio/records` to FastAPI with Authorization forwarded and caching
 disabled. Autosave uses the existing RDS PostgreSQL connection and needs no
 migration or new AWS resource.
+
+### Platform admin dashboard
+
+Sign in via Cognito with an account Dokmak has already added to the configured
+`COGNITO_ADMIN_GROUP` (currently `admins`). The same sign-in flow works from
+the Admin sign-in link. FastAPI checks the signed group claim on every
+`/api/admin/*` request. Use **My portfolio** to return to the regular editor.
+
+The overview reads counts, portfolios, projects, and deployment records from
+PostgreSQL. Preview settings, status and explicit admin Stop use the private
+HJ preview API. The optional adapter expects `PREVIEW_API_BASE_URL` and
+`PREVIEW_API_REGION` for the IAM-enabled API Gateway once agreed with Dokmak.
+Grant the EC2 role execute-api:Invoke only for the approved routes. Forward
+Authorization for /api/admin/* to FastAPI and disable caching. Admin operations
+return an unavailable error until the upstream is configured. This dashboard
+does not expose owner activity statistics. Runtime settings are stored by
+Hijazi's service. Deploying this branch does not provision AWS resources.

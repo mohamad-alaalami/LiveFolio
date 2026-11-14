@@ -491,3 +491,40 @@ def test_personal_draft_autosave_does_not_modify_published_snapshot(database, mo
             assert stored["portraitKey"] == "private-key"
             assert stored["skills"] == [{"name": "Python"}]
             assert published == {"about": "old"}
+
+
+def test_admin_overview_and_stop_use_database_project_identity(db, database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    with psycopg.connect(dsn) as connection:
+        owner = create_user(connection, "admin-overview-owner")
+        portfolio = create_portfolio(connection, owner, "admin-overview")
+        project = create_project(connection, portfolio)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, token == "admin")
+
+    def stop(method, path, body):
+        assert (method, path) == ("POST", "/v1/previews/stop")
+        assert body["portfolioId"] == str(portfolio)
+        assert body["projectId"] == str(project)
+        return {"projectId": str(project), "state": "STOPPED", "taskArn": "internal"}
+
+    monkeypatch.setattr("admin.preview_request", stop)
+    with TestClient(create_app(TestVerifier())) as client:
+        admin = {"Authorization": "Bearer admin"}
+        developer = {"Authorization": "Bearer developer"}
+        path = f"/api/admin/projects/{project}/stop"
+        assert client.post(path, headers=developer).status_code == 403
+        assert client.post(f"/api/admin/projects/{uuid4()}/stop", headers=admin).status_code == 404
+        assert client.post(path, headers=admin).json() == {"projectId": str(project), "state": "STOPPED"}
+        overview = client.get("/api/admin/overview?limit=100", headers=admin)
+        assert overview.headers["Cache-Control"] == "no-store"
+        assert any(item["id"] == str(project) for item in overview.json()["projects"])
