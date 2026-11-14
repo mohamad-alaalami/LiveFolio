@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, Response
 from api_errors import install_error_handlers
 from authorization import CognitoTokenVerifier, Identity, authenticated_identity
 from portfolio_entry import router as portfolio_entry_router
+from record_sections import router as record_sections_router
 
 
 def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
@@ -14,6 +15,7 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     app.state.token_verifier = token_verifier
     install_error_handlers(app)
     app.include_router(portfolio_entry_router)
+    app.include_router(record_sections_router)
 
     @app.get("/health")
     def health() -> dict[str, str]:

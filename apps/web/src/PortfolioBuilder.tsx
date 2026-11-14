@@ -1,12 +1,16 @@
 import React, { useEffect, useState } from 'react';
+import { RecordEditor, RecordPreview, recordLabels, useRecords } from './RecordSections';
 import { fieldError, personalFields, portraitError } from './personalFields.js';
 
 const sections = [
   'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template',
 ] as const;
 
-export function PortfolioBuilder({ subdomain }: { subdomain: string }) {
+export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string; accessToken?: string }) {
   const [section, setSection] = useState<typeof sections[number]>('Profile');
+  const { records, error: recordsError, retry, save } = useRecords(accessToken);
+  const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
+    ? recordLabels[section] : null;
   const [fields, setFields] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [portrait, setPortrait] = useState<File | null>(null);
@@ -109,9 +113,18 @@ export function PortfolioBuilder({ subdomain }: { subdomain: string }) {
                 )}
                 <p>Changes here are for preview only.</p>
               </>
+            ) : recordSection ? (
+              records ? null
+                : recordsError ? <><p role="alert">{recordsError}</p><button type="button" className="button button-outline" onClick={retry}>Try again</button></>
+                  : <p role="status">Loading saved entries…</p>
             ) : (
               <p>{section === 'Template' ? 'The preview uses the default template.' : `No ${section.toLowerCase()} added yet.`}</p>
             )}
+            {records && Object.values(recordLabels).map((key) => (
+              <div key={key} hidden={recordSection !== key}>
+                <RecordEditor section={key} saved={records[key]} save={save} />
+              </div>
+            ))}
           </section>
         </div>
         <section id="portfolio-preview" className="builder-preview" aria-labelledby="preview-heading" tabIndex={-1}>
@@ -139,6 +152,7 @@ export function PortfolioBuilder({ subdomain }: { subdomain: string }) {
                 ))}
               </ul>
             )}
+            <RecordPreview records={records} />
           </article>
         </section>
       </div>
