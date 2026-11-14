@@ -322,3 +322,72 @@ def test_record_sections_persist_in_order_and_are_owner_scoped(db, database, mon
         db.execute("DELETE FROM portfolios WHERE subdomain = 'record-test'")
         db.execute("DELETE FROM users WHERE cognito_subject = 'records-owner'")
     db.commit()
+
+
+def test_project_editor_saves_videos_and_checks_ownership(database, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    monkeypatch.setenv("DATABASE_URL", psycopg.conninfo.make_conninfo(
+        url, options=f"-c search_path={schema}"
+    ))
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    monkeypatch.delenv("PROJECT_VIDEO_BUCKET", raising=False)
+    monkeypatch.setenv("PROJECT_VIDEO_DIR", str(tmp_path))
+    path = "/api/portfolio/projects"
+    owner = {"Authorization": "Bearer project-owner"}
+    other = {"Authorization": "Bearer project-other"}
+    regular = {"name": "Notes", "kind": "regular"}
+    live = {
+        "name": "Live notes", "kind": "live",
+        "repositoryUrl": "https://github.com/example/notes",
+        "source": {
+            "revision": "main", "dockerfilePath": "Dockerfile",
+            "containerPort": 8000, "healthCheckPath": "/health",
+        },
+    }
+
+    with TestClient(create_app(TestVerifier())) as client:
+        assert client.get(path).status_code == 401
+        assert client.post(path, json=regular).status_code == 401
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "projects-test"}).status_code == 201
+        assert client.post("/api/portfolio", headers=other, json={"subdomain": "projects-other"}).status_code == 201
+        for invalid in [
+            regular | {"videoUrl": "javascript:alert(1)"},
+            live | {"source": None},
+            live | {"repositoryUrl": "https://example.com/example/notes"},
+            live | {"source": live["source"] | {"dockerfilePath": "../Dockerfile"}},
+        ]:
+            assert client.post(path, headers=owner, json=invalid).status_code == 422
+
+        for project in (regular, live):
+            created = client.post(path, headers=owner, json=project)
+            assert created.status_code == 201
+            item_path = f"{path}/{created.json()['id']}"
+            assert not created.json()["hasVideo"]
+            assert not created.json()["hasDeployment"]
+            assert client.get(path, headers=other).json() == []
+            assert client.put(item_path, headers=other, json=project).status_code == 404
+            assert client.delete(item_path, headers=other).status_code == 404
+            video_path = item_path + "/video"
+            mp4 = b"\x00\x00\x00\x10ftypisom\x00\x00\x00\x00"
+            upload_headers = owner | {"Content-Type": "video/mp4"}
+            assert client.put(video_path, headers=other | {"Content-Type": "video/mp4"}, content=mp4).status_code == 404
+            assert client.put(video_path, headers=upload_headers, content=b"invalid").status_code == 422
+            assert client.put(video_path, headers=owner, content=mp4).status_code == 415
+            assert client.put(video_path, headers=upload_headers, content=mp4).json() == {"hasVideo": True}
+            assert client.get(video_path, headers=other).status_code == 404
+            assert client.get(video_path, headers=owner).content == mp4
+            edited = project | {"name": "Updated"}
+            assert client.put(item_path, headers=owner, json=edited).json()["hasVideo"]
+            assert client.delete(video_path, headers=owner).status_code == 204
+            assert client.get(video_path, headers=owner).status_code == 404
+            assert client.delete(item_path, headers=owner).status_code == 204
+            assert client.get(path, headers=owner).json() == []

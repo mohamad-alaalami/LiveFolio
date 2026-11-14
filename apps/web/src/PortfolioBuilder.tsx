@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RecordEditor, RecordPreview, recordLabels, useRecords } from './RecordSections';
+import { ProjectsEditor, ProjectsPreview, useProjects } from './ProjectsEditor';
 import { fieldError, personalFields, portraitError } from './personalFields.js';
 
 const sections = [
@@ -11,6 +12,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
+  const { projects, error: projectsError, change, changeVideo, retry: retryProjects } = useProjects(accessToken);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [portrait, setPortrait] = useState<File | null>(null);
@@ -117,9 +119,14 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
               records ? null
                 : recordsError ? <><p role="alert">{recordsError}</p><button type="button" className="button button-outline" onClick={retry}>Try again</button></>
                   : <p role="status">Loading saved entries…</p>
+            ) : section === 'Projects' ? (
+              projects ? null : projectsError
+                ? <><p role="alert">Could not load your projects.</p><button type="button" className="button button-outline" onClick={retryProjects}>Try again</button></>
+                : <p role="status">Loading projects…</p>
             ) : (
               <p>{section === 'Template' ? 'The preview uses the default template.' : `No ${section.toLowerCase()} added yet.`}</p>
             )}
+            {projects && <div hidden={section !== 'Projects'}><ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} /></div>}
             {records && Object.values(recordLabels).map((key) => (
               <div key={key} hidden={recordSection !== key}>
                 <RecordEditor section={key} saved={records[key]} save={save} />
@@ -153,6 +160,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
               </ul>
             )}
             <RecordPreview records={records} />
+            <ProjectsPreview projects={projects} accessToken={accessToken} />
           </article>
         </section>
       </div>
