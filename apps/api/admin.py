@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -108,6 +109,102 @@ def overview(db: Database, response: Response,
         "counts": dict(zip(("accounts", "portfolios", "projects", "deployments"), counts)),
         "portfolios": [dict(zip(("id", "subdomain", "published", "disabled"), row)) for row in portfolios],
         "projects": [dict(zip(("id", "name", "kind", "portfolio", "deployed"), row)) for row in projects],
+    }
+
+
+# Use the existing per-project and per-job reads until J10 supplies a bulk
+# status API. A partial scan cannot provide a correct dashboard total.
+STATUS_LIMIT = 12
+
+
+class OverviewBuildStatus(BaseModel):
+    jobId: str
+    projectId: UUID
+    portfolioId: UUID | None = None
+    state: Literal["QUEUED", "VALIDATING", "BUILDING", "IMAGE_READY", "FAILED"]
+
+
+class OverviewPreviewStatus(PreviewState):
+    portfolioId: UUID | None = None
+
+
+def read_overview_status(lookup):
+    kind, portfolio_id, project_id, job_id = lookup
+    try:
+        if kind == "preview":
+            state = OverviewPreviewStatus.model_validate(
+                preview_request("GET", f"/v1/previews/{project_id}")
+            )
+        else:
+            state = OverviewBuildStatus.model_validate(
+                preview_request("GET", f"/v1/deployments/{job_id}")
+            )
+            if state.jobId != job_id:
+                return None
+        if state.projectId == project_id and state.portfolioId in (None, portfolio_id):
+            return state.state
+    except (HTTPException, ValidationError):
+        return None
+
+
+@router.get("/overview/summary")
+def overview_summary(db: Database, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    users, published, recorded_failures = db.execute("""
+        SELECT (SELECT count(*) FROM users),
+               (SELECT count(*) FROM portfolios WHERE is_published AND NOT is_disabled),
+               (SELECT count(*) FROM deployments WHERE build_state = 'FAILED')
+    """).fetchone()
+    projects = db.execute("""
+        SELECT portfolio_id, id FROM projects
+        WHERE kind = 'live' AND current_deployment_id IS NOT NULL
+        ORDER BY id LIMIT %s
+    """, (STATUS_LIMIT + 1,)).fetchall()
+    pending = db.execute("""
+        SELECT p.portfolio_id, d.project_id, d.build_job_id
+        FROM deployments d JOIN projects p ON p.id = d.project_id
+        WHERE d.build_state IN ('QUEUED', 'VALIDATING', 'BUILDING')
+          AND d.build_job_id IS NOT NULL
+        ORDER BY d.id LIMIT %s
+    """, (STATUS_LIMIT + 1,)).fetchall()
+    recent = db.execute("""
+        SELECT d.id, f.subdomain, p.details->>'name', d.created_at,
+               COALESCE(d.build_state, CASE WHEN d.has_artifact THEN 'IMAGE_READY' END) AS state,
+               d.build_job_id
+        FROM deployments d JOIN projects p ON p.id = d.project_id
+        JOIN portfolios f ON f.id = p.portfolio_id
+        ORDER BY d.created_at DESC, d.id DESC LIMIT 10
+    """).fetchall()
+    # Release the read transaction before waiting for network results.
+    db.commit()
+
+    preview_lookups = [("preview", portfolio_id, project_id, None)
+                       for portfolio_id, project_id in projects] if len(projects) <= STATUS_LIMIT else []
+    build_lookups = [("build", *job) for job in pending] if len(pending) <= STATUS_LIMIT else []
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        states = list(workers.map(read_overview_status, preview_lookups + build_lookups))
+
+    preview_states = states[:len(preview_lookups)]
+    build_states = states[len(preview_lookups):]
+    current_builds = {lookup[3]: state for lookup, state in zip(build_lookups, build_states) if state is not None}
+    running = None
+    if len(preview_states) == len(projects) and None not in preview_states:
+        # Hijazi's ECS RUNNING event moves a preview into HEALTH_CHECKING.
+        running = sum(state in ("HEALTH_CHECKING", "READY") for state in preview_states)
+    failed = None
+    if len(build_states) == len(pending) and None not in build_states:
+        failed = recorded_failures + build_states.count("FAILED")
+
+    return {
+        "users": users,
+        "publishedPortfolios": published,
+        "runningPreviews": running,
+        "failedDeployments": failed,
+        "recentActivity": [
+            {"id": deployment_id, "portfolio": portfolio, "project": project, "createdAt": created_at,
+             "state": current_builds.get(job_id, state)}
+            for deployment_id, portfolio, project, created_at, state, job_id in recent
+        ],
     }
 
 

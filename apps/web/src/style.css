@@ -303,3 +303,14 @@ button:disabled { cursor: wait; opacity: .65; }
 
 .admin-entry { text-decoration: none; }
 .admin-site-header, .admin-site-header .header-actions { flex-wrap: wrap; }
+
+.admin-overview-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+.admin-overview-heading h2 { margin: 0; }
+.admin-activity { margin-top: 1.25rem; }
+.admin-activity time { display: block; color: var(--muted); font-size: .9rem; }

@@ -519,3 +519,19 @@ state and offers another explicit launch.
 The view uses the A20 routes and sandboxed iframe. Live verification depends
 on J09 HTTPS delivery for two isolated projects, including their embedding
 headers, cookies and WebSocket traffic.
+
+### Admin overview (A23, issue #35)
+
+`GET /api/admin/overview/summary` reads LiveFolio users, publicly visible
+portfolios, recorded build failures, and the ten latest deployment records
+from PostgreSQL. It also checks Hijazi's existing read-only project and build
+status routes to count running previews and include failures that FastAPI has
+yet to record. A preview counts as running after the ECS RUNNING event moves
+it to health checking or ready. Recent activity shows deployment submissions.
+
+The temporary adapter checks at most 12 projects and 12 pending builds per
+refresh. If a complete count cannot be verified, the corresponding card shows
+**Unavailable** while PostgreSQL-backed data stays visible. Replace the bounded
+reads when J10 supplies bulk status. Dokmak can use the existing uncached admin
+API routing and IAM-signed GET permissions for `/v1/previews/{projectId}` and
+`/v1/deployments/{jobId}`. No new AWS resources are required.

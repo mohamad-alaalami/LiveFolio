@@ -1,11 +1,31 @@
 import React, { useEffect, useState, type MouseEvent } from 'react';
 import { adminPath, adminSections } from './adminNavigation.js';
 
-type Overview = {
+type Records = {
   deployments: { id: string; name: string | null; portfolio: string; commit: string | null; current: boolean }[];
   counts: Record<string, number>;
   portfolios: { id: string; subdomain: string; published: boolean; disabled: boolean }[];
   projects: { id: string; name: string | null; portfolio: string; kind: string; deployed: boolean }[];
+};
+
+type Overview = {
+  users: number;
+  publishedPortfolios: number;
+  runningPreviews: number | null;
+  failedDeployments: number | null;
+  recentActivity: { id: string; portfolio: string; project: string | null; createdAt: string; state: string | null }[];
+};
+
+const summaryCounts = [
+  ['users', 'Users'],
+  ['publishedPortfolios', 'Published portfolios'],
+  ['runningPreviews', 'Running previews'],
+  ['failedDeployments', 'Failed deployments'],
+] as const;
+
+const buildLabels: Record<string, string> = {
+  SUBMITTING: 'Submitting', QUEUED: 'Queued', VALIDATING: 'Validating', BUILDING: 'Building',
+  IMAGE_READY: 'Image ready', FAILED: 'Failed',
 };
 
 type Policy = {
@@ -51,13 +71,68 @@ export function AdminDashboard({ token, section, follow }: {
         <h2>Monitoring</h2>
         <p>Monitoring data is unavailable.</p>
       </section>
+      : section === 'overview' ? <AdminOverview token={token} />
       : current ? <AdminRecords key={section} token={token} section={section} title={current[1]} />
       : <h2>Admin page not found.</h2>}
   </main>;
 }
 
+function AdminOverview({ token }: { token: string }) {
+  const [summary, setSummary] = useState<Overview>();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const request = new AbortController();
+    setLoading(true);
+    setError('');
+    adminRequest<Overview>(token, '/overview/summary', { signal: request.signal })
+      .then(result => { if (!request.signal.aborted) setSummary(result); })
+      .catch(error => {
+        if (!request.signal.aborted) {
+          setSummary(undefined);
+          setError(error.message);
+        }
+      })
+      .finally(() => { if (!request.signal.aborted) setLoading(false); });
+    return () => request.abort();
+  }, [token, revision]);
+
+  return <section className="admin-panel">
+    <div className="admin-overview-heading">
+      <h2>Overview</h2>
+      <button type="button" className="button button-outline" disabled={loading}
+        onClick={() => setRevision(value => value + 1)}>{error ? 'Retry' : 'Refresh'}</button>
+    </div>
+    {loading ? <p role="status">Loading overview…</p>
+      : error ? <p role="alert">{error}</p>
+      : summary && <AdminSummary summary={summary} />}
+  </section>;
+}
+
+export function AdminSummary({ summary }: { summary: Overview }) {
+  return <>
+    <dl className="admin-counts">
+      {summaryCounts.map(([key, label]) => <div key={key}>
+        <dt>{label}</dt><dd>{summary[key]?.toLocaleString() ?? 'Unavailable'}</dd>
+      </div>)}
+    </dl>
+    <section className="admin-activity">
+      <h3>Recent deployment activity</h3>
+      {summary.recentActivity.length === 0 ? <p>No deployments yet.</p> : <ul>
+        {summary.recentActivity.map(item => <li key={item.id}>
+          <strong>{item.project || 'Untitled project'}</strong>
+          <span> · {item.portfolio} · {buildLabels[item.state ?? ''] ?? 'Status unavailable'}</span>
+          <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
+        </li>)}
+      </ul>}
+    </section>
+  </>;
+}
+
 function AdminRecords({ token, section, title }: { token: string; section: Section; title: string }) {
-  const [overview, setOverview] = useState<Overview>();
+  const [overview, setOverview] = useState<Records>();
   const [overviewError, setOverviewError] = useState('');
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -66,7 +141,7 @@ function AdminRecords({ token, section, title }: { token: string; section: Secti
     const request = new AbortController();
     setOverview(undefined);
     setOverviewError('');
-    adminRequest<Overview>(token, `/overview?offset=${page * 25}`, { signal: request.signal })
+    adminRequest<Records>(token, `/overview?offset=${page * 25}`, { signal: request.signal })
       .then(result => { if (!request.signal.aborted) setOverview(result); })
       .catch(error => { if (!request.signal.aborted) setOverviewError(error.message); });
     return () => request.abort();
@@ -81,11 +156,6 @@ function AdminRecords({ token, section, title }: { token: string; section: Secti
     {overviewError ? <><p role="alert">{overviewError}</p>
       <button type="button" onClick={() => setRevision(value => value + 1)}>Retry</button></>
       : !overview ? <p role="status">Loading {title.toLowerCase()}…</p> : <>
-        {section === 'overview' && <dl className="admin-counts">
-          {Object.entries(overview.counts).map(([label, count]) => <div key={label}>
-            <dt>{label}</dt><dd>{count}</dd>
-          </div>)}
-        </dl>}
         {section === 'users' && <>
           <h3>Portfolios</h3>
           {overview.portfolios.length === 0 && <p>No portfolios on this page.</p>}
@@ -109,12 +179,12 @@ function AdminRecords({ token, section, title }: { token: string; section: Secti
             {deployment.current && ' · Current image'}
           </li>)}</ul>
         </>}
-        {section !== 'overview' && <div className="record-actions">
+        <div className="record-actions">
           <button type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
           <span>Page {page + 1}</span>
           <button type="button" disabled={(page + 1) * 25 >= (total ?? 0)}
             onClick={() => setPage(value => value + 1)}>Next</button>
-        </div>}
+        </div>
       </>}
   </section>;
 }
