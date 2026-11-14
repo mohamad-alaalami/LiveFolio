@@ -933,3 +933,101 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         assert client.delete(publication, headers=owner).status_code == 204
         assert client.get(action(launch_project, "status")).status_code == 404
         assert client.post(action(launch_project), json=launch_body).status_code == 404
+
+
+def test_admin_summary_reports_current_counts_and_handles_missing_upstream(db, monkeypatch):
+    from fastapi import HTTPException
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+    from portfolio_entry import portfolio_db
+
+    before = db.execute("""
+        SELECT (SELECT count(*) FROM users),
+               (SELECT count(*) FROM portfolios WHERE is_published AND NOT is_disabled),
+               (SELECT count(*) FROM deployments WHERE build_state = 'FAILED')
+    """).fetchone()
+    live = create_portfolio(db, create_user(db, "summary-owner"), "summary-live")
+    disabled = create_portfolio(db, create_user(db, "summary-disabled"), "summary-disabled")
+    create_user(db, "summary-no-portfolio")
+    for portfolio, owner in db.execute(
+        "SELECT id, owner_id FROM portfolios WHERE id IN (%s, %s)", (live, disabled)
+    ):
+        publish_draft(db, owner, portfolio)
+    db.execute("UPDATE portfolios SET is_disabled = true WHERE id = %s", (disabled,))
+    project = create_project(db, live)
+    image = create_deployment(db, project, "ok", "private-image")
+    db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (image, project))
+    failed = create_deployment(db, project)
+    pending = create_deployment(db, project)
+    db.execute("UPDATE deployments SET build_state = 'FAILED', created_at = now() WHERE id = %s", (failed,))
+    db.execute("""
+        UPDATE deployments SET build_state = 'BUILDING', build_job_id = 'job-summary',
+            created_at = now() + interval '1 second' WHERE id = %s
+    """, (pending,))
+
+    def preview(method, path):
+        assert method == "GET"
+        if path == f"/v1/previews/{project}":
+            return {"projectId": str(project), "portfolioId": str(live), "state": "HEALTH_CHECKING",
+                    "taskArn": "private-task"}
+        if path == "/v1/deployments/job-summary":
+            return {"projectId": str(project), "portfolioId": str(live), "state": "FAILED",
+                    "jobId": "job-summary", "secretNames": ["PRIVATE_NAME"]}
+        if path.startswith("/v1/previews/"):
+            return {"projectId": path.rsplit("/", 1)[-1], "state": "STOPPED"}
+        if path.startswith("/v1/deployments/"):
+            job = path.rsplit("/", 1)[-1]
+            actual_project = db_pending_projects[job]
+            return {"projectId": str(actual_project), "jobId": job, "state": "BUILDING"}
+        pytest.fail(f"Unexpected request {path}")
+
+    db_pending_projects = dict(db.execute("""
+        SELECT build_job_id, project_id FROM deployments
+        WHERE build_state IN ('QUEUED', 'VALIDATING', 'BUILDING') AND build_job_id IS NOT NULL
+    """))
+    monkeypatch.setattr("admin.preview_request", preview)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, token == "admin")
+
+    # Keep fixtures isolated in the test transaction even when the route releases
+    # its read transaction before fetching status.
+    from unittest.mock import patch
+
+    app = create_app(TestVerifier())
+    app.dependency_overrides[portfolio_db] = lambda: db
+    with patch.object(type(db), "commit", autospec=True), TestClient(app) as client:
+        path = "/api/admin/overview/summary"
+        admin = {"Authorization": "Bearer admin"}
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers={"Authorization": "Bearer developer"}).status_code == 403
+        response = client.get(path, headers=admin)
+        assert response.headers["Cache-Control"] == "no-store"
+        body = response.json()
+        assert body["users"] == before[0] + 3
+        assert body["publishedPortfolios"] == before[1] + 1
+        assert body["runningPreviews"] == 1
+        assert body["failedDeployments"] == before[2] + 2
+        assert body["recentActivity"][0]["id"] == str(pending)
+        assert body["recentActivity"][0]["state"] == "FAILED"
+        assert len(body["recentActivity"]) <= 10
+        assert all(value not in response.text for value in ("private-task", "private-image", "PRIVATE_NAME"))
+
+        def unavailable(*args):
+            raise HTTPException(503)
+
+        monkeypatch.setattr("admin.preview_request", unavailable)
+        degraded = client.get(path, headers=admin).json()
+        assert degraded["publishedPortfolios"] == body["publishedPortfolios"]
+        assert degraded["runningPreviews"] is None
+        assert degraded["failedDeployments"] is None
+        assert degraded["recentActivity"][0]["state"] == "BUILDING"
+
+        monkeypatch.setattr("admin.STATUS_LIMIT", 0)
+        monkeypatch.setattr("admin.preview_request", lambda *args: pytest.fail("Status limit was exceeded"))
+        limited = client.get(path, headers=admin).json()
+        assert limited["runningPreviews"] is None
+        assert limited["failedDeployments"] is None

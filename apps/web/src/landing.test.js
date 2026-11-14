@@ -179,3 +179,23 @@ test('admin navigation links to all sections and identifies the current page', a
   const missing = renderToStaticMarkup(createElement(AdminDashboard, { section: 'unknown', token: 'test' }));
   assert.match(missing, /Admin page not found/);
 });
+
+test('admin overview distinguishes zero from an unavailable runtime count', async () => {
+  const { AdminSummary } = await vite.ssrLoadModule('/src/AdminDashboard.tsx');
+  const counts = { users: 9, publishedPortfolios: 3, runningPreviews: null, failedDeployments: 0 };
+  const summary = renderToStaticMarkup(createElement(AdminSummary, {
+    summary: { ...counts, recentActivity: [{
+      id: 'deployment', portfolio: 'sample', project: 'Sample project', state: 'FAILED',
+      createdAt: '2026-11-14T12:00:00Z',
+    }] },
+  }));
+  assert.match(summary, /<dt>Users<\/dt><dd>9<\/dd>/);
+  assert.match(summary, /<dt>Published portfolios<\/dt><dd>3<\/dd>/);
+  assert.match(summary, /<dt>Running previews<\/dt><dd>Unavailable<\/dd>/);
+  assert.match(summary, /<dt>Failed deployments<\/dt><dd>0<\/dd>/);
+  assert.match(summary, /Sample project/);
+  assert.match(summary, /sample · Failed/);
+  assert.match(summary, /dateTime="2026-11-14T12:00:00Z"/);
+  const empty = renderToStaticMarkup(createElement(AdminSummary, { summary: { ...counts, recentActivity: [] } }));
+  assert.match(empty, /No deployments yet/);
+});
