@@ -92,9 +92,22 @@ test('template hides empty sections and omits unsafe links', async () => {
 });
 
 test('public URLs resolve the local label or the configured subdomain', async () => {
-  const { publishedLabel } = await vite.ssrLoadModule('/src/Publication.tsx');
+  const { publishedLabel } = await vite.ssrLoadModule('/src/PublicPortfolio.tsx');
   assert.equal(publishedLabel('/p/hasan', '127.0.0.1'), 'hasan');
   assert.equal(publishedLabel('/p/other', 'hasan.example.com', 'example.com'), 'hasan');
   assert.equal(publishedLabel('/', 'example.com', 'example.com'), null);
   assert.equal(publishedLabel('/', 'hasan.example.com.attacker.test', 'example.com'), null);
+});
+
+test('public routes isolate host labels and reject invalid addresses', async () => {
+  const { publishedLabel, PublicPortfolio } = await vite.ssrLoadModule('/src/PublicPortfolio.tsx');
+  assert.equal(publishedLabel('/', 'Hasan.Example.com.', 'example.com'), 'hasan');
+  assert.equal(publishedLabel('/', 'malek.example.com', 'example.com'), 'malek');
+  assert.equal(publishedLabel('/', 'nested.hasan.example.com', 'example.com'), '');
+  assert.equal(publishedLabel('/p/hasan/other', 'example.com', 'example.com'), '');
+  assert.equal(publishedLabel('/p/', 'example.com', 'example.com'), '');
+  assert.equal(publishedLabel('/p/hasan/', 'localhost'), 'hasan');
+  const markup = renderToStaticMarkup(createElement(PublicPortfolio, { label: '' }));
+  assert.match(markup, /This portfolio is unavailable/);
+  assert.doesNotMatch(markup, /Loading portfolio|Log in/);
 });

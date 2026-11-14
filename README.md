@@ -425,3 +425,18 @@ available. The public portfolio reads the newly active snapshot.
 For Dokmak, route the rollback path to FastAPI with Authorization forwarded
 and caching disabled. It uses the existing PostgreSQL schema and does not
 call the preview runtime.
+
+### Public portfolio routing (A17, issue #29)
+
+The static app uses the hostname's one-label prefix under
+`VITE_PORTFOLIO_DOMAIN` to select a public portfolio. It uses the active
+published snapshot from FastAPI and renders it with the A12 template.
+Visitors need no Cognito session. The apex host still serves the main app.
+For local hostname testing, build with `VITE_PORTFOLIO_DOMAIN=localhost`,
+start the Vite preview server, and open `http://<label>.localhost:4173/`
+for an existing published label. Without a configured suffix, use
+`/p/<label>`.
+
+For Dokmak, I04 supplies the HTTPS wildcard and routes the public API to
+FastAPI. Keep the public snapshot and media API responses uncached so
+unpublish and rollback take effect on the next request.
