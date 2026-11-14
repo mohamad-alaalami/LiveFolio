@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDraftAutosave } from './useDraftAutosave';
 
 export const recordLabels = { Education: 'education', Experience: 'experience', Skills: 'skills' } as const;
 export type RecordSection = typeof recordLabels[keyof typeof recordLabels];
@@ -50,13 +51,17 @@ export function RecordEditor({ section, saved, save, onPreview }: {
 }) {
   const [entries, setRows] = useState(() => saved.map((entry, id) => ({ id, entry })));
   const [nextId, setNextId] = useState(saved.length);
-  const [message, setMessage] = useState('');
-  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState<Entry[]>();
   const timeline = section !== 'skills';
   const invalidDate = (entry: Entry) => Boolean(entry.end && (!entry.start || entry.end < entry.start));
 
+  const autosave = useDraftAutosave(pending, entries => save(section, entries));
+
   function setEntries(rows: typeof entries) {
     setRows(rows);
+    const values = rows.map(({ entry }) => entry);
+    setPending(values.every(entry => entry.name.trim() && (!timeline ||
+      (entry.organization?.trim() && !invalidDate(entry)))) ? values : undefined);
     onPreview(section, rows.map(({ entry }) =>
       invalidDate(entry) ? { ...entry, end: null } : entry
     ));
@@ -68,24 +73,9 @@ export function RecordEditor({ section, saved, save, onPreview }: {
     setEntries(reordered);
   }
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (saving || entries.some(({ entry }) => invalidDate(entry))) return;
-    setSaving(true);
-    setMessage('');
-    try {
-      await save(section, entries.map(({ entry }) => entry));
-      setMessage('Entries saved to your draft.');
-    } catch {
-      setMessage('Could not save your entries. Your edits are still here. Try again.');
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
-    <form className="record-form" onSubmit={submit} onChange={() => setMessage('')}>
-      <fieldset disabled={saving} className="record-controls">
+    <form className="record-form" onSubmit={event => event.preventDefault()}>
+      <fieldset className="record-controls">
         {entries.length === 0 && <p>No entries yet.</p>}
         {entries.map(({ id, entry }, index) => {
           function change(key: keyof Entry, value: string) {
@@ -107,25 +97,26 @@ export function RecordEditor({ section, saved, save, onPreview }: {
                 <label>Description<textarea maxLength={1000} value={entry.description ?? ''} onChange={event => change('description', event.target.value)} /></label>
               </>}
               <div className="record-actions">
-                <button type="button" disabled={index === 0} onClick={() => { setMessage(''); move(index, -1); }}>Move up</button>
-                <button type="button" disabled={index === entries.length - 1} onClick={() => { setMessage(''); move(index, 1); }}>Move down</button>
-                <button type="button" onClick={() => { setMessage(''); setEntries(entries.filter(item => item.id !== id)); }}>Remove</button>
+                <button type="button" disabled={index === 0} onClick={() => { move(index, -1); }}>Move up</button>
+                <button type="button" disabled={index === entries.length - 1} onClick={() => { move(index, 1); }}>Move down</button>
+                <button type="button" onClick={() => { setEntries(entries.filter(item => item.id !== id)); }}>Remove</button>
               </div>
             </fieldset>
           );
         })}
         <div className="record-actions">
           <button type="button" className="button button-outline" disabled={entries.length >= 50} onClick={() => {
-            setMessage('');
             setEntries([...entries, { id: nextId, entry: { name: '' } }]);
             setNextId(nextId + 1);
           }}>Add entry</button>
-          <button className="button button-primary" disabled={entries.some(({ entry }) => invalidDate(entry))}>
-            {saving ? 'Saving…' : 'Save section'}
-          </button>
         </div>
       </fieldset>
-      {message && <p role="status">{message}</p>}
+      {autosave.status === 'saving' && <p role="status">Saving section…</p>}
+      {autosave.status === 'saved' && pending && <p role="status">Section saved.</p>}
+      {autosave.status === 'error' && pending && <>
+        <p role="alert">Could not save this section. Your edits are still here.</p>
+        <button type="button" onClick={autosave.retry}>Retry section save</button>
+      </>}
     </form>
   );
 }
