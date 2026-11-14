@@ -528,3 +528,52 @@ def test_admin_overview_and_stop_use_database_project_identity(db, database, mon
         overview = client.get("/api/admin/overview?limit=100", headers=admin)
         assert overview.headers["Cache-Control"] == "no-store"
         assert any(item["id"] == str(project) for item in overview.json()["projects"])
+
+
+def test_publication_copies_only_saved_data_and_preserves_reservation(database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer publish-owner"}
+    other = {"Authorization": "Bearer publish-other"}
+    public = "/api/public/portfolios/publish-owner"
+    action = "/api/portfolio/publication"
+    draft = "/api/portfolio/draft/personal"
+
+    with TestClient(create_app(TestVerifier())) as client:
+        assert client.post(action).status_code == 401
+        assert client.delete(action).status_code == 401
+        assert client.post(action, headers=other).status_code == 404
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "invalid.host"}).status_code == 422
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "publish-owner"}).status_code == 201
+        assert client.get(public).status_code == 404
+        assert client.patch(draft, headers=owner, json={"name": "Original"}).status_code == 204
+        project = client.post("/api/portfolio/projects", headers=owner,
+                              json={"kind": "regular", "name": "First project"}).json()
+        assert client.post(action, headers=owner).json()["published"]
+        assert client.patch(draft, headers=owner, json={"name": "New draft"}).status_code == 204
+        assert client.delete(f"/api/portfolio/projects/{project['id']}", headers=owner).status_code == 204
+        published = client.get(public)
+        assert published.headers["Cache-Control"] == "no-store"
+        assert published.json()["name"] == "Original"
+        assert published.json()["projects"] == [{"id": project["id"], "name": "First project",
+                                                 "repositoryUrl": None, "description": "", "screenshotUrl": None}]
+        assert client.delete(action, headers=owner).status_code == 204
+        assert client.get(public).status_code == 404
+        assert client.post("/api/portfolio", headers=other, json={"subdomain": "publish-owner"}).status_code == 409
+        assert client.post(action, headers=owner).status_code == 200
+        assert client.get(public).json() == {"name": "New draft", "projects": []}
+        with psycopg.connect(dsn) as conn:
+            conn.execute("UPDATE portfolios SET is_disabled = true WHERE subdomain = 'publish-owner'")
+        assert client.get(public).status_code == 404
+        assert client.post(action, headers=owner).status_code == 403

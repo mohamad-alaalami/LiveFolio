@@ -39,6 +39,10 @@ function webUrl(value?: string | null) {
   }
 }
 
+function mediaUrl(value?: string | null) {
+  return value?.startsWith('/api/public/portfolios/') ? value : webUrl(value);
+}
+
 function Timeline({ title, entries = [] }: { title: string; entries?: Detail[] }) {
   const visible = entries.filter(entry => entry.name?.trim());
   if (!visible.length) return null;
@@ -66,7 +70,7 @@ export function PortfolioTemplate({ content, portrait, projectMedia }: {
 }) {
   const name = content.name?.trim();
   const email = content.email?.trim();
-  const portraitUrl = webUrl(content.portraitUrl);
+  const portraitUrl = mediaUrl(content.portraitUrl);
   const links = [
     ['Website', webUrl(content.website)], ['GitHub', webUrl(content.github)],
     ['LinkedIn', webUrl(content.linkedin)],
@@ -94,8 +98,8 @@ export function PortfolioTemplate({ content, portrait, projectMedia }: {
           <ul className="portfolio-projects">
             {projects.map(project => {
               const repo = webUrl(project.repositoryUrl);
-              const screenshot = webUrl(project.screenshotUrl);
-              const video = webUrl(project.videoUrl);
+              const screenshot = mediaUrl(project.screenshotUrl);
+              const video = mediaUrl(project.videoUrl);
               return <li key={project.id}>
                 <h5>{project.name}</h5>
                 {project.description?.trim() && <p>{project.description}</p>}

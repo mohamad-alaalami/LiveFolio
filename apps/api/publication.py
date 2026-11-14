@@ -1,0 +1,125 @@
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import RedirectResponse
+
+from media_storage import media_response
+from personal_draft import PersonalDraft
+from portfolio_entry import Database, Owner, Subdomain
+from portfolio_storage import publish_draft, read_published
+from record_sections import RecordSections
+
+router = APIRouter()
+private_path = "/api/portfolio/publication"
+public_path = "/api/public/portfolios"
+no_cache = {"Cache-Control": "no-store"}
+project_fields = ("name", "description", "screenshotUrl")
+
+
+def owner_row(db, identity, lock=False):
+    query = """
+        SELECT p.id, p.owner_id, p.subdomain, p.is_published, p.is_disabled, p.draft
+        FROM portfolios p JOIN users u ON u.id = p.owner_id
+        WHERE u.cognito_issuer = %s AND u.cognito_subject = %s
+    """
+    row = db.execute(query + (" FOR UPDATE OF p" if lock else ""),
+                     (identity.issuer, identity.subject)).fetchone()
+    if row is None:
+        raise HTTPException(404)
+    return row
+
+
+@router.get(private_path)
+def publication_status(identity: Owner, db: Database, response: Response):
+    response.headers.update(no_cache)
+    row = owner_row(db, identity)
+    return {"subdomain": row[2], "published": row[3] and not row[4]}
+
+
+@router.post(private_path)
+def publish(identity: Owner, db: Database, response: Response):
+    portfolio_id, owner_id, subdomain, _, disabled, draft = owner_row(db, identity, lock=True)
+    if disabled:
+        raise HTTPException(403)
+
+    # Copy presentation data only. Runtime settings and secret references stay private.
+    snapshot = {key: draft[key] for key in (
+        *PersonalDraft.model_fields, *RecordSections.model_fields, "portraitKey"
+    ) if key in draft}
+    snapshot["projects"] = []
+    for project_id, repository_url, details in db.execute("""
+        SELECT id, github_url, details FROM projects
+        WHERE portfolio_id = %s AND NOT retired ORDER BY id
+    """, (portfolio_id,)):
+        snapshot["projects"].append({
+            "id": str(project_id), "repositoryUrl": repository_url,
+            **{key: details[key] for key in (*project_fields, "imageKey", "videoKey") if key in details},
+        })
+
+    publish_draft(db, owner_id, portfolio_id, snapshot)
+    response.headers.update(no_cache)
+    return {"subdomain": subdomain, "published": True}
+
+
+@router.delete(private_path, status_code=204, response_class=Response)
+def unpublish(identity: Owner, db: Database):
+    portfolio_id = owner_row(db, identity, lock=True)[0]
+    db.execute("UPDATE portfolios SET is_published = false WHERE id = %s", (portfolio_id,))
+    return Response(status_code=204, headers=no_cache)
+
+
+def active_snapshot(db, subdomain):
+    snapshot = read_published(db, subdomain)
+    if snapshot is None:
+        raise HTTPException(404, headers=no_cache)
+    return snapshot
+
+
+@router.get(public_path + "/{subdomain}")
+def public_portfolio(subdomain: Subdomain, db: Database, response: Response):
+    response.headers.update(no_cache)
+    snapshot = active_snapshot(db, subdomain)
+    prefix = f"{public_path}/{subdomain}"
+    # Serve media through the current snapshot, never through private draft endpoints.
+    content = {key: snapshot[key] for key in (
+        *PersonalDraft.model_fields, *RecordSections.model_fields
+    ) if key in snapshot}
+    if snapshot.get("portraitKey"):
+        content["portraitUrl"] = prefix + "/portrait"
+    content["projects"] = []
+    for project in snapshot.get("projects", []):
+        item = {key: project[key] for key in ("id", "repositoryUrl", *project_fields) if key in project}
+        media = f"{prefix}/projects/{project['id']}"
+        if project.get("imageKey"):
+            item["screenshotUrl"] = media + "/image"
+        if project.get("videoKey"):
+            item["videoUrl"] = media + "/video"
+        content["projects"].append(item)
+    return content
+
+
+def published_media(key, video=False):
+    if not key:
+        raise HTTPException(404, headers=no_cache)
+    types = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp",
+             "mp4": "video/mp4", "webm": "video/webm"}
+    content_type = types.get(key.rsplit(".", 1)[-1])
+    if not content_type:
+        raise HTTPException(404, headers=no_cache)
+    result = media_response(key, content_type, "PROJECT_VIDEO" if video else "PORTFOLIO_MEDIA")
+    return RedirectResponse(result["url"], headers=no_cache) if isinstance(result, dict) else result
+
+
+@router.get(public_path + "/{subdomain}/portrait")
+def public_portrait(subdomain: Subdomain, db: Database):
+    return published_media(active_snapshot(db, subdomain).get("portraitKey"))
+
+
+@router.get(public_path + "/{subdomain}/projects/{project_id}/{kind}")
+def public_project_asset(subdomain: Subdomain, project_id: UUID, kind: Literal["image", "video"], db: Database):
+    snapshot = active_snapshot(db, subdomain)
+    for project in snapshot.get("projects", []):
+        if project["id"] == str(project_id):
+            return published_media(project.get(kind + "Key"), video=kind == "video")
+    raise HTTPException(404, headers=no_cache)

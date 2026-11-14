@@ -90,3 +90,11 @@ test('template hides empty sections and omits unsafe links', async () => {
   }));
   assert.doesNotMatch(empty, /<h4>|<ul|javascript:/);
 });
+
+test('public URLs resolve the local label or the configured subdomain', async () => {
+  const { publishedLabel } = await vite.ssrLoadModule('/src/Publication.tsx');
+  assert.equal(publishedLabel('/p/hasan', '127.0.0.1'), 'hasan');
+  assert.equal(publishedLabel('/p/other', 'hasan.example.com', 'example.com'), 'hasan');
+  assert.equal(publishedLabel('/', 'example.com', 'example.com'), null);
+  assert.equal(publishedLabel('/', 'hasan.example.com.attacker.test', 'example.com'), null);
+});
