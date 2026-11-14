@@ -70,15 +70,22 @@ variable "preview_task_security_group_id" {
   type        = string
 }
 
-variable "https_listener_arn" {
-  description = "Shared ALB HTTPS listener ARN used for dynamic preview host rules."
+variable "http_listener_arn" {
+  description = "Shared ALB HTTP listener ARN used for CloudFront slot rules."
   type        = string
 }
 
-variable "preview_domain" {
-  description = "Wildcard-backed internal iframe domain, for example preview.livefolio.com."
-  type        = string
-  default     = "preview.livefolio.com"
+variable "preview_slots" {
+  description = "CloudFront HTTPS slot IDs and generated domains from shared-network outputs."
+  type = list(object({
+    slot_id = string
+    domain  = string
+  }))
+
+  validation {
+    condition     = length(var.preview_slots) >= 5
+    error_message = "At least five preview slots are required."
+  }
 }
 
 variable "fargate_cpu" {

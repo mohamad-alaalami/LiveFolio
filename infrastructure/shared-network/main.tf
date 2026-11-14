@@ -74,23 +74,15 @@ resource "aws_route_table_association" "private" {
 
 resource "aws_security_group" "alb" {
   name        = "${local.name}-alb"
-  description = "Public HTTP and HTTPS entry to the shared ALB"
+  description = "Shared ALB origin traffic restricted to CloudFront"
   vpc_id      = aws_vpc.shared.id
 
   ingress {
-    description = "HTTP"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "HTTPS"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    description     = "HTTP from CloudFront origin-facing network only"
+    from_port       = 80
+    to_port         = 80
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront_origin_facing.id]
   }
 
   egress {
@@ -145,40 +137,6 @@ resource "aws_lb_listener" "http" {
   port              = 80
   protocol          = "HTTP"
 
-  dynamic "default_action" {
-    for_each = var.certificate_arn == null ? [1] : []
-    content {
-      type = "fixed-response"
-      fixed_response {
-        content_type = "application/json"
-        message_body = "{\"detail\":\"route not found\"}"
-        status_code  = "404"
-      }
-    }
-  }
-
-  dynamic "default_action" {
-    for_each = var.certificate_arn == null ? [] : [1]
-    content {
-      type = "redirect"
-      redirect {
-        port        = "443"
-        protocol    = "HTTPS"
-        status_code = "HTTP_301"
-      }
-    }
-  }
-}
-
-resource "aws_lb_listener" "https" {
-  count = var.certificate_arn == null ? 0 : 1
-
-  load_balancer_arn = aws_lb.shared.arn
-  port              = 443
-  protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = var.certificate_arn
-
   default_action {
     type = "fixed-response"
     fixed_response {
@@ -186,19 +144,5 @@ resource "aws_lb_listener" "https" {
       message_body = "{\"detail\":\"route not found\"}"
       status_code  = "404"
     }
-  }
-}
-
-resource "aws_route53_record" "preview_wildcard" {
-  count = var.hosted_zone_id == null ? 0 : 1
-
-  zone_id = var.hosted_zone_id
-  name    = "*.${var.preview_domain}"
-  type    = "A"
-
-  alias {
-    name                   = aws_lb.shared.dns_name
-    zone_id                = aws_lb.shared.zone_id
-    evaluate_target_health = true
   }
 }

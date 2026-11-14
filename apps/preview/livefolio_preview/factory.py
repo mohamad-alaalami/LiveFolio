@@ -1,8 +1,11 @@
+import json
 import os
 
 from .adapters import DynamoDeploymentStore, SqsDeploymentQueue, SsmRuntimePolicyStore
 from .ecs_runtime import EcsPreviewRuntime
+from .models import PreviewSlot
 from .service import PreviewService
+from .slots import DynamoSlotAllocator
 
 
 def create_service() -> PreviewService:
@@ -30,12 +33,17 @@ def create_service() -> PreviewService:
         log_group=_required("LIVEFOLIO_TASK_LOG_GROUP"),
         aws_region=_required("AWS_REGION"),
     )
+    slots = [
+        PreviewSlot(slotId=item["slot_id"], distributionDomain=item["domain"])
+        for item in json.loads(_required("LIVEFOLIO_PREVIEW_SLOTS_JSON"))
+    ]
+    slot_allocator = DynamoSlotAllocator(table, slots)
     return PreviewService(
         store=DynamoDeploymentStore(table),
         queue=queue,
         policy_store=policy_store,
         runtime=runtime,
-        preview_domain=_required("LIVEFOLIO_PREVIEW_DOMAIN"),
+        slot_allocator=slot_allocator,
     )
 
 

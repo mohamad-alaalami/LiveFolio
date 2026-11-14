@@ -10,10 +10,10 @@ This separate Terraform state creates:
 - two public subnets for the shared ALB and public-IP Fargate tasks;
 - two isolated private subnets reserved for RDS;
 - an Internet Gateway and public route, with **no NAT Gateway**;
-- one shared Application Load Balancer;
+- one shared Application Load Balancer restricted to CloudFront origin traffic;
 - a preview-task security group accepting traffic only from the ALB;
-- HTTP with a default 404, plus HTTPS/HTTP redirect when a reviewed ACM
-  certificate ARN is provided.
+- ten pre-created CloudFront HTTPS preview slots using AWS-generated domains;
+- an HTTP ALB origin with a default 404 and per-slot header routing.
 
 The absence of NAT is intentional for the course cost profile. Fargate preview
 tasks receive public IPs but have no direct inbound Internet rule. The isolated
@@ -26,6 +26,7 @@ terraform validate
 terraform plan -var-file=terraform.tfvars
 ```
 
-State backend, Route 53 records, ACM certificate creation/validation and the
-final domain remain review-gated because account/domain identifiers are not yet
-available.
+No purchased domain, Route 53 hosted zone, or ACM certificate is required for
+the course deployment. Each iframe receives a distinct `*.cloudfront.net`
+hostname. Buying a domain later only changes the public aliases, not the
+container scheduler.

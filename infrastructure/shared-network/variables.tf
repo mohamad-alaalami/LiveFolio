@@ -65,24 +65,15 @@ variable "private_subnet_cidrs" {
   }
 }
 
-variable "certificate_arn" {
-  description = "Optional reviewed us-east-1 ACM certificate ARN. HTTPS is created when supplied."
-  type        = string
-  default     = null
-  nullable    = true
-}
+variable "preview_slot_count" {
+  description = "Number of pre-created CloudFront HTTPS preview slots."
+  type        = number
+  default     = 10
 
-variable "hosted_zone_id" {
-  description = "Optional Route 53 hosted zone ID for the reviewed LiveFolio domain."
-  type        = string
-  default     = null
-  nullable    = true
-}
-
-variable "preview_domain" {
-  description = "Internal wildcard iframe domain."
-  type        = string
-  default     = "preview.livefolio.com"
+  validation {
+    condition     = var.preview_slot_count >= 5 && var.preview_slot_count <= 20
+    error_message = "preview_slot_count must be between 5 and 20."
+  }
 }
 
 variable "tags" {

@@ -8,7 +8,7 @@ from botocore.exceptions import ClientError
 dynamodb = boto3.resource("dynamodb")
 elbv2 = boto3.client("elbv2")
 table = dynamodb.Table(os.environ["PREVIEW_STATE_TABLE"])
-listener_arn = os.environ["PREVIEW_HTTPS_LISTENER_ARN"]
+listener_arn = os.environ["PREVIEW_HTTP_LISTENER_ARN"]
 vpc_id = os.environ["PREVIEW_VPC_ID"]
 
 
@@ -50,7 +50,7 @@ def _attach_running_task(route: dict[str, Any], detail: dict[str, Any]) -> None:
             TargetGroupArn=target_group_arn,
             Targets=[{"Id": private_ip, "Port": int(route["containerPort"])}],
         )
-        rule_arn = _create_rule(route["hostname"], target_group_arn, digest)
+        rule_arn = _create_rule(route["slotId"], target_group_arn, digest)
     except Exception:
         elbv2.delete_target_group(TargetGroupArn=target_group_arn)
         raise
@@ -72,7 +72,7 @@ def _attach_running_task(route: dict[str, Any], detail: dict[str, Any]) -> None:
         ExpressionAttributeNames={"#state": "state"},
         ExpressionAttributeValues={
             ":state": "HEALTH_CHECKING",
-            ":url": f"https://{route['hostname']}",
+            ":url": f"https://{route['distributionDomain']}",
         },
     )
 
@@ -91,9 +91,19 @@ def _remove_stopped_task(route: dict[str, Any], detail: dict[str, Any]) -> None:
             ":reason": detail.get("stoppedReason", "ECS task stopped"),
         },
     )
+    try:
+        table.update_item(
+            Key={"entityKey": f"SLOT#{route['slotId']}"},
+            UpdateExpression="REMOVE payload.ownerSessionId, payload.portfolioId, payload.projectId",
+            ConditionExpression="payload.ownerSessionId = :owner",
+            ExpressionAttributeValues={":owner": route["previewSessionId"]},
+        )
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            raise
 
 
-def _create_rule(hostname: str, target_group_arn: str, digest: str) -> str:
+def _create_rule(slot_id: str, target_group_arn: str, digest: str) -> str:
     initial = 1000 + (int(digest[:8], 16) % 48000)
     for offset in range(50):
         priority = 1000 + ((initial - 1000 + offset) % 48000)
@@ -101,7 +111,15 @@ def _create_rule(hostname: str, target_group_arn: str, digest: str) -> str:
             response = elbv2.create_rule(
                 ListenerArn=listener_arn,
                 Priority=priority,
-                Conditions=[{"Field": "host-header", "HostHeaderConfig": {"Values": [hostname]}}],
+                Conditions=[
+                    {
+                        "Field": "http-header",
+                        "HttpHeaderConfig": {
+                            "HttpHeaderName": "X-Livefolio-Slot",
+                            "Values": [slot_id],
+                        },
+                    }
+                ],
                 Actions=[{"Type": "forward", "TargetGroupArn": target_group_arn}],
                 Tags=[{"Key": "ManagedBy", "Value": "LiveFolioPreviewRuntime"}],
             )

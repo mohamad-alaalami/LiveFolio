@@ -252,9 +252,9 @@ resource "aws_lambda_function" "ecs_task_state" {
 
   environment {
     variables = {
-      PREVIEW_STATE_TABLE        = aws_dynamodb_table.preview_state.name
-      PREVIEW_HTTPS_LISTENER_ARN = var.https_listener_arn
-      PREVIEW_VPC_ID             = var.vpc_id
+      PREVIEW_STATE_TABLE       = aws_dynamodb_table.preview_state.name
+      PREVIEW_HTTP_LISTENER_ARN = var.http_listener_arn
+      PREVIEW_VPC_ID            = var.vpc_id
     }
   }
 

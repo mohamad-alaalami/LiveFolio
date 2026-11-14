@@ -21,7 +21,7 @@ from .models import (
     VisitorHeartbeat,
     VisitorSession,
 )
-from .ports import DeploymentQueue, DeploymentStore, PreviewRuntime, RuntimePolicyStore
+from .ports import DeploymentQueue, DeploymentStore, PreviewRuntime, RuntimePolicyStore, SlotAllocator
 
 
 RUNNING_STATES = {
@@ -40,14 +40,14 @@ class PreviewService:
         queue: DeploymentQueue | None = None,
         policy_store: RuntimePolicyStore | None = None,
         runtime: PreviewRuntime | None = None,
-        preview_domain: str | None = None,
+        slot_allocator: SlotAllocator | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.store = store or InMemoryDeploymentStore()
         self.queue = queue or InMemoryDeploymentQueue()
         self.policy_store = policy_store or self.store
         self.runtime = runtime
-        self.preview_domain = preview_domain
+        self.slot_allocator = slot_allocator
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
     def _lock(self):
@@ -244,26 +244,30 @@ class PreviewService:
         task_definition_arn = None
         preview_url = None
         if self.runtime is not None:
-            if not self.preview_domain:
-                raise RuntimeError("preview domain is required for the AWS runtime")
+            if self.slot_allocator is None:
+                raise RuntimeError("preview slot allocator is required for the AWS runtime")
             deployment = self.store.get_active_deployment(project_id)
             if deployment is None or deployment.portfolioId != portfolio_id:
                 raise LookupError("project has no successful active deployment")
-            task = self.runtime.start(
-                RuntimeLaunchSpec(
-                    requestId=request_id,
-                    portfolioId=portfolio_id,
-                    projectId=project_id,
-                    previewSessionId=preview_session_id,
-                    imageUri=deployment.imageUri,
-                    containerPort=deployment.containerPort,
-                    environmentVariables=deployment.environmentVariables,
+            slot = self.slot_allocator.claim(preview_session_id, portfolio_id, project_id)
+            try:
+                task = self.runtime.start(
+                    RuntimeLaunchSpec(
+                        requestId=request_id,
+                        portfolioId=portfolio_id,
+                        projectId=project_id,
+                        previewSessionId=preview_session_id,
+                        imageUri=deployment.imageUri,
+                        containerPort=deployment.containerPort,
+                        environmentVariables=deployment.environmentVariables,
+                    )
                 )
-            )
+            except Exception:
+                self.slot_allocator.release(slot.slotId, preview_session_id)
+                raise
             task_arn = getattr(task, "taskArn")
             task_definition_arn = getattr(task, "taskDefinitionArn")
-            hostname = f"p-{preview_session_id.removeprefix('preview-')}.{self.preview_domain}"
-            preview_url = f"https://{hostname}"
+            preview_url = f"https://{slot.distributionDomain}"
             self.store.save_runtime_route(
                 RuntimeRoute(
                     taskArn=task_arn,
@@ -271,7 +275,8 @@ class PreviewService:
                     portfolioId=portfolio_id,
                     projectId=project_id,
                     previewSessionId=preview_session_id,
-                    hostname=hostname,
+                    slotId=slot.slotId,
+                    distributionDomain=slot.distributionDomain,
                     containerPort=deployment.containerPort,
                     healthCheckPath=deployment.healthCheckPath,
                 )

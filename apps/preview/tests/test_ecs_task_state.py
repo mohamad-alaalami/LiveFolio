@@ -5,7 +5,7 @@ import types
 from pathlib import Path
 
 os.environ.setdefault("PREVIEW_STATE_TABLE", "table")
-os.environ.setdefault("PREVIEW_HTTPS_LISTENER_ARN", "arn:listener/https")
+os.environ.setdefault("PREVIEW_HTTP_LISTENER_ARN", "arn:listener/http")
 os.environ.setdefault("PREVIEW_VPC_ID", "vpc-123")
 
 
@@ -23,7 +23,8 @@ class Table:
                     "portfolioId": "portfolio-one",
                     "projectId": "project-one",
                     "previewSessionId": "preview-one",
-                    "hostname": "p-one.preview.livefolio.com",
+                    "slotId": "slot-01",
+                    "distributionDomain": "d111.cloudfront.net",
                     "containerPort": 3000,
                     "healthCheckPath": "/health",
                 }
@@ -93,7 +94,8 @@ def test_running_task_registers_private_ip_and_host_rule() -> None:
         "Targets": [{"Id": "10.40.0.25", "Port": 3000}],
     }
     conditions = elb.rule["Conditions"]
-    assert conditions[0]["HostHeaderConfig"]["Values"] == [
-        "p-one.preview.livefolio.com"
-    ]
+    assert conditions[0]["HttpHeaderConfig"] == {
+        "HttpHeaderName": "X-Livefolio-Slot",
+        "Values": ["slot-01"],
+    }
     assert table.updates[-1]["ExpressionAttributeValues"][":state"] == "HEALTH_CHECKING"

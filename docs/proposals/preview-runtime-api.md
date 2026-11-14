@@ -62,16 +62,18 @@ not currently inside a project preview.
 
 ## Confirmed delivery strategy
 
-The team selected a sandboxed iframe with a per-session internal hostname:
+The team selected a sandboxed iframe backed by a pre-created CloudFront HTTPS
+slot because no custom domain is owned:
 
 ```text
-Visible address:  hassan.livefolio.com
-Iframe source:    p-<session>.preview.livefolio.com
+Visible address:  LiveFolio's CloudFront portfolio address
+Iframe source:    https://d<slot>.cloudfront.net
 ```
 
-Wildcard Route 53 sends `*.preview.livefolio.com` to the shared ALB. An ECS
-RUNNING event registers the task's private IP in a session target group and adds
-a host-header listener rule. The scheduled reconciler marks healthy targets
-READY and stops idle tasks. An ECS STOPPED event removes the rule and target
-group. Projects must permit LiveFolio iframe embedding through their CSP and
-must not send `X-Frame-Options: DENY`.
+Ten CloudFront distributions form a reusable slot pool. Each distribution adds
+an `X-Livefolio-Slot` origin header. An ECS RUNNING event registers the task's
+private IP in a target group and adds the corresponding ALB header rule. The
+scheduled reconciler marks healthy targets READY and stops idle tasks. An ECS
+STOPPED event removes the rule/target group and releases the slot. Projects must
+permit LiveFolio iframe embedding through their CSP and must not send
+`X-Frame-Options: DENY`.

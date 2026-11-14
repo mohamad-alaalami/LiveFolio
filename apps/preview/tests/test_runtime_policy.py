@@ -7,11 +7,13 @@ from livefolio_preview.models import (
     DeploymentState,
     PortfolioVisit,
     PreviewAction,
+    PreviewSlot,
     RuntimePolicy,
     VisitorHeartbeat,
     RuntimeTask,
 )
 from livefolio_preview.service import PreviewService
+from livefolio_preview.slots import InMemorySlotAllocator
 
 
 class Clock:
@@ -179,11 +181,14 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
         )
     )
     runtime = Runtime()
+    slots = InMemorySlotAllocator(
+        [PreviewSlot(slotId="slot-01", distributionDomain="d111.cloudfront.net")]
+    )
     service = PreviewService(
         store=store,
         policy_store=store,
         runtime=runtime,
-        preview_domain="preview.livefolio.com",
+        slot_allocator=slots,
         clock=clock,
     )
     session = visit(service, "portfolio-real", ["project-real"], "visitor-real")
@@ -197,10 +202,11 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
     )
     assert runtime.launched.imageUri == "ecr.example/project-real:image"
     assert started.taskArn == "arn:task/project"
-    assert started.previewUrl.endswith(".preview.livefolio.com")
+    assert started.previewUrl == "https://d111.cloudfront.net"
     route = store.get_runtime_route("arn:task/project")
     assert route is not None
-    assert route.hostname in started.previewUrl
+    assert route.slotId == "slot-01"
+    assert route.distributionDomain in started.previewUrl
 
     stopped = service.stop(
         PreviewAction(

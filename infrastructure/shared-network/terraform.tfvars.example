@@ -1,10 +1,7 @@
 aws_region  = "us-east-1"
 environment = "dev"
 
-# Add only after ACM certificate ownership and domain validation are reviewed.
-# certificate_arn = "arn:aws:acm:us-east-1:ACCOUNT:certificate/ID"
-# hosted_zone_id = "Z0123456789"
-preview_domain = "preview.livefolio.com"
+preview_slot_count = 10
 
 tags = {
   Owner = "LiveFolioTeam"

@@ -210,8 +210,14 @@ class RuntimeRoute(BaseModel):
     portfolioId: str
     projectId: str
     previewSessionId: str
-    hostname: str
+    slotId: str
+    distributionDomain: str
     containerPort: int
     healthCheckPath: str
     targetGroupArn: str | None = None
     listenerRuleArn: str | None = None
+
+
+class PreviewSlot(BaseModel):
+    slotId: str
+    distributionDomain: str
