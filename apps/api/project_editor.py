@@ -1,3 +1,4 @@
+from tempfile import TemporaryFile
 import re
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -76,9 +77,10 @@ class ProjectInput(BaseModel):
 
 def project_json(row):
     return {
-        **{key: value for key, value in row[3].items() if key not in {"videoKey", "videoUrl"}},
+        **{key: value for key, value in row[3].items() if key not in {"videoKey", "videoUrl", "imageKey"}},
         "id": row[0], "kind": row[1], "repositoryUrl": row[2],
         "hasVideo": bool(row[3].get("videoKey")),
+        "hasImage": bool(row[3].get("imageKey")),
         "hasDeployment": row[4],
     }
 
@@ -169,15 +171,20 @@ async def upload_project_video(project_id: UUID, identity: Owner, db: Database, 
     media_type = request.headers.get("content-type", "")
     if media_type not in VIDEO_TYPES:
         raise HTTPException(415)
-    data = bytearray()
-    async for chunk in request.stream():
-        if len(data) + len(chunk) > MAX_VIDEO_BYTES:
-            raise HTTPException(413)
-        data.extend(chunk)
-    if not matches_video_type(data, media_type):
-        raise HTTPException(422)
-    key = f"project-videos/{portfolio_id}/{project_id}/{uuid4()}.{VIDEO_TYPES[media_type]}"
-    await run_in_threadpool(store_video, key, data, media_type)
+    size = 0
+    with TemporaryFile() as data:
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > MAX_VIDEO_BYTES:
+                raise HTTPException(413)
+            await run_in_threadpool(data.write, chunk)
+        await run_in_threadpool(data.seek, 0)
+        header = await run_in_threadpool(data.read, 16)
+        if not matches_video_type(header, media_type):
+            raise HTTPException(422)
+        await run_in_threadpool(data.seek, 0)
+        key = f"project-videos/{portfolio_id}/{project_id}/{uuid4()}.{VIDEO_TYPES[media_type]}"
+        await run_in_threadpool(store_video, key, data, media_type)
     result = await run_in_threadpool(
         db.execute,
         """

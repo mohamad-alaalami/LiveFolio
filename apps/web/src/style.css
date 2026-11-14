@@ -183,3 +183,5 @@ button:disabled { cursor: wait; opacity: .65; }
 .project-video-upload { flex-basis: 100%; }
 .project-video-preview { flex-basis: 100%; }
 .project-video-preview video { display: block; width: min(100%, 40rem); }
+.image-upload { flex-basis: 100%; }
+.project-preview-image { width: min(100%, 40rem); height: auto; border-radius: 8px; }

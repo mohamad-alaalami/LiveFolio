@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { RecordEditor, RecordPreview, recordLabels, useRecords } from './RecordSections';
 import { ProjectsEditor, ProjectsPreview, useProjects } from './ProjectsEditor';
-import { fieldError, personalFields, portraitError } from './personalFields.js';
+import { ImageUpload, useImageAsset } from './ImageAsset';
+import { fieldError, personalFields } from './personalFields.js';
 
 const sections = [
   'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template',
@@ -12,46 +13,12 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
-  const { projects, error: projectsError, change, changeVideo, retry: retryProjects } = useProjects(accessToken);
+  const { projects, error: projectsError, change, changeVideo, updateImageFlag, retry: retryProjects } = useProjects(accessToken);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const [portrait, setPortrait] = useState<File | null>(null);
-  const [portraitUrl, setPortraitUrl] = useState('');
-  const [photoError, setPhotoError] = useState('');
+  const portrait = useImageAsset('/api/portfolio/portrait', accessToken);
   const activeFields = section === 'Profile' || section === 'About' || section === 'Links'
     ? personalFields[section] : null;
-
-  useEffect(() => {
-    if (!portrait) {
-      setPortraitUrl('');
-      return;
-    }
-    // Local preview only. The future S3 upload uses an owner-scoped URL from FastAPI.
-    const url = URL.createObjectURL(portrait);
-    const image = new Image();
-    image.onload = () => setPortraitUrl(url);
-    image.onerror = () => {
-      setPortraitUrl('');
-      setPhotoError('This image could not be opened. Choose another file.');
-    };
-    image.src = url;
-    return () => {
-      image.onload = image.onerror = null;
-      URL.revokeObjectURL(url);
-    };
-  }, [portrait]);
-
-  function selectPortrait(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    const error = portraitError(file);
-    setPhotoError(error);
-    if (!error) {
-      setPortraitUrl('');
-      setPortrait(file);
-    }
-  }
 
   const links = personalFields.Links.filter((field) => draft[field.key]);
 
@@ -98,22 +65,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
                     </div>
                   );
                 })}
-                {section === 'Profile' && (
-                  <>
-                    <label htmlFor="builder-portrait">Portrait</label>
-                    <input id="builder-portrait" type="file" accept="image/jpeg,image/png,image/webp"
-                      aria-describedby={photoError ? 'portrait-error' : 'portrait-hint'}
-                      aria-invalid={Boolean(photoError)} onChange={selectPortrait} />
-                    <p id="portrait-hint">JPEG, PNG, or WebP. Up to 5 MB.</p>
-                    {photoError && <p id="portrait-error" className="field-error" role="alert">{photoError}</p>}
-                    {portrait && <button className="button button-outline" type="button" onClick={() => {
-                      setPortrait(null);
-                      setPortraitUrl('');
-                      setPhotoError('');
-                    }}>Remove portrait</button>}
-                  </>
-                )}
-                <p>Changes here are for preview only.</p>
+                {section === 'Profile' && <ImageUpload label="Upload portrait" asset={portrait} />}
+                <p>Text changes are for preview only.</p>
               </>
             ) : recordSection ? (
               records ? null
@@ -126,7 +79,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
             ) : (
               <p>{section === 'Template' ? 'The preview uses the default template.' : `No ${section.toLowerCase()} added yet.`}</p>
             )}
-            {projects && <div hidden={section !== 'Projects'}><ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} /></div>}
+            {projects && <div hidden={section !== 'Projects'}><ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken} updateImageFlag={updateImageFlag} /></div>}
             {records && Object.values(recordLabels).map((key) => (
               <div key={key} hidden={recordSection !== key}>
                 <RecordEditor section={key} saved={records[key]} save={save} />
@@ -140,7 +93,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
             <a className="text-link builder-jump" href="#portfolio-editor">Back to editor ↑</a>
           </div>
           <article className="builder-preview-page">
-            {portraitUrl ? <img className="builder-portrait" src={portraitUrl} alt="" /> : (
+            {portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" /> : (
               <div className="builder-preview-avatar" aria-hidden="true">
                 {(draft.name || subdomain).slice(0, 2).toUpperCase()}
               </div>

@@ -383,6 +383,10 @@ def test_project_editor_saves_videos_and_checks_ownership(database, monkeypatch,
             assert client.put(video_path, headers=upload_headers, content=b"invalid").status_code == 422
             assert client.put(video_path, headers=owner, content=mp4).status_code == 415
             assert client.put(video_path, headers=upload_headers, content=mp4).json() == {"hasVideo": True}
+            with monkeypatch.context() as scoped:
+                scoped.setattr("project_editor.MAX_VIDEO_BYTES", len(mp4))
+                assert client.put(video_path, headers=upload_headers, content=mp4).status_code == 200
+                assert client.put(video_path, headers=upload_headers, content=mp4 + b"x").status_code == 413
             assert client.get(video_path, headers=other).status_code == 404
             assert client.get(video_path, headers=owner).content == mp4
             edited = project | {"name": "Updated"}
@@ -391,3 +395,52 @@ def test_project_editor_saves_videos_and_checks_ownership(database, monkeypatch,
             assert client.get(video_path, headers=owner).status_code == 404
             assert client.delete(item_path, headers=owner).status_code == 204
             assert client.get(path, headers=owner).json() == []
+
+
+def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_path):
+    from io import BytesIO
+
+    from fastapi.testclient import TestClient
+    from PIL import Image
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    monkeypatch.setenv("DATABASE_URL", psycopg.conninfo.make_conninfo(
+        url, options=f"-c search_path={schema}"
+    ))
+    monkeypatch.delenv("PORTFOLIO_MEDIA_BUCKET", raising=False)
+    monkeypatch.setenv("PORTFOLIO_MEDIA_DIR", str(tmp_path))
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer image-owner"}
+    other = {"Authorization": "Bearer image-other"}
+    png = BytesIO()
+    Image.new("RGB", (8, 8)).save(png, "PNG")
+    upload = owner | {"Content-Type": "image/png"}
+    with TestClient(create_app(TestVerifier())) as client:
+        for headers, name in ((owner, "image-owner"), (other, "image-other")):
+            assert client.post("/api/portfolio", headers=headers, json={"subdomain": name}).status_code == 201
+        project = client.post("/api/portfolio/projects", headers=owner, json={
+            "name": "Example", "kind": "regular",
+        }).json()
+        project_image = f"/api/portfolio/projects/{project['id']}/image"
+        for path in ("/api/portfolio/portrait", project_image):
+            assert client.put(path, content=png.getvalue()).status_code == 401
+            assert client.put(path, headers=owner, content=png.getvalue()).status_code == 415
+            assert client.put(path, headers=upload, content=b"invalid").status_code == 422
+            assert client.put(path, headers=upload, content=b"x" * (5 * 1024 * 1024 + 1)).status_code == 413
+            assert client.put(path, headers=upload, content=png.getvalue()).status_code == 204
+            assert client.get(path, headers=owner).content == png.getvalue()
+            assert client.get(path, headers=other).status_code == 404
+        unauthorized_upload = other | {"Content-Type": "image/png"}
+        assert client.put(project_image, headers=unauthorized_upload, content=png.getvalue()).status_code == 404
+        assert client.delete(project_image, headers=other).status_code == 404
+        project = client.get("/api/portfolio/projects", headers=owner).json()[0]
+        assert project["hasImage"] and "imageKey" not in project
+        assert client.delete(project_image, headers=owner).status_code == 204
+        assert client.get(project_image, headers=owner).status_code == 404
