@@ -1,0 +1,122 @@
+import React, { useEffect, useState } from 'react';
+import { useDraftAutosave } from './useDraftAutosave';
+
+export const recordLabels = { Education: 'education', Experience: 'experience', Skills: 'skills' } as const;
+export type RecordSection = typeof recordLabels[keyof typeof recordLabels];
+export type Entry = { name: string; organization?: string; start?: string | null; end?: string | null; description?: string };
+export type Records = Record<RecordSection, Entry[]>;
+
+export function useRecords(accessToken?: string) {
+  const [records, setRecords] = useState<Records>();
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    const controller = new AbortController();
+    fetch('/api/portfolio/records', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+      signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) throw new Error();
+      setRecords(await response.json());
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('Could not load your saved entries.');
+    });
+    return () => controller.abort();
+  }, [accessToken, attempt]);
+
+  async function save(section: RecordSection, entries: Entry[]) {
+    const response = await fetch('/api/portfolio/records', {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        section,
+        entries: entries.map(entry => section === 'skills' ? entry :
+          { ...entry, start: entry.start || null, end: entry.end || null }),
+      }),
+    });
+    if (!response.ok) throw new Error();
+    const saved: Records = await response.json();
+    setRecords(previous => previous && ({ ...previous, [section]: saved[section] }));
+  }
+
+  return { records, error, save, retry: () => { setError(''); setAttempt(value => value + 1); } };
+}
+
+export function RecordEditor({ section, saved, save, onPreview }: {
+  onPreview: (section: RecordSection, entries: Entry[]) => void;
+  section: RecordSection; saved: Entry[]; save: (section: RecordSection, entries: Entry[]) => Promise<void>;
+}) {
+  const [entries, setRows] = useState(() => saved.map((entry, id) => ({ id, entry })));
+  const [nextId, setNextId] = useState(saved.length);
+  const [pending, setPending] = useState<Entry[]>();
+  const timeline = section !== 'skills';
+  const invalidDate = (entry: Entry) => Boolean(entry.end && (!entry.start || entry.end < entry.start));
+
+  const autosave = useDraftAutosave(pending, entries => save(section, entries));
+
+  function setEntries(rows: typeof entries) {
+    setRows(rows);
+    const values = rows.map(({ entry }) => entry);
+    setPending(values.every(entry => entry.name.trim() && (!timeline ||
+      (entry.organization?.trim() && !invalidDate(entry)))) ? values : undefined);
+    onPreview(section, rows.map(({ entry }) =>
+      invalidDate(entry) ? { ...entry, end: null } : entry
+    ));
+  }
+
+  function move(index: number, offset: number) {
+    const reordered = [...entries];
+    [reordered[index], reordered[index + offset]] = [reordered[index + offset], reordered[index]];
+    setEntries(reordered);
+  }
+
+  return (
+    <form className="record-form" onSubmit={event => event.preventDefault()}>
+      <fieldset className="record-controls">
+        {entries.length === 0 && <p>No entries yet.</p>}
+        {entries.map(({ id, entry }, index) => {
+          function change(key: keyof Entry, value: string) {
+            setEntries(entries.map(item => item.id === id ? { id, entry: { ...item.entry, [key]: value } } : item));
+          }
+          return (
+            <fieldset className="record-entry" key={id}>
+              <legend>Entry {index + 1}</legend>
+              <label>{section === 'education' ? 'Degree or program' : section === 'experience' ? 'Job title' : 'Skill'}
+                <input required maxLength={120} value={entry.name} onChange={event => change('name', event.target.value)} />
+              </label>
+              {timeline && <>
+                <label>{section === 'education' ? 'School' : 'Organization'}
+                  <input required maxLength={120} value={entry.organization ?? ''} onChange={event => change('organization', event.target.value)} />
+                </label>
+                <label>Start month<input type="month" min="1000-01" max="9999-12" value={entry.start ?? ''} onChange={event => change('start', event.target.value)} /></label>
+                <label>End month<input type="month" min="1000-01" max="9999-12" value={entry.end ?? ''} aria-invalid={invalidDate(entry)} onChange={event => change('end', event.target.value)} /></label>
+                {invalidDate(entry) && <p className="field-error" role="alert">Choose a start month on or before the end month.</p>}
+                <label>Description<textarea maxLength={1000} value={entry.description ?? ''} onChange={event => change('description', event.target.value)} /></label>
+              </>}
+              <div className="record-actions">
+                <button type="button" disabled={index === 0} onClick={() => { move(index, -1); }}>Move up</button>
+                <button type="button" disabled={index === entries.length - 1} onClick={() => { move(index, 1); }}>Move down</button>
+                <button type="button" onClick={() => { setEntries(entries.filter(item => item.id !== id)); }}>Remove</button>
+              </div>
+            </fieldset>
+          );
+        })}
+        <div className="record-actions">
+          <button type="button" className="button button-outline" disabled={entries.length >= 50} onClick={() => {
+            setEntries([...entries, { id: nextId, entry: { name: '' } }]);
+            setNextId(nextId + 1);
+          }}>Add entry</button>
+        </div>
+      </fieldset>
+      {autosave.status === 'saving' && <p role="status">Saving section…</p>}
+      {autosave.status === 'saved' && pending && <p role="status">Section saved.</p>}
+      {autosave.status === 'error' && pending && <>
+        <p role="alert">Could not save this section. Your edits are still here.</p>
+        <button type="button" onClick={autosave.retry}>Retry section save</button>
+      </>}
+    </form>
+  );
+}

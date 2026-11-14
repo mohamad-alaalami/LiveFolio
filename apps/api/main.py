@@ -1,8 +1,49 @@
-from fastapi import FastAPI
+import os
 
-app = FastAPI(title="LiveFolio API", docs_url=None, redoc_url=None, openapi_url=None)
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Response
+
+from api_errors import install_error_handlers
+from authorization import CognitoTokenVerifier, Identity, authenticated_identity
+from personal_draft import router as personal_draft_router
+from portfolio_entry import router as portfolio_entry_router
+from image_assets import router as image_assets_router
+from project_editor import router as project_editor_router
+from record_sections import router as record_sections_router
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
+    app = FastAPI(title="LiveFolio API", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.token_verifier = token_verifier
+    install_error_handlers(app)
+    app.include_router(portfolio_entry_router)
+    app.include_router(personal_draft_router)
+    app.include_router(record_sections_router)
+    app.include_router(project_editor_router)
+    app.include_router(image_assets_router)
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/api/session")
+    def session(identity: Annotated[Identity, Depends(authenticated_identity)], response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return {"subject": identity.subject, "role": "admin" if identity.is_admin else "developer"}
+
+    return app
+
+
+def configured_verifier() -> CognitoTokenVerifier | None:
+    issuer = os.getenv("COGNITO_ISSUER")
+    client_id = os.getenv("COGNITO_CLIENT_ID")
+    admin_group = os.getenv("COGNITO_ADMIN_GROUP")
+    if issuer is None and client_id is None and admin_group is None:
+        return None
+    if not issuer or not client_id or not admin_group:
+        raise ValueError("Set COGNITO_ISSUER, COGNITO_CLIENT_ID, and COGNITO_ADMIN_GROUP together.")
+    return CognitoTokenVerifier(issuer, client_id, admin_group)
+
+
+app = create_app(configured_verifier())

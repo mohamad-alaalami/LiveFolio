@@ -105,8 +105,8 @@ make setup
 ```
 
 Run `make dev-api` and `make dev-web` in separate terminals. Open
-[the web app](http://127.0.0.1:5173). Vite proxies the health request to the API
-on port 8000. The page displays whether it received a healthy API response.
+[the web app](http://127.0.0.1:5173). The public landing page can be browsed without signing in or starting the API.
+Vite proxies direct requests to `/health` to the API on port 8000.
 
 ```sh
 make test
@@ -126,6 +126,76 @@ make docker-run
 
 From another terminal, `curl -fsS http://127.0.0.1:8000/health` should return
 `{"status":"ok"}`. The web app works against either API runtime.
+
+### Local PostgreSQL
+
+A02 adds the user, portfolio, project, and deployment tables. Use a local
+PostgreSQL 17 server and create an empty database, then point the migration at
+it. Run the following from the repository root after `make setup`.
+
+```sh
+export DATABASE_URL='postgresql://YOUR_LOCAL_USER@127.0.0.1:5432/livefolio_dev'
+make db-migrate
+```
+
+Use a separate test database. The tests create and remove a temporary schema
+inside that database, so the test user needs permission to create schemas.
+
+```sh
+export TEST_DATABASE_URL='postgresql://YOUR_LOCAL_USER@127.0.0.1:5432/livefolio_test'
+make test-db
+```
+
+The same migration can run as an explicit release step using the approved
+database connection. From the built API image, the migration command is
+`python -m alembic upgrade head`. The API does not run migrations on startup.
+
+### API authorization (A03)
+
+Protected routes can use the FastAPI `authenticated_identity` or
+`require_admin` dependency. The portfolio owner check looks up the verified
+Cognito identity in PostgreSQL. Pass the returned owner ID into owner-scoped
+database operations. Admin access uses a separate dependency.
+
+The local configuration names proposed for the team to review are
+`COGNITO_ISSUER`, `COGNITO_CLIENT_ID`, and `COGNITO_ADMIN_GROUP`.
+Set all three together using the approved Cognito configuration. A03 uses
+signed Cognito access tokens and denies protected requests when the verifier
+is unconfigured. The public health endpoint remains available.
+
+Missing or invalid credentials return 401. A signed-in developer attempting
+an admin action receives 403. An owner-only lookup returns 404 for both missing
+and inaccessible portfolios. Errors use an object with `error.code` and
+`error.message`. The exact group mapping, token audience or scope requirements,
+and error format need review before client integration. The verifier caches
+the signing keys for five minutes. A newly rotated key can be rejected until
+the cache expires.
+
+### Cognito account screens (A05)
+
+This local implementation proposes Cognito managed login with the authorization
+code flow and PKCE. Set these public Vite values when Dokmak supplies the
+development app client from I08:
+
+- `VITE_COGNITO_DOMAIN` is the HTTPS origin of the managed login domain.
+- `VITE_COGNITO_CLIENT_ID` is the public app client ID. A browser client uses
+  no client secret.
+
+Enable the code grant and `openid` scope. In Cognito, allow the exact frontend
+landing URL as both callback and sign-out URL. Use the frontend origin's root
+URL with a trailing slash and an AWS-supported local callback host. Restart
+Vite or rebuild static files after changing the values. Start the FastAPI server
+with the A03 issuer, client ID, and admin group settings for the same pool.
+Vite proxies `/api/session` locally. The production frontend origin must route
+`/api/session` to the backend with the Authorization header forwarded and
+caching disabled. Confirm this route with Dokmak before release.
+
+The hosted screens process passwords and confirmation codes. The browser
+keeps the access token only in memory and clears the session on logout,
+expiration, or a page reload. The backend verifies the token before returning
+the session role. With the development pool configured, verify signup, email
+confirmation, login, wrong password, reset, logout, and developer/admin roles
+with test accounts. Local automated tests use simulated Cognito responses.
 
 ### A01 draft interfaces
 
@@ -188,3 +258,124 @@ Planned validation includes:
 - Basic AWS cost estimation.
 
 As implementation progresses, this README will be updated with the actual architecture, setup instructions, supported application configurations, and deployment procedures.
+
+### Portfolio entry after sign-in (A06, issue #18)
+
+FastAPI uses the verified Cognito issuer and subject to find the signed-in
+user's portfolio in PostgreSQL. `GET /api/portfolio` returns the owner's
+portfolio ID and subdomain, or null for a new account. `POST /api/portfolio`
+takes a subdomain and creates an empty draft, or returns the account's existing
+portfolio. The edit entry is where A07 will attach the editor.
+
+**AWS handoff for Dokmak.** Use the same migrated schema on private RDS
+PostgreSQL and inject `DATABASE_URL` into FastAPI through the approved
+configuration mechanism. Route `/api/portfolio` to FastAPI on the same
+origin as the signed-in app, forward Authorization, allow GET and POST, and
+disable CloudFront caching on this path. Supply reserved platform labels in
+`RESERVED_PORTFOLIO_SUBDOMAINS` as a comma-separated list before enabling
+portfolio address claims. A06 saves the address label only. Wildcard routing
+and static publishing are handled by their own tasks. Review the proposed API
+shape and reserved labels with the platform team before deployment.
+
+### Portfolio editor workspace (A07, issue #19)
+
+Signed-in users open the workspace after FastAPI returns their portfolio.
+A07 uses the authenticated A06 portfolio lookup and the existing AWS routing
+for `/api/portfolio`. The preview renders in the browser as part of the
+static frontend build. Profile and About edits update this preview in memory.
+Draft persistence and public publishing use later app workflows.
+
+### Personal details editor (A08, issue #20)
+
+Profile, About, and Links keep draft edits in memory and preview valid changes.
+Portraits use a temporary browser URL. For AWS integration, Dokmak and the app
+team will need to agree on the private S3 media bucket, the upload policy, and
+how FastAPI issues owner-scoped upload and read access. Save the S3 object key
+with the draft after upload. Apply file size and type checks on the server as
+well. The temporary browser URL is only for the editor preview.
+
+### Education, experience, and skills (A09, issue #21)
+
+These sections save ordered lists in the owner's PostgreSQL draft. Use
+`GET /api/portfolio/records` to load them and `PATCH /api/portfolio/records`
+with `section` and `entries` to save one list. The proposed P05 draft keys
+are `education`, `experience`, and `skills`. Saving leaves the published
+versions alone.
+
+For Dokmak, route this path to FastAPI with Authorization forwarded, GET and
+PATCH allowed, and caching disabled. It uses the existing private RDS
+connection and schema.
+
+### Projects editor (A10, issue #22)
+
+Both project types support a description, an optional screenshot link, and an
+optional uploaded MP4 or WebM demo video up to 500 MB (500,000,000 bytes). Live projects also save the GitHub repository and Dockerfile settings.
+FastAPI validates the shape of these settings. Repository access, Dockerfile
+existence, and image builds belong to the private preview service. Editing a
+project does not launch a build or change the current deployment reference.
+Removing a project hides it from the editor and retains its ID for published
+snapshots and deployment history.
+
+For Dokmak, run the project editor migration with the existing RDS migration
+step. Forward Authorization and allow GET, POST, PUT, and DELETE on
+`/api/portfolio/projects` and its child paths with CloudFront caching disabled.
+Set `PROJECT_VIDEO_BUCKET` to the approved private S3 bucket and configure
+the API instance role for PutObject and GetObject on `project-videos/*`.
+For local development, set `PROJECT_VIDEO_DIR` to a writable private directory
+instead. The browser sends the selected file to the authenticated API, which
+enforces the size limit and checks the file header. FastAPI spools uploads to
+a temporary file before transferring them to private S3. For Dokmak, allow
+500 MB request bodies on the video route and size temporary disk space and
+proxy timeouts for concurrent uploads. Playback uses an expiring
+S3 URL or local file response after an ownership check. Existing public
+snapshots may keep references to old objects, so replacement and removal do
+not immediately delete stored objects. Public playback belongs to publishing.
+Deploy/Redeploy requires the agreed IAM connection to Hijazi's service.
+
+### Portrait and project image uploads (A11, issue #23)
+
+Upload a portrait in Profile or open a saved project to upload its screenshot.
+FastAPI checks ownership, limits the upload to 5 MiB, and verifies JPEG, PNG,
+or WebP image contents. The draft stores an object key. Local tests use
+`PORTFOLIO_MEDIA_DIR` with a private writable directory.
+
+For Dokmak, set `PORTFOLIO_MEDIA_BUCKET` to the approved private S3 bucket.
+Give the FastAPI IAM role PutObject and GetObject on `portfolio-images/*`.
+Route the portrait and project image API paths to FastAPI with Authorization
+forwarded, GET/PUT/DELETE enabled, and caching disabled. Reads issue a short-lived
+S3 URL after the owner check. Allow the S3 image origin in the frontend CSP
+if the deployment uses one. The API handles the upload body, so the browser
+needs neither S3 write permission nor AWS credentials. Review the API-mediated
+upload shape with Dokmak under I07 before AWS rollout. Publishing will handle
+public image delivery. Keep objects referenced by existing snapshots when
+planning cleanup.
+
+### Portfolio template (A12, issue #24)
+
+The editor renders `PortfolioTemplate` using its shared `PortfolioContent`
+type. The template shows populated sections and hides empty ones. The editor
+resolves private portrait and project media through the signed-in API. For
+future public publishing, pass the active snapshot's display data and
+published media URLs to the same template. The template does not need AWS
+credentials, draft API calls, or preview runtime access.
+
+### Instant portfolio preview (A13, issue #25)
+
+The template uses the current editor values for personal details, records,
+and project presentation. Typing, moving entries, and changing project text
+only update the browser preview. Explicit save actions still write to the
+private draft, and publishing remains a separate action. No AWS configuration
+changes are needed for this task.
+
+### Draft autosave (A14, issue #26)
+
+Valid changes to personal details, education, experience, and skills save to
+the private draft after a short pause. The editor reloads saved values and
+offers a retry when a save fails. Project forms keep their explicit Save
+project action so adding or editing a project never queues a deployment.
+Draft writes affect neither published slot.
+
+For Dokmak, forward GET and PATCH on `/api/portfolio/draft/personal` and
+`/api/portfolio/records` to FastAPI with Authorization forwarded and caching
+disabled. Autosave uses the existing RDS PostgreSQL connection and needs no
+migration or new AWS resource.

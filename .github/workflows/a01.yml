@@ -11,6 +11,20 @@ permissions:
 jobs:
   app:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: livefolio
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: livefolio_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U livefolio -d livefolio_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,18 +36,24 @@ jobs:
           python-version: '3.12'
       - run: make setup
       - run: make test
+        env:
+          TEST_DATABASE_URL: postgresql://livefolio:ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/livefolio_test
       - run: make build
       - name: Build and smoke-test API image
         run: |
           make docker-build
           container=$(docker run -d -p 127.0.0.1:8000:8000 livefolio-api:local)
           trap 'docker logs "$container"; docker rm -f "$container"' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 3 http://127.0.0.1:8000/health |
-            python -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}'
+          response=$(curl --fail --silent --show-error \
+            --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 \
+            http://127.0.0.1:8000/health)
+          python -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}' <<< "$response"
       - name: Build and smoke-test preview-service image
         run: |
           make docker-build-preview
           container=$(docker run -d -p 127.0.0.1:8080:8080 livefolio-preview:local)
           trap 'docker logs "$container"; docker rm -f "$container"' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --max-time 3 http://127.0.0.1:8080/health |
-            python -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}'
+          response=$(curl --fail --silent --show-error \
+            --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 \
+            http://127.0.0.1:8080/health)
+          python -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}' <<< "$response"

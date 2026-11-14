@@ -1,0 +1,493 @@
+import os
+from pathlib import Path
+from uuid import uuid4
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.config import Config
+from psycopg import errors, sql
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
+
+from portfolio_storage import publish_draft, read_published, rollback_publication, save_draft
+
+
+@pytest.fixture(scope="module")
+def database():
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration tests.")
+    schema = f"a02_test_{uuid4().hex}"
+    engine = create_engine(
+        make_url(url).set(drivername="postgresql+psycopg"),
+        connect_args={"options": f"-c search_path={schema}"},
+    )
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(f"CREATE SCHEMA {schema}")
+        with engine.connect() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+            command.upgrade(config, "head")
+        yield url, schema, engine, config
+    finally:
+        with psycopg.connect(url, autocommit=True) as connection:
+            connection.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
+        engine.dispose()
+
+
+@pytest.fixture
+def db(database):
+    url, schema, _, _ = database
+    with psycopg.connect(url, options=f"-c search_path={schema}") as connection:
+        try:
+            yield connection
+        finally:
+            connection.rollback()
+
+
+def create_user(db, subject):
+    return db.execute(
+        "INSERT INTO users (cognito_issuer, cognito_subject) VALUES (%s, %s) RETURNING id",
+        ("https://issuer.example.test/pool", subject),
+    ).fetchone()[0]
+
+
+def create_portfolio(db, owner, subdomain):
+    return db.execute(
+        "INSERT INTO portfolios (owner_id, subdomain) VALUES (%s, %s) RETURNING id",
+        (owner, subdomain),
+    ).fetchone()[0]
+
+
+def create_project(db, portfolio, kind="live"):
+    return db.execute(
+        "INSERT INTO projects (portfolio_id, kind) VALUES (%s, %s) RETURNING id",
+        (portfolio, kind),
+    ).fetchone()[0]
+
+
+def create_deployment(db, project, commit_sha=None, image_ref=None):
+    return db.execute(
+        "INSERT INTO deployments (project_id, commit_sha, image_ref) VALUES (%s, %s, %s) RETURNING id",
+        (project, commit_sha, image_ref),
+    ).fetchone()[0]
+
+
+def test_unique_identity_owner_and_subdomain(db):
+    owner = create_user(db, "owner")
+    other = create_user(db, "other")
+    create_portfolio(db, owner, "owner")
+
+    with pytest.raises(errors.UniqueViolation), db.transaction():
+        create_user(db, "owner")
+    with pytest.raises(errors.UniqueViolation), db.transaction():
+        create_portfolio(db, owner, "duplicate-owner")
+    with pytest.raises(errors.UniqueViolation), db.transaction():
+        create_portfolio(db, other, "owner")
+    with pytest.raises(errors.CheckViolation), db.transaction():
+        create_portfolio(db, other, "Invalid_Name")
+
+
+def test_project_cannot_select_another_project_or_unbuilt_deployment(db):
+    owner = create_user(db, "owner")
+    other_owner = create_user(db, "other")
+    portfolio = create_portfolio(db, owner, "owner")
+    other_portfolio = create_portfolio(db, other_owner, "other")
+    project = create_project(db, portfolio)
+    create_project(db, portfolio, kind="regular")
+    other_project = create_project(db, other_portfolio)
+    working = create_deployment(db, project, "commit-one", "registry/app@digest-one")
+    unfinished = create_deployment(db, project)
+    other_deployment = create_deployment(db, other_project, "commit-two", "registry/app@digest-two")
+    select_deployment = "UPDATE projects SET current_deployment_id = %s WHERE id = %s"
+
+    db.execute(select_deployment, (working, project))
+    for invalid_deployment in (unfinished, other_deployment):
+        with pytest.raises(errors.ForeignKeyViolation), db.transaction():
+            db.execute(select_deployment, (invalid_deployment, project))
+    with pytest.raises(errors.ForeignKeyViolation), db.transaction():
+        create_project(db, uuid4())
+    with pytest.raises(errors.ForeignKeyViolation), db.transaction():
+        create_deployment(db, uuid4())
+    assert db.execute(
+        "SELECT current_deployment_id FROM projects WHERE id = %s", (project,)
+    ).fetchone()[0] == working
+
+
+def test_only_owner_can_write_and_public_read_uses_live_snapshot(db):
+    owner = create_user(db, "owner")
+    other = create_user(db, "other")
+    portfolio = create_portfolio(db, owner, "owner")
+    assert read_published(db, "owner") is None
+    assert not save_draft(db, other, portfolio, {"title": "Other"})
+    assert not publish_draft(db, other, portfolio)
+    assert save_draft(db, owner, portfolio, {"title": "Original"})
+    assert publish_draft(db, owner, portfolio)
+    assert not rollback_publication(db, owner, portfolio)
+
+    assert save_draft(db, owner, portfolio, {"title": "Edited"})
+    assert read_published(db, "owner") == {"title": "Original"}
+    assert publish_draft(db, owner, portfolio)
+    assert not rollback_publication(db, other, portfolio)
+    assert read_published(db, "owner") == {"title": "Edited"}
+
+    db.execute("UPDATE portfolios SET is_disabled = true WHERE id = %s", (portfolio,))
+    assert read_published(db, "owner") is None
+    assert not publish_draft(db, owner, portfolio)
+
+
+def test_rollback_and_failed_publish_preserve_live_version(db):
+    owner = create_user(db, "owner")
+    portfolio = create_portfolio(db, owner, "owner")
+    project = create_project(db, portfolio)
+    deployment = create_deployment(db, project, "commit-one", "registry/app@digest-one")
+    db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (deployment, project))
+
+    for title in ("Original", "Edited"):
+        assert save_draft(db, owner, portfolio, {"title": title})
+        assert publish_draft(db, owner, portfolio)
+    assert rollback_publication(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "Original"}
+
+    assert save_draft(db, owner, portfolio, {"title": "Third"})
+    with pytest.raises(RuntimeError, match="publish failed"), db.transaction():
+        assert publish_draft(db, owner, portfolio)
+        raise RuntimeError("publish failed")
+    assert read_published(db, "owner") == {"title": "Original"}
+    assert db.execute("SELECT published_2 FROM portfolios WHERE id = %s", (portfolio,)).fetchone()[0] == {
+        "title": "Edited"
+    }
+
+    assert publish_draft(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "Third"}
+    assert rollback_publication(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "Original"}
+    assert db.execute(
+        "SELECT current_deployment_id FROM projects WHERE id = %s", (project,)
+    ).fetchone()[0] == deployment
+
+
+def test_database_rejects_empty_active_slot(db):
+    owner = create_user(db, "owner")
+    portfolio = create_portfolio(db, owner, "owner")
+    for slot in (1, 2, 3):
+        with pytest.raises(errors.CheckViolation), db.transaction():
+            db.execute("UPDATE portfolios SET active_slot = %s WHERE id = %s", (slot, portfolio))
+
+
+def test_migration_downgrade_and_upgrade(database):
+    _, _, engine, config = database
+    with engine.connect() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "base")
+        command.upgrade(config, "head")
+        assert connection.exec_driver_sql("SELECT count(*) FROM portfolios").scalar_one() == 0
+
+
+def test_two_slot_sequence_keeps_only_current_and_previous(db):
+    owner = create_user(db, "owner")
+    portfolio = create_portfolio(db, owner, "owner")
+
+    for title in ("A", "B"):
+        assert save_draft(db, owner, portfolio, {"title": title})
+        assert publish_draft(db, owner, portfolio)
+    assert rollback_publication(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "A"}
+
+    assert save_draft(db, owner, portfolio, {"title": "B revised"})
+    assert publish_draft(db, owner, portfolio)
+    assert rollback_publication(db, owner, portfolio)
+    for title in ("C", "D"):
+        assert save_draft(db, owner, portfolio, {"title": title})
+        assert publish_draft(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "D"}
+    assert rollback_publication(db, owner, portfolio)
+    assert read_published(db, "owner") == {"title": "C"}
+
+
+def test_portfolio_owner_uses_verified_identity(db):
+    from fastapi import HTTPException
+
+    from authorization import Identity, require_portfolio_owner
+
+    owner = create_user(db, "owner")
+    portfolio = create_portfolio(db, owner, "owner")
+    issuer = "https://issuer.example.test/pool"
+    assert require_portfolio_owner(db, Identity(issuer, "owner", False), portfolio) == owner
+
+    for identity in (
+        Identity(issuer, "stranger", False),
+        Identity(issuer, "stranger", True),
+        Identity("https://another.example.test/pool", "owner", False),
+    ):
+        with pytest.raises(HTTPException) as denied:
+            require_portfolio_owner(db, identity, portfolio)
+        assert denied.value.status_code == 404
+
+
+def test_portfolio_entry_creates_once_and_only_returns_the_signed_in_account(database, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    monkeypatch.setenv("DATABASE_URL", psycopg.conninfo.make_conninfo(
+        url, options=f"-c search_path={schema}"
+    ))
+    monkeypatch.setenv("RESERVED_PORTFOLIO_SUBDOMAINS", "platform")
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    with TestClient(create_app(TestVerifier())) as client:
+        owner = {"Authorization": "Bearer entry-owner"}
+        other = {"Authorization": "Bearer entry-other"}
+        assert client.get("/api/portfolio").status_code == 401
+        assert client.post("/api/portfolio", json={"subdomain": "example"}).status_code == 401
+        assert client.get("/api/portfolio", headers=owner).json() is None
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "Not Valid"}).status_code == 422
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "example", "owner_id": "other"}).status_code == 422
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "platform"}).status_code == 409
+
+        def create(name):
+            return client.post("/api/portfolio", headers=owner, json={"subdomain": name})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = list(pool.map(create, ["entry-one", "entry-two"]))
+        assert sorted([first.status_code, second.status_code]) == [200, 201]
+        assert first.json() == second.json()
+        returning = client.get("/api/portfolio", headers=owner)
+        assert returning.json() == first.json()
+        assert returning.headers["Cache-Control"] == "no-store"
+        assert client.get("/api/portfolio", headers=other).json() is None
+        collision = client.post("/api/portfolio", headers=other, json={"subdomain": first.json()["subdomain"]})
+        assert collision.status_code == 409
+
+
+def test_record_sections_persist_in_order_and_are_owner_scoped(db, database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    monkeypatch.setenv("DATABASE_URL", psycopg.conninfo.make_conninfo(
+        url, options=f"-c search_path={schema}"
+    ))
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer records-owner"}
+    other = {"Authorization": "Bearer records-other"}
+    path = "/api/portfolio/records"
+
+    with TestClient(create_app(TestVerifier())) as client:
+        assert client.get(path).status_code == 401
+        assert client.patch(path, json={"section": "skills", "entries": []}).status_code == 401
+        assert client.get(path, headers=owner).status_code == 404
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "record-test"}).status_code == 201
+        assert client.get(path, headers=owner).json() == {"education": [], "experience": [], "skills": []}
+
+        def save(section, entries):
+            return client.patch(path, headers=owner, json={"section": section, "entries": entries})
+
+        assert save("education", [{"name": "BS", "organization": "AUB"}]).status_code == 200
+        assert save("experience", [{"name": "Engineer", "organization": "Example"}]).status_code == 200
+        assert save("skills", [{"name": "Python"}, {"name": "SQL"}]).status_code == 200
+        assert save("skills", [{"name": "SQL"}, {"name": "Python 3"}]).status_code == 200
+        assert save("education", [{"name": "BS", "organization": "AUB", "start": "2025-01", "end": "2024-12"}]).status_code == 422
+        assert save("skills", [{"name": "  "}]).status_code == 422
+        assert save("profile", []).status_code == 422
+        assert client.get(path, headers=other).status_code == 404
+        assert client.patch(path, headers=other, json={"section": "skills", "entries": []}).status_code == 404
+
+        saved = client.get(path, headers=owner)
+        assert saved.headers["Cache-Control"] == "no-store"
+        assert [item["name"] for item in saved.json()["skills"]] == ["SQL", "Python 3"]
+        assert saved.json()["experience"][0]["name"] == "Engineer"
+        assert saved.json()["education"][0]["organization"] == "AUB"
+        assert save("skills", [{"name": "SQL"}]).json()["skills"] == [{"name": "SQL"}]
+
+    with db.transaction():
+        # This test uses HTTP transactions, so remove its dedicated account and portfolio.
+        db.execute("DELETE FROM portfolios WHERE subdomain = 'record-test'")
+        db.execute("DELETE FROM users WHERE cognito_subject = 'records-owner'")
+    db.commit()
+
+
+def test_project_editor_saves_videos_and_checks_ownership(database, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    monkeypatch.setenv("DATABASE_URL", psycopg.conninfo.make_conninfo(
+        url, options=f"-c search_path={schema}"
+    ))
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    monkeypatch.delenv("PROJECT_VIDEO_BUCKET", raising=False)
+    monkeypatch.setenv("PROJECT_VIDEO_DIR", str(tmp_path))
+    path = "/api/portfolio/projects"
+    owner = {"Authorization": "Bearer project-owner"}
+    other = {"Authorization": "Bearer project-other"}
+    regular = {"name": "Notes", "kind": "regular"}
+    live = {
+        "name": "Live notes", "kind": "live",
+        "repositoryUrl": "https://github.com/example/notes",
+        "source": {
+            "revision": "main", "dockerfilePath": "Dockerfile",
+            "containerPort": 8000, "healthCheckPath": "/health",
+        },
+    }
+
+    with TestClient(create_app(TestVerifier())) as client:
+        assert client.get(path).status_code == 401
+        assert client.post(path, json=regular).status_code == 401
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "projects-test"}).status_code == 201
+        assert client.post("/api/portfolio", headers=other, json={"subdomain": "projects-other"}).status_code == 201
+        for invalid in [
+            regular | {"videoUrl": "javascript:alert(1)"},
+            live | {"source": None},
+            live | {"repositoryUrl": "https://example.com/example/notes"},
+            live | {"source": live["source"] | {"dockerfilePath": "../Dockerfile"}},
+        ]:
+            assert client.post(path, headers=owner, json=invalid).status_code == 422
+
+        for project in (regular, live):
+            created = client.post(path, headers=owner, json=project)
+            assert created.status_code == 201
+            item_path = f"{path}/{created.json()['id']}"
+            assert not created.json()["hasVideo"]
+            assert not created.json()["hasDeployment"]
+            assert client.get(path, headers=other).json() == []
+            assert client.put(item_path, headers=other, json=project).status_code == 404
+            assert client.delete(item_path, headers=other).status_code == 404
+            video_path = item_path + "/video"
+            mp4 = b"\x00\x00\x00\x10ftypisom\x00\x00\x00\x00"
+            upload_headers = owner | {"Content-Type": "video/mp4"}
+            assert client.put(video_path, headers=other | {"Content-Type": "video/mp4"}, content=mp4).status_code == 404
+            assert client.put(video_path, headers=upload_headers, content=b"invalid").status_code == 422
+            assert client.put(video_path, headers=owner, content=mp4).status_code == 415
+            assert client.put(video_path, headers=upload_headers, content=mp4).json() == {"hasVideo": True}
+            with monkeypatch.context() as scoped:
+                scoped.setattr("project_editor.MAX_VIDEO_BYTES", len(mp4))
+                assert client.put(video_path, headers=upload_headers, content=mp4).status_code == 200
+                assert client.put(video_path, headers=upload_headers, content=mp4 + b"x").status_code == 413
+            assert client.get(video_path, headers=other).status_code == 404
+            assert client.get(video_path, headers=owner).content == mp4
+            edited = project | {"name": "Updated"}
+            assert client.put(item_path, headers=owner, json=edited).json()["hasVideo"]
+            assert client.delete(video_path, headers=owner).status_code == 204
+            assert client.get(video_path, headers=owner).status_code == 404
+            assert client.delete(item_path, headers=owner).status_code == 204
+            assert client.get(path, headers=owner).json() == []
+
+
+def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_path):
+    from io import BytesIO
+
+    from fastapi.testclient import TestClient
+    from PIL import Image
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    monkeypatch.setenv("DATABASE_URL", psycopg.conninfo.make_conninfo(
+        url, options=f"-c search_path={schema}"
+    ))
+    monkeypatch.delenv("PORTFOLIO_MEDIA_BUCKET", raising=False)
+    monkeypatch.setenv("PORTFOLIO_MEDIA_DIR", str(tmp_path))
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer image-owner"}
+    other = {"Authorization": "Bearer image-other"}
+    png = BytesIO()
+    Image.new("RGB", (8, 8)).save(png, "PNG")
+    upload = owner | {"Content-Type": "image/png"}
+    with TestClient(create_app(TestVerifier())) as client:
+        for headers, name in ((owner, "image-owner"), (other, "image-other")):
+            assert client.post("/api/portfolio", headers=headers, json={"subdomain": name}).status_code == 201
+        project = client.post("/api/portfolio/projects", headers=owner, json={
+            "name": "Example", "kind": "regular",
+        }).json()
+        project_image = f"/api/portfolio/projects/{project['id']}/image"
+        for path in ("/api/portfolio/portrait", project_image):
+            assert client.put(path, content=png.getvalue()).status_code == 401
+            assert client.put(path, headers=owner, content=png.getvalue()).status_code == 415
+            assert client.put(path, headers=upload, content=b"invalid").status_code == 422
+            assert client.put(path, headers=upload, content=b"x" * (5 * 1024 * 1024 + 1)).status_code == 413
+            assert client.put(path, headers=upload, content=png.getvalue()).status_code == 204
+            assert client.get(path, headers=owner).content == png.getvalue()
+            assert client.get(path, headers=other).status_code == 404
+        unauthorized_upload = other | {"Content-Type": "image/png"}
+        assert client.put(project_image, headers=unauthorized_upload, content=png.getvalue()).status_code == 404
+        assert client.delete(project_image, headers=other).status_code == 404
+        project = client.get("/api/portfolio/projects", headers=owner).json()[0]
+        assert project["hasImage"] and "imageKey" not in project
+        assert client.delete(project_image, headers=owner).status_code == 204
+        assert client.get(project_image, headers=owner).status_code == 404
+
+
+def test_personal_draft_autosave_does_not_modify_published_snapshot(database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer draft-owner"}
+    other = {"Authorization": "Bearer draft-other"}
+    path = "/api/portfolio/draft/personal"
+    with TestClient(create_app(TestVerifier())) as client:
+        assert client.patch(path, json={"name": "Unauthorized"}).status_code == 401
+        for headers, label in ((owner, "draft-owner"), (other, "draft-other")):
+            assert client.post("/api/portfolio", headers=headers, json={"subdomain": label}).status_code == 201
+        with psycopg.connect(dsn) as conn:
+            conn.execute("""
+                UPDATE portfolios SET
+                    draft = '{"portraitKey":"private-key","skills":[{"name":"Python"}]}',
+                    published_1 = '{"about":"old"}', active_slot = 1, is_published = true
+                WHERE subdomain = 'draft-owner'
+            """)
+        assert client.patch(path, headers=owner, json={"about": "New biography"}).status_code == 204
+        assert client.patch(path, headers=owner, json={"name": "Sam"}).status_code == 204
+        assert client.patch(path, headers=owner, json={"website": "javascript:alert(1)"}).status_code == 422
+        assert client.patch(path, headers=owner, json={"published_1": {"about": "bad"}}).status_code == 422
+        draft = client.get(path, headers=owner)
+        assert draft.json()["about"] == "New biography"
+        assert draft.json()["name"] == "Sam"
+        assert draft.headers["Cache-Control"] == "no-store"
+        assert "portraitKey" not in draft.json()
+        assert client.get(path, headers=other).json()["about"] == ""
+        with psycopg.connect(dsn) as conn:
+            stored, published = conn.execute("""
+                SELECT draft, published_1 FROM portfolios WHERE subdomain = 'draft-owner'
+            """).fetchone()
+            assert stored["portraitKey"] == "private-key"
+            assert stored["skills"] == [{"name": "Python"}]
+            assert published == {"about": "old"}
