@@ -3,6 +3,7 @@ import os
 from .adapters import DynamoDeploymentStore, SqsDeploymentQueue, SsmRuntimePolicyStore
 from .ecs_runtime import EcsPreviewRuntime
 from .service import PreviewService
+from .project_secrets import ProjectSecrets
 
 
 def create_service() -> PreviewService:
@@ -29,12 +30,19 @@ def create_service() -> PreviewService:
         task_role_arn=_required("LIVEFOLIO_TASK_ROLE_ARN"),
         log_group=_required("LIVEFOLIO_TASK_LOG_GROUP"),
         aws_region=_required("AWS_REGION"),
+        cpu=int(os.getenv("LIVEFOLIO_FARGATE_CPU", "256")),
+        memory=int(os.getenv("LIVEFOLIO_FARGATE_MEMORY", "512")),
+        family_prefix=_required("LIVEFOLIO_TASK_FAMILY_PREFIX"),
     )
     return PreviewService(
         store=DynamoDeploymentStore(table),
         queue=queue,
         policy_store=policy_store,
         runtime=runtime,
+        secrets=ProjectSecrets(boto3.client("secretsmanager"), boto3.client("iam"), table,
+            environment=_required("LIVEFOLIO_ENVIRONMENT"), account_id=_required("LIVEFOLIO_ACCOUNT_ID"),
+            region=_required("AWS_REGION"), execution_policy=_required("LIVEFOLIO_EXECUTION_POLICY"),
+            execution_boundary=_required("LIVEFOLIO_EXECUTION_BOUNDARY")),
     )
 
 

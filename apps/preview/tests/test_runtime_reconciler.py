@@ -70,6 +70,9 @@ class Table:
 
 
 class Ecs:
+    def describe_tasks(self, **kwargs):
+        return {"tasks": []}
+
     stopped: list[dict]
 
     def __init__(self) -> None:

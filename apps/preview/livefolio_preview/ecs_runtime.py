@@ -1,5 +1,9 @@
 from hashlib import sha256
 from typing import Any
+import base64
+import json
+from botocore.exceptions import ClientError
+from .routing_proxy import PROXY_IMAGE, configuration, proxy_port
 
 from .models import RuntimeLaunchSpec, RuntimeTask
 
@@ -20,9 +24,12 @@ class EcsPreviewRuntime:
         aws_region: str,
         cpu: int = 256,
         memory: int = 512,
+        family_prefix: str = "livefolio-dev-previews",
     ) -> None:
         if len(subnet_ids) < 2:
             raise ValueError("at least two public subnets are required")
+        if memory not in {256: {512, 1024, 2048}, 512: {1024, 2048}, 1024: {2048}}.get(cpu, set()):
+            raise ValueError("unsupported Fargate CPU/memory combination")
         self.client = client
         self.cluster_arn = cluster_arn
         self.subnet_ids = subnet_ids
@@ -33,22 +40,41 @@ class EcsPreviewRuntime:
         self.aws_region = aws_region
         self.cpu = cpu
         self.memory = memory
+        self.family_prefix = family_prefix
 
     def start(self, spec: RuntimeLaunchSpec) -> RuntimeTask:
+        started_by = "lf-" + sha256(spec.requestId.encode()).hexdigest()[:32]
+        existing = self.client.list_tasks(cluster=self.cluster_arn, startedBy=started_by).get("taskArns", [])
+        if existing:
+            response = self.client.describe_tasks(cluster=self.cluster_arn, tasks=existing)
+            running = [task for task in response.get("tasks", []) if task.get("lastStatus") != "STOPPED"]
+            if running:
+                return self._task(spec.projectId, running[0])
         container_name = "preview"
-        definition = self.client.register_task_definition(
-            family=f"livefolio-{spec.projectId}"[:255],
+        family = f"{self.family_prefix}-{spec.projectId}"[:255]
+        configuration_hash = sha256(json.dumps({
+            "spec": spec.model_dump(mode="json", exclude={"requestId", "previewSessionId"}),
+            "executionRole": spec.executionRoleArn or self.execution_role_arn,
+            "proxyImage": PROXY_IMAGE, "cpu": self.cpu, "memory": self.memory,
+        }, sort_keys=True).encode()).hexdigest()
+        definition_arguments = dict(
+            family=family,
             networkMode="awsvpc",
             requiresCompatibilities=["FARGATE"],
             cpu=str(self.cpu),
             memory=str(self.memory),
-            executionRoleArn=self.execution_role_arn,
-            taskRoleArn=self.task_role_arn,
+            executionRoleArn=spec.executionRoleArn or self.execution_role_arn,
             containerDefinitions=[
                 {
                     "name": container_name,
                     "image": spec.imageUri,
                     "essential": True,
+                    "dockerLabels": {"com.livefolio.configuration": configuration_hash},
+                    "linuxParameters": {"capabilities": {"drop": ["ALL"]}},
+                    "secrets": [
+                        {"name": name, "valueFrom": f"{spec.secretArn}:{name}::{spec.secretVersionId}"}
+                        for name in spec.secretNames
+                    ],
                     "portMappings": [
                         {
                             "name": "http",
@@ -69,6 +95,16 @@ class EcsPreviewRuntime:
                             "awslogs-stream-prefix": f"project/{spec.projectId}",
                         },
                     },
+                },
+                {
+                    "name": "routing-proxy", "image": PROXY_IMAGE, "essential": True,
+                    "user": "101", "linuxParameters": {"capabilities": {"drop": ["ALL"]}},
+                    "portMappings": [{"containerPort": proxy_port(spec.containerPort), "protocol": "tcp"}],
+                    "entryPoint": ["/bin/sh", "-c"],
+                    "command": ["echo " + base64.b64encode(configuration(spec.containerPort).encode()).decode() + " | base64 -d > /tmp/livefolio-nginx.conf && exec nginx -c /tmp/livefolio-nginx.conf -g 'daemon off;'"],
+                    "logConfiguration": {"logDriver": "awslogs", "options": {
+                        "awslogs-group": self.log_group, "awslogs-region": self.aws_region,
+                        "awslogs-stream-prefix": f"proxy/{spec.projectId}"}},
                 }
             ],
             tags=[
@@ -76,7 +112,18 @@ class EcsPreviewRuntime:
                 {"key": "ProjectId", "value": spec.projectId},
                 {"key": "PreviewSessionId", "value": spec.previewSessionId},
             ],
-        )["taskDefinition"]
+        )
+        definition = None
+        try:
+            candidate = self.client.describe_task_definition(taskDefinition=family)["taskDefinition"]
+            application = next((item for item in candidate.get("containerDefinitions", []) if item["name"] == container_name), {})
+            if application.get("dockerLabels", {}).get("com.livefolio.configuration") == configuration_hash:
+                definition = candidate
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") != "ClientException":
+                raise
+        if definition is None:
+            definition = self.client.register_task_definition(**definition_arguments)["taskDefinition"]
         task_definition_arn = definition["taskDefinitionArn"]
         response = self.client.run_task(
             cluster=self.cluster_arn,
@@ -84,7 +131,8 @@ class EcsPreviewRuntime:
             launchType="FARGATE",
             platformVersion="LATEST",
             count=1,
-            startedBy="lf-" + sha256(spec.requestId.encode()).hexdigest()[:32],
+            startedBy=started_by,
+            clientToken=sha256(spec.previewSessionId.encode()).hexdigest(),
             enableECSManagedTags=True,
             propagateTags="TASK_DEFINITION",
             networkConfiguration={

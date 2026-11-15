@@ -1,9 +1,12 @@
 import os
 import secrets
+from hashlib import sha256
+from datetime import datetime, timezone
 from uuid import uuid4
 from typing import Any
 
 import boto3
+from coordination import serialized
 from botocore.exceptions import ClientError
 
 codebuild = boto3.client("codebuild")
@@ -14,6 +17,7 @@ SUCCESS = "SUCCEEDED"
 TERMINAL_FAILURES = {"FAILED", "FAULT", "STOPPED", "TIMED_OUT"}
 
 
+@serialized
 def handler(event: dict[str, Any], _context: Any) -> None:
     detail = event.get("detail", {})
     build_id = detail.get("build-id")
@@ -85,6 +89,9 @@ def handler(event: dict[str, Any], _context: Any) -> None:
                         "healthCheckPath": job["healthCheckPath"],
                         "environmentVariables": job["environmentVariables"],
                         "secretNames": job["secretNames"],
+                        "secretArn": job.get("secretArn"),
+                        "secretVersionId": job.get("secretVersionId"),
+                        "executionRoleArn": job.get("executionRoleArn"),
                         "createdAt": job["createdAt"],
                     },
                 },
@@ -96,6 +103,7 @@ def handler(event: dict[str, Any], _context: Any) -> None:
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
                 raise
+            return  # An older build cannot cancel retirement of a newer deployment.
         _ensure_project_domain(job["portfolioId"], job["projectId"])
     else:
         table.update_item(
@@ -120,7 +128,7 @@ def _ensure_project_domain(portfolio_id: str, project_id: str) -> None:
                     "portfolioId": portfolio_id,
                     "state": "DOMAIN_REQUIRED",
                     "routeToken": secrets.token_urlsafe(48),
-                    "callerReference": f"{project_id}-{uuid4().hex}",
+                    "callerReference": f"lf-{sha256(f'{portfolio_id}/{project_id}'.encode()).hexdigest()[:32]}-{uuid4().hex}",
                     "distributionDomain": "pending.invalid",
                 },
             },
@@ -131,6 +139,8 @@ def _ensure_project_domain(portfolio_id: str, project_id: str) -> None:
             raise
         # A successful redeploy during the seven-day recovery window cancels
         # retirement without rotating or reassigning the permanent domain.
+        existing = table.get_item(Key={"entityKey": f"DOMAIN#{project_id}"}, ConsistentRead=True).get("Item", {}).get("payload", {})
+        recovered_state = "PROVISIONING" if existing.get("distributionId") else "DOMAIN_REQUIRED"
         try:
             table.update_item(
                 Key={"entityKey": f"DOMAIN#{project_id}"},
@@ -138,11 +148,12 @@ def _ensure_project_domain(portfolio_id: str, project_id: str) -> None:
                     "SET payload.#state = :ready REMOVE payload.retireAfter, "
                     "payload.safeFailureReason"
                 ),
-                ConditionExpression="payload.#state = :retirement_requested",
+                ConditionExpression="payload.#state = :retirement_requested AND payload.retireAfter > :now",
                 ExpressionAttributeNames={"#state": "state"},
                 ExpressionAttributeValues={
-                    ":ready": "READY",
+                    ":ready": recovered_state,
                     ":retirement_requested": "RETIREMENT_REQUESTED",
+                    ":now": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                 },
             )
         except ClientError as recovery_error:

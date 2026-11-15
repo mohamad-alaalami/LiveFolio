@@ -6,6 +6,10 @@
   "scripts": {
     "dev:web": "npm run dev --workspace @livefolio/web",
     "build": "npm run build --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "node tests/e2e/application.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.1"
   }
 }

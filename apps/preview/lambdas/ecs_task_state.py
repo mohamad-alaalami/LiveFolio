@@ -3,6 +3,7 @@ import os
 from typing import Any
 
 import boto3
+from coordination import serialized
 from botocore.exceptions import ClientError
 
 dynamodb = boto3.resource("dynamodb")
@@ -12,6 +13,7 @@ listener_arn = os.environ["PREVIEW_HTTP_LISTENER_ARN"]
 vpc_id = os.environ["PREVIEW_VPC_ID"]
 
 
+@serialized
 def handler(event: dict[str, Any], _context: Any) -> None:
     detail = event.get("detail", {})
     task_arn = detail.get("taskArn")
@@ -22,6 +24,14 @@ def handler(event: dict[str, Any], _context: Any) -> None:
     if not item:
         raise RuntimeError("runtime route record is not available yet")
     route = item["payload"]
+    if route.get("cleaned"):
+        return
+    preview = table.get_item(Key={"entityKey": f"PREVIEW#{route['projectId']}"}, ConsistentRead=True).get("Item", {}).get("payload", {})
+    # A delayed event must never change a newer task's state.
+    if preview.get("taskArn") != task_arn and preview.get("taskArn") is not None:
+        if last_status == "STOPPED":
+            _remove_stopped_task(route, detail, update_preview=False)
+        return
     if last_status == "RUNNING":
         _attach_running_task(route, detail)
     else:
@@ -43,6 +53,8 @@ def _attach_running_task(route: dict[str, Any], detail: dict[str, Any]) -> None:
         HealthCheckProtocol="HTTP",
         HealthCheckPath=route["healthCheckPath"],
         Matcher={"HttpCode": "200-399"},
+        Tags=[{"Key": "Project", "Value": "livefolio"}, {"Key": "Workstream", "Value": "Previews"},
+              {"Key": "Environment", "Value": os.getenv("ENVIRONMENT", "dev")}],
     )["TargetGroups"][0]
     target_group_arn = target_group["TargetGroupArn"]
     try:
@@ -77,21 +89,37 @@ def _attach_running_task(route: dict[str, Any], detail: dict[str, Any]) -> None:
     )
 
 
-def _remove_stopped_task(route: dict[str, Any], detail: dict[str, Any]) -> None:
+def _remove_stopped_task(route: dict[str, Any], detail: dict[str, Any], update_preview: bool = True) -> None:
     if route.get("listenerRuleArn"):
         _ignore_not_found(elbv2.delete_rule, RuleArn=route["listenerRuleArn"])
     if route.get("targetGroupArn"):
         _ignore_not_found(elbv2.delete_target_group, TargetGroupArn=route["targetGroupArn"])
+    # ECS deregistration cannot be IAM-scoped to a family. Keep revision
+    # metadata rather than granting workers account-wide destructive access.
+    table.update_item(Key={"entityKey": f"TASK#{route['taskArn']}"},
+        UpdateExpression="SET payload.cleaned = :cleaned", ExpressionAttributeValues={":cleaned": True})
+    if not update_preview:
+        return
     table.update_item(
         Key={"entityKey": f"PREVIEW#{route['projectId']}"},
         UpdateExpression="SET payload.#state = :state, payload.safeFailureReason = :reason",
         ExpressionAttributeNames={"#state": "state"},
         ExpressionAttributeValues={
             ":state": "STOPPED",
-            ":reason": detail.get("stoppedReason", "ECS task stopped"),
+            ":reason": "ECS task stopped",
         },
     )
 def _create_rule(route_token: str, target_group_arn: str, digest: str) -> str:
+    # Recover the AWS-success/DynamoDB-failure window before allocating a rule.
+    marker = None
+    while True:
+        result = elbv2.describe_rules(ListenerArn=listener_arn, **({"Marker": marker} if marker else {}))
+        for rule in result.get("Rules", []):
+            if any(action.get("TargetGroupArn") == target_group_arn for action in rule.get("Actions", [])):
+                return rule["RuleArn"]
+        marker = result.get("NextMarker")
+        if not marker:
+            break
     initial = 1000 + (int(digest[:8], 16) % 48000)
     for offset in range(50):
         priority = 1000 + ((initial - 1000 + offset) % 48000)
@@ -109,7 +137,9 @@ def _create_rule(route_token: str, target_group_arn: str, digest: str) -> str:
                     }
                 ],
                 Actions=[{"Type": "forward", "TargetGroupArn": target_group_arn}],
-                Tags=[{"Key": "ManagedBy", "Value": "LiveFolioPreviewRuntime"}],
+                Tags=[{"Key": "ManagedBy", "Value": "LiveFolioPreviewRuntime"},
+                      {"Key": "Project", "Value": "livefolio"}, {"Key": "Workstream", "Value": "Previews"},
+                      {"Key": "Environment", "Value": os.getenv("ENVIRONMENT", "dev")}],
             )
             return response["Rules"][0]["RuleArn"]
         except ClientError as error:

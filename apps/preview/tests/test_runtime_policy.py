@@ -33,7 +33,8 @@ def make_service(policy: RuntimePolicy) -> tuple[PreviewService, Clock, InMemory
 
 def visit(service: PreviewService, portfolio: str, projects: list[str], request: str = "visit") -> str:
     result = service.open_portfolio(
-        PortfolioVisit(requestId=request, portfolioId=portfolio, projectIds=projects)
+        PortfolioVisit(requestId=request, portfolioId=portfolio, projectIds=projects,
+            deploymentJobIds={project: service.store.get_active_deployment(project).jobId for project in projects} if service.runtime else {})
     )
     return result.visitorSessionId
 
@@ -202,6 +203,7 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
     started = service.start(
         PreviewAction(
             requestId="launch-real",
+            deploymentJobId="job-real",
             portfolioId="portfolio-real",
             projectId="project-real",
             visitorSessionId=session,
@@ -222,7 +224,7 @@ def test_launch_and_stop_call_real_runtime_with_active_image() -> None:
             projectId="project-real",
         )
     )
-    assert stopped.state == DeploymentState.STOPPED
+    assert stopped.state == DeploymentState.STOPPING
     assert runtime.stopped == ("project-real", "arn:task/project", "explicit preview stop")
 
 

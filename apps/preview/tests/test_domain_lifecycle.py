@@ -14,6 +14,7 @@ os.environ.setdefault("CLOUDFRONT_CACHE_POLICY_ID", "cache-disabled")
 os.environ.setdefault("CLOUDFRONT_ORIGIN_REQUEST_POLICY_ID", "all-viewer")
 os.environ.setdefault("DOMAIN_WARN_AT", "400")
 os.environ.setdefault("DOMAIN_STOP_AT", "450")
+os.environ.setdefault("PREVIEW_TASK_FAMILY_PREFIX", "livefolio-dev-previews")
 
 
 def domain(state: str = "DOMAIN_REQUIRED") -> dict:
@@ -33,6 +34,12 @@ class Table:
 
     def scan(self, **_: object) -> dict:
         return {"Items": [{"payload": deepcopy(self.payload)}]}
+
+    def get_item(self, **kwargs):
+        return {}
+
+    def put_item(self, **kwargs):
+        return None
 
     def update_item(self, **kwargs: object) -> None:
         names = kwargs["ExpressionAttributeNames"]
@@ -108,7 +115,7 @@ table = Table()
 cloudfront = CloudFront()
 cloudwatch = CloudWatch()
 boto3 = types.SimpleNamespace(
-    client=lambda name: cloudfront if name == "cloudfront" else cloudwatch,
+    client=lambda name: cloudfront if name == "cloudfront" else types.SimpleNamespace(list_tasks=lambda **_: {"taskArns": []}) if name == "ecs" else cloudwatch,
     resource=lambda _: types.SimpleNamespace(Table=lambda _: table),
 )
 sys.modules["boto3"] = boto3

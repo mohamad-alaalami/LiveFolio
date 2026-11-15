@@ -1,8 +1,10 @@
 import os
+import hashlib
 from datetime import datetime, timezone
 from typing import Any
 
 import boto3
+from coordination import serialized
 from botocore.exceptions import ClientError
 
 cloudfront = boto3.client("cloudfront")
@@ -14,9 +16,11 @@ CACHE_POLICY_ID = os.environ["CLOUDFRONT_CACHE_POLICY_ID"]
 ORIGIN_REQUEST_POLICY_ID = os.environ["CLOUDFRONT_ORIGIN_REQUEST_POLICY_ID"]
 WARN_AT = int(os.getenv("DOMAIN_WARN_AT", "400"))
 STOP_AT = int(os.getenv("DOMAIN_STOP_AT", "450"))
+ENVIRONMENT = os.getenv("ENVIRONMENT", "dev")
 MAX_CREATIONS_PER_RUN = int(os.getenv("MAX_DOMAIN_CREATIONS_PER_RUN", "2"))
 
 
+@serialized
 def handler(_event: dict[str, Any], _context: Any) -> None:
     count = _distribution_count()
     cloudwatch.put_metric_data(
@@ -24,10 +28,15 @@ def handler(_event: dict[str, Any], _context: Any) -> None:
         MetricData=[{"MetricName": "ProjectDomainCount", "Value": count, "Unit": "Count"}],
     )
     created = 0
-    for item in _domain_items():
+    candidates = sorted([item for item in _domain_items() if item["payload"]["state"] != "READY"
+                         and not item["payload"].get("resourcesRetired")], key=lambda item: item["payload"]["projectId"])
+    cursor = table.get_item(Key={"entityKey": "CURSOR#DOMAINS"}, ConsistentRead=True).get("Item", {}).get("lastProject", "")
+    candidates = [item for item in candidates if item["payload"]["projectId"] > cursor] + [item for item in candidates if item["payload"]["projectId"] <= cursor]
+    for item in candidates[:20]:
         if _reconcile(item["payload"], count, allow_create=created < MAX_CREATIONS_PER_RUN):
             count += 1
             created += 1
+        table.put_item(Item={"entityKey": "CURSOR#DOMAINS", "lastProject": item["payload"]["projectId"]})
 
 
 def _domain_items() -> list[dict[str, Any]]:
@@ -59,6 +68,10 @@ def _distribution_count() -> int:
 def _reconcile(domain: dict[str, Any], count: int, allow_create: bool = True) -> bool:
     state = domain["state"]
     try:
+        if state == "CLEANUP_FAILED" and domain.get("retireAfter"):
+            deadline = datetime.fromisoformat(domain["retireAfter"].replace("Z", "+00:00"))
+            if deadline > datetime.now(timezone.utc):
+                return False
         if state in {"DOMAIN_REQUIRED", "PROVISION_FAILED", "CAPACITY_BLOCKED", "CREATING"}:
             if not allow_create:
                 return False
@@ -68,9 +81,14 @@ def _reconcile(domain: dict[str, Any], count: int, allow_create: bool = True) ->
         elif state == "RETIREMENT_REQUESTED":
             _begin_retirement_if_due(domain)
         elif state in {"DISABLING", "CLEANUP_FAILED"}:
-            _finish_retirement(domain)
+            if not domain.get("distributionId"):
+                _begin_retirement_if_due(domain)
+            else:
+                _finish_retirement(domain)
+        elif state == "DELETED" and not domain.get("resourcesRetired"):
+            _retire_project_resources(domain)
     except Exception as error:
-        failure_state = "CLEANUP_FAILED" if state in {
+        failure_state = "DELETED" if state == "DELETED" else "CLEANUP_FAILED" if state in {
             "RETIREMENT_REQUESTED", "DISABLING", "CLEANUP_FAILED"
         } else "PROVISION_FAILED"
         _update(domain["projectId"], state=failure_state, safeFailureReason=_safe_error(error))
@@ -86,6 +104,7 @@ def _ensure_distribution(domain: dict[str, Any], count: int) -> bool:
             safeFailureReason=None,
         )
         return False
+    count = max(count, _distribution_count())
     if count >= STOP_AT:
         _update(
             domain["projectId"], state="CAPACITY_BLOCKED",
@@ -110,7 +129,7 @@ def _ensure_distribution(domain: dict[str, Any], count: int) -> bool:
 def _distribution_config(domain: dict[str, Any]) -> dict[str, Any]:
     return {
         "CallerReference": domain["callerReference"],
-        "Comment": f"livefolio-project:{domain['projectId']}:{domain['callerReference']}",
+        "Comment": f"livefolio-domain:{domain['callerReference']}",
         "Enabled": True,
         "IsIPV6Enabled": True,
         "PriceClass": "PriceClass_100",
@@ -175,6 +194,15 @@ def _begin_retirement_if_due(domain: dict[str, Any]) -> None:
     retire_after = datetime.fromisoformat(domain["retireAfter"].replace("Z", "+00:00"))
     if retire_after > datetime.now(timezone.utc):
         return
+    if not _stop_project_tasks(domain):
+        return
+    if not domain.get("distributionId"):
+        existing = _find_distribution(domain["callerReference"])
+        if existing:
+            _update(domain["projectId"], distributionId=existing["Id"], distributionDomain=existing["DomainName"])
+            return
+        _update(domain["projectId"], state="DELETED", safeFailureReason=None)
+        return
     response = cloudfront.get_distribution_config(Id=domain["distributionId"])
     config = response["DistributionConfig"]
     config["Enabled"] = False
@@ -211,6 +239,8 @@ def _distribution_tags(domain: dict[str, Any]) -> dict[str, Any]:
     return {
         "Items": [
             {"Key": "Project", "Value": "livefolio"},
+            {"Key": "Environment", "Value": ENVIRONMENT},
+            {"Key": "Workstream", "Value": "Previews"},
             {"Key": "ManagedBy", "Value": "DomainLifecycle"},
             {"Key": "ProjectId", "Value": domain["projectId"]},
             {"Key": "PortfolioId", "Value": domain["portfolioId"]},
@@ -235,3 +265,39 @@ def _safe_error(error: Exception) -> str:
     if isinstance(error, ClientError):
         return error.response.get("Error", {}).get("Code", "AWS service error")[:160]
     return error.__class__.__name__[:160]
+
+
+def _stop_project_tasks(domain):
+    cluster = os.getenv("PREVIEW_ECS_CLUSTER_ARN")
+    if not cluster:
+        return True
+    client = boto3.client("ecs")
+    tasks = client.list_tasks(cluster=cluster, family=f"{os.environ['PREVIEW_TASK_FAMILY_PREFIX']}-{domain['projectId']}"[:255]).get("taskArns", [])
+    for task in tasks:
+        client.stop_task(cluster=cluster, task=task, reason="Project retirement")
+    return not tasks
+
+
+def _retire_project_resources(domain):
+    item = table.get_item(Key={"entityKey": f"SECRETS#{domain['projectId']}"}, ConsistentRead=True).get("Item", {}).get("payload")
+    if item:
+        try:
+            boto3.client("secretsmanager").delete_secret(SecretId=item["secretArn"], RecoveryWindowInDays=7)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "InvalidRequestException":
+                status = boto3.client("secretsmanager").describe_secret(SecretId=item["secretArn"])
+                if not status.get("DeletedDate"):
+                    raise
+            elif error.response["Error"]["Code"] != "ResourceNotFoundException":
+                raise
+        role = "lf-preview-" + hashlib.sha256(domain["projectId"].encode()).hexdigest()[:32]
+        iam = boto3.client("iam")
+        for operation, kwargs in [(iam.delete_role_policy, {"RoleName": role, "PolicyName": "project-runtime-execution"}),
+                                  (iam.delete_role_permissions_boundary, {"RoleName": role}),
+                                  (iam.delete_role, {"RoleName": role})]:
+            try:
+                operation(**kwargs)
+            except ClientError as error:
+                if error.response["Error"]["Code"] != "NoSuchEntity":
+                    raise
+    _update(domain["projectId"], resourcesRetired=True, safeFailureReason=None)

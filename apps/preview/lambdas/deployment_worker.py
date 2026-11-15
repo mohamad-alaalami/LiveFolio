@@ -4,6 +4,7 @@ import os
 from typing import Any
 
 import boto3
+from coordination import serialized
 
 codebuild = boto3.client("codebuild")
 dynamodb = boto3.resource("dynamodb")
@@ -33,6 +34,12 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, list[dict[str, st
 
 
 def process_record(record: dict[str, Any]) -> None:
+    from coordination import state_lock
+    with state_lock():
+        _process_record(record)
+
+
+def _process_record(record: dict[str, Any]) -> None:
     message = json.loads(record["body"])
     missing = REQUIRED_FIELDS.difference(message)
     if missing:
@@ -48,11 +55,34 @@ def process_record(record: dict[str, Any]) -> None:
     current = table.get_item(
         Key={"entityKey": f"JOB#{job_id}"}, ConsistentRead=True
     ).get("Item", {}).get("payload", {})
-    if current.get("codebuildBuildId"):
+    if current.get("codebuildBuildId") or current.get("state") in {"IMAGE_READY", "FAILED"}:
         return
 
+    recovered = None
+    if current.get("buildLaunchAttempted"):
+        # CodeBuild's idempotency token expires after five minutes. Search job
+        # metadata before retrying a start after a lost response/state update.
+        token = None
+        while True:
+            page = codebuild.list_builds_for_project(projectName=project_name, sortOrder="DESCENDING", **({"nextToken": token} if token else {}))
+            ids = page.get("ids", [])
+            if ids:
+                builds = codebuild.batch_get_builds(ids=ids[:100]).get("builds", [])
+                for build in builds:
+                    variables = {item["name"]: item.get("value") for item in build.get("environment", {}).get("environmentVariables", [])}
+                    if variables.get("JOB_ID") == job_id:
+                        recovered = build["id"]
+                        break
+            token = page.get("nextToken")
+            if recovered or not token:
+                break
+
+    table.update_item(Key={"entityKey": f"JOB#{job_id}"},
+        UpdateExpression="SET payload.buildLaunchAttempted = :attempted",
+        ExpressionAttributeValues={":attempted": True})
+
     image_tag = _image_tag(str(message["projectId"]), job_id)
-    response = codebuild.start_build(
+    response = {"build": {"id": recovered}} if recovered else codebuild.start_build(
         projectName=project_name,
         idempotencyToken=hashlib.sha256(job_id.encode()).hexdigest(),
         environmentVariablesOverride=[

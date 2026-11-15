@@ -17,3 +17,9 @@
 !image_assets.py
 !media_storage.py
 !personal_draft.py
+!admin.py
+!publication.py
+!project_builds.py
+!project_variables.py
+!public_previews.py
+!monitoring.py

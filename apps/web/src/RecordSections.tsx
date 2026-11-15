@@ -60,9 +60,10 @@ export function RecordEditor({ section, saved, save, onPreview }: {
   function setEntries(rows: typeof entries) {
     setRows(rows);
     const values = rows.map(({ entry }) => entry);
-    setPending(values.every(entry => entry.name.trim() && (!timeline ||
-      (entry.organization?.trim() && !invalidDate(entry)))) ? values : undefined);
-    onPreview(section, rows.map(({ entry }) =>
+    const valid = values.every(entry => entry.name.trim() && (!timeline ||
+      (entry.organization?.trim() && !invalidDate(entry))));
+    setPending(valid ? values : undefined);
+    onPreview(section, valid ? values : values.map(entry =>
       invalidDate(entry) ? { ...entry, end: null } : entry
     ));
   }

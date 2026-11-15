@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { adminSection } from './adminNavigation.js';
 import { authConfig, beginAuth, finishAuth, logoutUrl } from './auth.js';
 
-export function useAccount() {
+const returnPathKey = 'livefolio.auth.admin-return';
+
+export function useAccount(navigate: (path: string, replace?: boolean) => void) {
   const [session, setSession] = useState<Awaited<ReturnType<typeof finishAuth>> | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -9,7 +12,7 @@ export function useAccount() {
 
   function config() {
     return authConfig(import.meta.env.VITE_COGNITO_DOMAIN, import.meta.env.VITE_COGNITO_CLIENT_ID,
-      window.location.origin + window.location.pathname);
+      window.location.origin + '/');
   }
 
   useEffect(() => {
@@ -17,6 +20,8 @@ export function useAccount() {
     if (processing.current || (!query.has('code') && !query.has('error'))) return;
     processing.current = true;
     const settings = config();
+    const returnPath = sessionStorage.getItem(returnPathKey);
+    sessionStorage.removeItem(returnPathKey);
     window.history.replaceState(null, '', window.location.pathname + window.location.hash);
     if (!settings) {
       setMessage('Account access is unavailable. Try again later.');
@@ -24,7 +29,14 @@ export function useAccount() {
     }
     setBusy(true);
     finishAuth(settings, query, sessionStorage, fetch)
-      .then(setSession, () => setMessage('Sign-in could not be completed. Please try again.'))
+      .then(result => {
+        setSession(result);
+        if (returnPath && adminSection(returnPath)) navigate(returnPath, true);
+        else if (result.role === 'admin') navigate('/admin', true);
+      }, () => {
+        if (returnPath && adminSection(returnPath)) navigate(returnPath, true);
+        setMessage('Sign-in could not be completed. Please try again.');
+      })
       .finally(() => setBusy(false));
   }, []);
 
@@ -45,7 +57,11 @@ export function useAccount() {
     }
     setBusy(true);
     try {
-      window.location.assign(await beginAuth(settings, action, sessionStorage));
+      const url = await beginAuth(settings, action, sessionStorage);
+      const path = window.location.pathname;
+      if (action === 'login' && adminSection(path)) sessionStorage.setItem(returnPathKey, path);
+      else sessionStorage.removeItem(returnPathKey);
+      window.location.assign(url);
     } catch {
       setBusy(false);
       setMessage('Account access could not be opened. Please try again.');

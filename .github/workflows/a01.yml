@@ -39,6 +39,12 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://livefolio:ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/livefolio_test
       - run: make build
+      - name: Install Chromium for application flow test
+        run: npx --no-install playwright-core install --with-deps chromium
+      - name: Test create, edit, publish, and launch in Chromium
+        run: npm run test:e2e
+        env:
+          TEST_DATABASE_URL: postgresql://livefolio:ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/livefolio_test
       - name: Build and smoke-test API image
         run: |
           make docker-build

@@ -1,6 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
+import re
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
@@ -58,14 +59,15 @@ class DeploymentRequest(BaseModel):
     revision: Annotated[str, Field(min_length=1, max_length=255)]
     dockerfilePath: Annotated[str, Field(min_length=1, max_length=512)]
     containerPort: Annotated[int, Field(ge=1, le=65535)]
-    healthCheckPath: Annotated[str, Field(pattern=r"^/", max_length=256)]
-    environmentVariables: dict[EnvironmentName, Annotated[str, Field(max_length=4096)]]
+    healthCheckPath: Annotated[str, Field(pattern=r"^/[^\r\n]*$", max_length=256)]
+    environmentVariables: dict[EnvironmentName, Annotated[str, Field(max_length=4096)]] = Field(max_length=100)
     secretNames: Annotated[list[EnvironmentName], Field(max_length=100)]
 
     @field_validator("repositoryUrl")
     @classmethod
     def public_github_repository(cls, value: HttpUrl) -> HttpUrl:
-        if value.scheme != "https" or value.host != "github.com":
+        if (value.scheme != "https" or value.host != "github.com" or value.username or value.password or value.query or value.fragment
+                or not re.fullmatch(r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?", value.path or "")):
             raise ValueError("repositoryUrl must be a public HTTPS GitHub repository URL")
         return value
 
@@ -96,6 +98,8 @@ class DeploymentAccepted(BaseModel):
 
 
 class DeploymentStatus(BaseModel):
+    requestFingerprint: str | None = None
+    replacedTaskArn: str | None = None
     jobId: str
     portfolioId: str | None = None
     projectId: str
@@ -105,6 +109,9 @@ class DeploymentStatus(BaseModel):
     healthCheckPath: str | None = None
     environmentVariables: dict[str, str] = Field(default_factory=dict)
     secretNames: list[str] = Field(default_factory=list)
+    secretArn: str | None = None
+    secretVersionId: str | None = None
+    executionRoleArn: str | None = None
     commitSha: str | None = None
     imageUri: str | None = None
     safeFailureReason: str | None = None
@@ -116,6 +123,7 @@ class PreviewAction(BaseModel):
     portfolioId: Identifier
     projectId: Identifier
     visitorSessionId: Identifier | None = None
+    deploymentJobId: Identifier | None = None
 
 
 class PreviewStatus(BaseModel):
@@ -126,6 +134,7 @@ class PreviewStatus(BaseModel):
     previewUrl: str | None = None
     taskArn: str | None = None
     taskDefinitionArn: str | None = None
+    deploymentJobId: str | None = None
     safeFailureReason: str | None = None
     startedAt: datetime | None = None
     lastVisitedAt: datetime | None = None
@@ -150,6 +159,13 @@ class PortfolioVisit(BaseModel):
     requestId: Identifier
     portfolioId: Identifier
     projectIds: Annotated[list[Identifier], Field(max_length=100)]
+    deploymentJobIds: dict[Identifier, Identifier] = Field(default_factory=dict, max_length=100)
+
+    @model_validator(mode="after")
+    def deployment_projects_are_eligible(self):
+        if not set(self.deploymentJobIds).issubset(self.projectIds):
+            raise ValueError("deployment references must belong to eligible projects")
+        return self
 
     @field_validator("projectIds")
     @classmethod
@@ -163,6 +179,7 @@ class VisitorSession(BaseModel):
     visitorSessionId: str
     portfolioId: str
     allowedProjectIds: list[str]
+    deploymentJobIds: dict[str, str] = Field(default_factory=dict)
     activeProjectId: str | None = None
     lastHeartbeatAt: datetime
     expiresAt: datetime
@@ -190,6 +207,10 @@ class RuntimeLaunchSpec(BaseModel):
     previewSessionId: Identifier
     imageUri: Annotated[str, Field(min_length=1, max_length=2048)]
     containerPort: Annotated[int, Field(ge=1, le=65535)]
+    secretArn: str | None = None
+    secretVersionId: str | None = None
+    secretNames: list[str] = Field(default_factory=list)
+    executionRoleArn: str | None = None
     environmentVariables: dict[EnvironmentName, Annotated[str, Field(max_length=4096)]] = Field(
         default_factory=dict
     )
@@ -214,6 +235,9 @@ class ActiveProjectDeployment(BaseModel):
     healthCheckPath: str
     environmentVariables: dict[str, str] = Field(default_factory=dict)
     secretNames: list[str] = Field(default_factory=list)
+    secretArn: str | None = None
+    secretVersionId: str | None = None
+    executionRoleArn: str | None = None
     createdAt: datetime
 
 
@@ -257,3 +281,10 @@ class ProjectDomainRetirement(BaseModel):
     model_config = ConfigDict(extra="forbid")
     requestId: Identifier
     portfolioId: Identifier
+
+
+class ConfigurationRedeploy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    requestId: Identifier
+    portfolioId: Identifier
+    secretNames: Annotated[list[EnvironmentName], Field(max_length=100)]

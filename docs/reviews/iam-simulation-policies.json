@@ -1,0 +1,615 @@
+{
+  "protected_platform_distribution_arns": [
+    "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST"
+  ],
+  "region": "us-east-1",
+  "source_sha256": {
+    "outputs.tf": "F0EF8CEC09631E7AB7DA5CA91DFE79DC280DA7910F6CD468EED15A8C265700ED",
+    "ecs.tf": "4379AE68050FD8BFD380A5E3650C9ACA1451486AB5A549F1B89C012F1C9FB7EA",
+    "api.tf": "2199901422F2AB1F9FF32FA5A050D9FD1916146850DE4573ED08B99BC4261425",
+    "secrets.tf": "2C0F621425E1A98ACC37F6B90195CB1E9DB7C72B26331C9295DD26C0E1691DAE",
+    "variables.tf": "0FAF92FA97757027A336D90F85547C907E97F2171D61989AF5817803C44D84C7",
+    "tests/iam_render.tftest.hcl": "49047ECE4D64BBCBE1553DB3B4CB29816FDE8BC93D04D79F45BCBDC63585DDD4",
+    "build.tf": "05A8A49EF015C24A0CB97C61BCED5CED1B529A0FFE36C5AC36EEA59324D982DA",
+    "workers.tf": "20F1ABCFD296ACCA285362E3F1966B8F04F898DF5BC5F6C6BC6AC864701FCAD8"
+  },
+  "policies": {
+    "domain_lifecycle": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "NeverAccessPlatformDistributions",
+          "Effect": "Deny",
+          "Action": "cloudfront:*",
+          "Resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST"
+        },
+        {
+          "Sid": "RetireProjectSecrets",
+          "Effect": "Allow",
+          "Action": [
+            "secretsmanager:DescribeSecret",
+            "secretsmanager:DeleteSecret"
+          ],
+          "Resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/previews/projects/*"
+        },
+        {
+          "Sid": "RetireProjectExecutionRoles",
+          "Effect": "Allow",
+          "Action": [
+            "iam:DeleteRolePolicy",
+            "iam:DeleteRolePermissionsBoundary",
+            "iam:DeleteRole"
+          ],
+          "Resource": "arn:aws:iam::750544086628:role/livefolio/dev/previews/projects/lf-preview-*"
+        },
+        {
+          "Effect": "Allow",
+          "Action": [
+            "ecs:StopTask",
+            "ecs:ListTasks"
+          ],
+          "Resource": "*",
+          "Condition": {
+            "ArnEquals": {
+              "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-previews"
+            }
+          }
+        },
+        {
+          "Sid": "ReadAndUpdateProjectDomains",
+          "Effect": "Allow",
+          "Action": [
+            "dynamodb:UpdateItem",
+            "dynamodb:Scan",
+            "dynamodb:PutItem",
+            "dynamodb:GetItem",
+            "dynamodb:DeleteItem"
+          ],
+          "Resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state"
+        },
+        {
+          "Sid": "CreateAndDiscoverDistributions",
+          "Effect": "Allow",
+          "Action": "cloudfront:CreateDistribution",
+          "Resource": "*",
+          "Condition": {
+            "StringEquals": {
+              "aws:RequestTag/Environment": "dev",
+              "aws:RequestTag/Project": "livefolio",
+              "aws:RequestTag/Workstream": "Previews"
+            }
+          }
+        },
+        {
+          "Sid": "DiscoverDistributions",
+          "Effect": "Allow",
+          "Action": "cloudfront:ListDistributions",
+          "Resource": "*"
+        },
+        {
+          "Sid": "TagNewPreviewDistributions",
+          "Effect": "Allow",
+          "Action": "cloudfront:TagResource",
+          "Resource": "arn:aws:cloudfront::750544086628:distribution/*",
+          "Condition": {
+            "StringEquals": {
+              "aws:RequestTag/Environment": "dev",
+              "aws:RequestTag/Project": "livefolio",
+              "aws:RequestTag/Workstream": "Previews"
+            },
+            "StringEqualsIfExists": {
+              "aws:ResourceTag/Environment": "dev",
+              "aws:ResourceTag/Workstream": "Previews"
+            }
+          }
+        },
+        {
+          "Sid": "ManageLiveFolioDistributions",
+          "Effect": "Allow",
+          "Action": [
+            "cloudfront:UpdateDistribution",
+            "cloudfront:GetDistributionConfig",
+            "cloudfront:GetDistribution",
+            "cloudfront:DeleteDistribution"
+          ],
+          "Resource": "arn:aws:cloudfront::750544086628:distribution/*",
+          "Condition": {
+            "StringEquals": {
+              "aws:ResourceTag/Environment": "dev",
+              "aws:ResourceTag/Project": "livefolio",
+              "aws:ResourceTag/Workstream": "Previews"
+            }
+          }
+        },
+        {
+          "Sid": "PublishCapacityMetric",
+          "Effect": "Allow",
+          "Action": "cloudwatch:PutMetricData",
+          "Resource": "*",
+          "Condition": {
+            "StringEquals": {
+              "cloudwatch:namespace": "LiveFolio/Previews"
+            }
+          }
+        },
+        {
+          "Sid": "WriteLogs",
+          "Effect": "Allow",
+          "Action": [
+            "logs:PutLogEvents",
+            "logs:CreateLogStream"
+          ],
+          "Resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/domain-lifecycle:*"
+        }
+      ]
+    },
+    "project_execution_boundary": {
+      "Statement": [
+        {
+          "Action": "ecr:GetAuthorizationToken",
+          "Effect": "Allow",
+          "Resource": [
+            "*"
+          ],
+          "Sid": "PullPreviewImages"
+        },
+        {
+          "Action": [
+            "ecr:GetDownloadUrlForLayer",
+            "ecr:BatchGetImage",
+            "ecr:BatchCheckLayerAvailability"
+          ],
+          "Effect": "Allow",
+          "Resource": [
+            "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-dev-previews-images"
+          ],
+          "Sid": "ReadPreviewImageLayers"
+        },
+        {
+          "Action": [
+            "logs:PutLogEvents",
+            "logs:CreateLogStream"
+          ],
+          "Effect": "Allow",
+          "Resource": [
+            "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/preview-tasks:log-stream:project/${aws:PrincipalTag/ProjectId}/*",
+            "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/preview-tasks:log-stream:proxy/${aws:PrincipalTag/ProjectId}/*"
+          ],
+          "Sid": "WritePreviewLogs"
+        },
+        {
+          "Action": "secretsmanager:GetSecretValue",
+          "Effect": "Allow",
+          "Resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/previews/projects/${aws:PrincipalTag/ProjectId}/runtime-*"
+        }
+      ],
+      "Version": "2012-10-17"
+    },
+    "preview_runtime_control": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ControlPreviewTasks",
+          "Effect": "Allow",
+          "Action": [
+            "ecs:StopTask",
+            "ecs:ListTasks",
+            "ecs:DescribeTasks"
+          ],
+          "Resource": "*",
+          "Condition": {
+            "ArnEquals": {
+              "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-previews"
+            }
+          }
+        },
+        {
+          "Effect": "Allow",
+          "Action": [
+            "ecs:RegisterTaskDefinition",
+            "ecs:DescribeTaskDefinition"
+          ],
+          "Resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-previews-*:*"
+        },
+        {
+          "Effect": "Allow",
+          "Action": "ecs:RunTask",
+          "Resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-previews-*:*",
+          "Condition": {
+            "ArnEquals": {
+              "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-previews"
+            }
+          }
+        },
+        {
+          "Effect": "Allow",
+          "Action": "ecs:TagResource",
+          "Resource": [
+            "arn:aws:ecs:us-east-1:750544086628:task/livefolio-dev-previews/*",
+            "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-previews-*:*"
+          ]
+        },
+        {
+          "Sid": "PassPreviewRoles",
+          "Effect": "Allow",
+          "Action": "iam:PassRole",
+          "Resource": [
+            "arn:aws:iam::750544086628:role/livefolio/dev/previews/projects/lf-preview-*",
+            "arn:aws:iam::750544086628:role/livefolio-dev-previews-task-execution"
+          ],
+          "Condition": {
+            "StringEquals": {
+              "iam:PassedToService": "ecs-tasks.amazonaws.com"
+            }
+          }
+        }
+      ]
+    },
+    "build_result": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReadBuildResult",
+          "Effect": "Allow",
+          "Action": "codebuild:BatchGetBuilds",
+          "Resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-dev-previews-build"
+        },
+        {
+          "Sid": "UpdateJob",
+          "Effect": "Allow",
+          "Action": [
+            "dynamodb:UpdateItem",
+            "dynamodb:PutItem",
+            "dynamodb:GetItem",
+            "dynamodb:DeleteItem"
+          ],
+          "Resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state"
+        },
+        {
+          "Sid": "WriteLogs",
+          "Effect": "Allow",
+          "Action": [
+            "logs:PutLogEvents",
+            "logs:CreateLogStream"
+          ],
+          "Resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/build-result:*"
+        }
+      ]
+    },
+    "control_api": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Action": [
+            "dynamodb:GetItem",
+            "dynamodb:PutItem",
+            "dynamodb:UpdateItem",
+            "dynamodb:DeleteItem",
+            "dynamodb:Scan"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state"
+        },
+        {
+          "Action": [
+            "sqs:SendMessage"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:sqs:us-east-1:750544086628:livefolio-dev-previews-deployment"
+        },
+        {
+          "Action": [
+            "ssm:GetParameter",
+            "ssm:PutParameter"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:ssm:us-east-1:750544086628:parameter/livefolio/dev/previews/runtime-policy"
+        },
+        {
+          "Action": [
+            "secretsmanager:CreateSecret",
+            "secretsmanager:PutSecretValue",
+            "secretsmanager:TagResource",
+            "secretsmanager:DescribeSecret",
+            "secretsmanager:UpdateSecretVersionStage"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/previews/projects/*"
+        },
+        {
+          "Action": [
+            "iam:GetRole",
+            "iam:PutRolePolicy",
+            "iam:TagRole"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:iam::750544086628:role/livefolio/dev/previews/projects/lf-preview-*"
+        },
+        {
+          "Action": [
+            "iam:CreateRole"
+          ],
+          "Condition": {
+            "StringEquals": {
+              "iam:PermissionsBoundary": "arn:aws:iam::750544086628:policy/livefolio-dev-previews-project-execution-boundary"
+            }
+          },
+          "Effect": "Allow",
+          "Resource": "arn:aws:iam::750544086628:role/livefolio/dev/previews/projects/lf-preview-*"
+        },
+        {
+          "Action": [
+            "logs:CreateLogStream",
+            "logs:PutLogEvents"
+          ],
+          "Effect": "Allow",
+          "Resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/control-api:*"
+        }
+      ]
+    },
+    "runtime_reconciler": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReconcileRuntimeState",
+          "Effect": "Allow",
+          "Action": [
+            "dynamodb:UpdateItem",
+            "dynamodb:Scan",
+            "dynamodb:PutItem",
+            "dynamodb:DeleteItem"
+          ],
+          "Resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state"
+        },
+        {
+          "Sid": "ReadRuntimePolicy",
+          "Effect": "Allow",
+          "Action": "ssm:GetParameter",
+          "Resource": "arn:aws:ssm:us-east-1:750544086628:parameter/livefolio/dev/previews/runtime-policy"
+        },
+        {
+          "Sid": "StopIdleTasks",
+          "Effect": "Allow",
+          "Action": [
+            "ecs:StopTask",
+            "ecs:DescribeTasks"
+          ],
+          "Resource": "*",
+          "Condition": {
+            "ArnEquals": {
+              "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-previews"
+            }
+          }
+        },
+        {
+          "Sid": "ReadTargetHealth",
+          "Effect": "Allow",
+          "Action": "elasticloadbalancing:DescribeTargetHealth",
+          "Resource": "*"
+        },
+        {
+          "Sid": "WriteLogs",
+          "Effect": "Allow",
+          "Action": [
+            "logs:PutLogEvents",
+            "logs:CreateLogStream"
+          ],
+          "Resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/runtime-reconciler:*"
+        }
+      ]
+    },
+    "preview_task_execution": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "PullPreviewImages",
+          "Effect": "Allow",
+          "Action": "ecr:GetAuthorizationToken",
+          "Resource": "*"
+        },
+        {
+          "Sid": "ReadPreviewImageLayers",
+          "Effect": "Allow",
+          "Action": [
+            "ecr:GetDownloadUrlForLayer",
+            "ecr:BatchGetImage",
+            "ecr:BatchCheckLayerAvailability"
+          ],
+          "Resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-dev-previews-images"
+        },
+        {
+          "Sid": "WritePreviewLogs",
+          "Effect": "Allow",
+          "Action": [
+            "logs:PutLogEvents",
+            "logs:CreateLogStream"
+          ],
+          "Resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/preview-tasks:*"
+        }
+      ]
+    },
+    "codebuild": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "EcrAuthorization",
+          "Effect": "Allow",
+          "Action": "ecr:GetAuthorizationToken",
+          "Resource": "*"
+        },
+        {
+          "Sid": "PreviewRepositoryPush",
+          "Effect": "Allow",
+          "Action": [
+            "ecr:UploadLayerPart",
+            "ecr:PutImage",
+            "ecr:InitiateLayerUpload",
+            "ecr:CompleteLayerUpload",
+            "ecr:BatchCheckLayerAvailability"
+          ],
+          "Resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-dev-previews-images"
+        },
+        {
+          "Sid": "BuildLogs",
+          "Effect": "Allow",
+          "Action": [
+            "logs:PutLogEvents",
+            "logs:CreateLogStream"
+          ],
+          "Resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/codebuild:*"
+        }
+      ]
+    },
+    "ecs_task_state": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "ReadAndUpdateRuntimeState",
+          "Effect": "Allow",
+          "Action": [
+            "dynamodb:UpdateItem",
+            "dynamodb:PutItem",
+            "dynamodb:GetItem",
+            "dynamodb:DeleteItem"
+          ],
+          "Resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state"
+        },
+        {
+          "Sid": "ManagePreviewRoutes",
+          "Effect": "Allow",
+          "Action": [
+            "elasticloadbalancing:DeleteRule",
+            "elasticloadbalancing:CreateRule",
+            "elasticloadbalancing:AddTags"
+          ],
+          "Resource": [
+            "arn:aws:elasticloadbalancing:us-east-1:750544086628:listener/app/livefolio-dev-previews-alb/1111111111111111/2222222222222222",
+            "arn:aws:elasticloadbalancing:us-east-1:750544086628:listener-rule/app/livefolio-dev-previews-alb/1111111111111111/2222222222222222/*"
+          ]
+        },
+        {
+          "Sid": "ManagePreviewTargetGroups",
+          "Effect": "Allow",
+          "Action": [
+            "elasticloadbalancing:RegisterTargets",
+            "elasticloadbalancing:DeleteTargetGroup"
+          ],
+          "Resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/lf-*/*",
+          "Condition": {
+            "StringEquals": {
+              "aws:ResourceTag/Environment": "dev",
+              "aws:ResourceTag/Workstream": "Previews"
+            }
+          }
+        },
+        {
+          "Sid": "CreatePreviewTargetGroups",
+          "Effect": "Allow",
+          "Action": [
+            "elasticloadbalancing:CreateTargetGroup",
+            "elasticloadbalancing:AddTags"
+          ],
+          "Resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/lf-*/*",
+          "Condition": {
+            "StringEquals": {
+              "aws:RequestTag/Environment": "dev",
+              "aws:RequestTag/Workstream": "Previews"
+            },
+            "StringEqualsIfExists": {
+              "aws:ResourceTag/Environment": "dev",
+              "aws:ResourceTag/Workstream": "Previews"
+            }
+          }
+        },
+        {
+          "Sid": "ReadRouteRecovery",
+          "Effect": "Allow",
+          "Action": "elasticloadbalancing:DescribeRules",
+          "Resource": "*"
+        },
+        {
+          "Sid": "WriteLogs",
+          "Effect": "Allow",
+          "Action": [
+            "logs:PutLogEvents",
+            "logs:CreateLogStream"
+          ],
+          "Resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/ecs-task-state:*"
+        }
+      ]
+    },
+    "deployment_worker": {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "QueueConsumer",
+          "Effect": "Allow",
+          "Action": [
+            "sqs:ReceiveMessage",
+            "sqs:GetQueueAttributes",
+            "sqs:DeleteMessage"
+          ],
+          "Resource": "arn:aws:sqs:us-east-1:750544086628:livefolio-dev-previews-deployment"
+        },
+        {
+          "Sid": "ReadAndUpdateJob",
+          "Effect": "Allow",
+          "Action": [
+            "dynamodb:UpdateItem",
+            "dynamodb:PutItem",
+            "dynamodb:GetItem",
+            "dynamodb:DeleteItem"
+          ],
+          "Resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state"
+        },
+        {
+          "Sid": "StartPreviewBuild",
+          "Effect": "Allow",
+          "Action": [
+            "codebuild:StartBuild",
+            "codebuild:ListBuildsForProject",
+            "codebuild:BatchGetBuilds"
+          ],
+          "Resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-dev-previews-build"
+        },
+        {
+          "Sid": "WriteLogs",
+          "Effect": "Allow",
+          "Action": [
+            "logs:PutLogEvents",
+            "logs:CreateLogStream"
+          ],
+          "Resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/deployment-worker:*"
+        }
+      ]
+    },
+    "backend_invocation": {
+      "Statement": [
+        {
+          "Action": "execute-api:Invoke",
+          "Effect": "Allow",
+          "Resource": [
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/DELETE/v1/portfolios/*/visitor-sessions/*",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/GET/v1/deployments/*",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/GET/v1/previews/*",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/GET/v1/project-domains/*",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/GET/v1/runtime-policy",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/POST/v1/deployments",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/POST/v1/portfolio-visits",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/POST/v1/previews/start",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/POST/v1/previews/stop",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/POST/v1/project-domains/*/retire",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/POST/v1/projects/*/redeploy",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/POST/v1/projects/*/secrets/retention",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/PUT/v1/projects/*/secrets",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/PUT/v1/runtime-policy",
+            "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/PUT/v1/visitor-sessions/heartbeat"
+          ]
+        }
+      ],
+      "Version": "2012-10-17"
+    }
+  },
+  "account": "750544086628",
+  "description": "Terraform-derived policies with representative computed ARNs only; no deployed role is assumed."
+}

@@ -1,4 +1,9 @@
 from fastapi import FastAPI, HTTPException, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from botocore.exceptions import ClientError
+from .project_secrets import SecretReceipt, SecretUpdate, SecretRetention
+from .models import ConfigurationRedeploy
 
 from .factory import create_service
 from .models import (
@@ -20,9 +25,67 @@ app = FastAPI(title="LiveFolio Preview Service", version="0.1.0")
 service = create_service()
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request, _error):
+    return JSONResponse(status_code=422, content={"detail": "invalid request"})
+
+
+@app.exception_handler(ClientError)
+async def upstream_failure(_request, _error):
+    return JSONResponse(status_code=503, content={"detail": "AWS operation unavailable; retry later"})
+
+
+@app.exception_handler(PermissionError)
+async def denied(_request, _error):
+    return JSONResponse(status_code=403, content={"detail": "operation denied"})
+
+
+@app.exception_handler(ValueError)
+async def invalid_operation(_request, _error):
+    return JSONResponse(status_code=409, content={"detail": "configuration conflicts with operation"})
+
+
+@app.exception_handler(RuntimeError)
+async def unavailable(_request, _error):
+    return JSONResponse(status_code=409, content={"detail": "operation not available in current state"})
+
+
+@app.put("/v1/projects/{project_id}/secrets", response_model=SecretReceipt)
+def save_project_secrets(project_id: str, request: SecretUpdate):
+    from .models import Identifier
+    from pydantic import TypeAdapter
+    try:
+        TypeAdapter(Identifier).validate_python(project_id)
+    except ValueError:
+        raise HTTPException(422, detail="invalid project identifier") from None
+    if service.secrets is None:
+        raise HTTPException(503, detail="project secrets are not configured")
+    with service._lock():
+        return service.secrets.save(project_id, request)
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/v1/projects/{project_id}/secrets/retention")
+def retain_secret_versions(project_id: str, request: SecretRetention):
+    if service.secrets is None:
+        raise HTTPException(503, detail="project secrets are not configured")
+    with service._lock():
+        try:
+            return service.secrets.retain(project_id, request)
+        except LookupError:
+            raise HTTPException(404, detail="project secrets not found") from None
+
+
+@app.post("/v1/projects/{project_id}/redeploy", response_model=DeploymentAccepted, status_code=202)
+def redeploy_configuration(project_id: str, request: ConfigurationRedeploy):
+    try:
+        return service.redeploy_configuration(project_id, request)
+    except LookupError:
+        raise HTTPException(404, detail="project deployment not found") from None
 
 
 @app.post("/v1/deployments", response_model=DeploymentAccepted, status_code=status.HTTP_202_ACCEPTED)

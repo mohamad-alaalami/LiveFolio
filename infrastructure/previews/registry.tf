@@ -25,17 +25,6 @@ resource "aws_ecr_lifecycle_policy" "previews" {
           countNumber = 1
         }
         action = { type = "expire" }
-      },
-      {
-        rulePriority = 2
-        description  = "Keep a bounded number of tagged images"
-        selection = {
-          tagStatus     = "tagged"
-          tagPrefixList = ["project-"]
-          countType     = "imageCountMoreThan"
-          countNumber   = var.retained_images
-        }
-        action = { type = "expire" }
       }
     ]
   })

@@ -1,0 +1,2609 @@
+{
+  "account": "750544086628",
+  "region": "us-east-1",
+  "read_only": true,
+  "source_sha256": {
+    "outputs.tf": "F0EF8CEC09631E7AB7DA5CA91DFE79DC280DA7910F6CD468EED15A8C265700ED",
+    "ecs.tf": "4379AE68050FD8BFD380A5E3650C9ACA1451486AB5A549F1B89C012F1C9FB7EA",
+    "api.tf": "2199901422F2AB1F9FF32FA5A050D9FD1916146850DE4573ED08B99BC4261425",
+    "secrets.tf": "2C0F621425E1A98ACC37F6B90195CB1E9DB7C72B26331C9295DD26C0E1691DAE",
+    "variables.tf": "0FAF92FA97757027A336D90F85547C907E97F2171D61989AF5817803C44D84C7",
+    "tests/iam_render.tftest.hcl": "49047ECE4D64BBCBE1553DB3B4CB29816FDE8BC93D04D79F45BCBDC63585DDD4",
+    "build.tf": "05A8A49EF015C24A0CB97C61BCED5CED1B529A0FFE36C5AC36EEA59324D982DA",
+    "workers.tf": "20F1ABCFD296ACCA285362E3F1966B8F04F898DF5BC5F6C6BC6AC864701FCAD8"
+  },
+  "project_secret_adapter_sha256": "a451c983ca3fd419ea448f82fe4e8f38042680c5e29e91e30de16372d7ac4406",
+  "policy_source": "C:\\Users\\User\\Desktop\\gitttt\\LiveFolio\\docs\\reviews\\iam-simulation-policies.json",
+  "validations": [
+    {
+      "policy": "domain_lifecycle",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "project_execution_boundary",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "preview_runtime_control",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "build_result",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "control_api",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "runtime_reconciler",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "preview_task_execution",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "codebuild",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "ecs_task_state",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "deployment_worker",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "backend_invocation",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "project_execution",
+      "errors": [],
+      "warnings": []
+    }
+  ],
+  "results": [
+    {
+      "name": "preview distribution cloudfront:GetDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:GetDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPREVIEWTEST",
+      "expected_allowed": true,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "platform distribution cloudfront:GetDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:GetDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Platform"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "untagged distribution cloudfront:GetDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:GetDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "other environment cloudfront:GetDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:GetDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPREVIEWTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "prod",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "preview distribution cloudfront:UpdateDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:UpdateDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPREVIEWTEST",
+      "expected_allowed": true,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "platform distribution cloudfront:UpdateDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:UpdateDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Platform"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "untagged distribution cloudfront:UpdateDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:UpdateDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "other environment cloudfront:UpdateDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:UpdateDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPREVIEWTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "prod",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "preview distribution cloudfront:DeleteDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:DeleteDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPREVIEWTEST",
+      "expected_allowed": true,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "platform distribution cloudfront:DeleteDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:DeleteDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Platform"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "untagged distribution cloudfront:DeleteDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:DeleteDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "other environment cloudfront:DeleteDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:DeleteDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPREVIEWTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "prod",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "create tagged preview distribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:CreateDistribution",
+      "resource": "*",
+      "expected_allowed": true,
+      "context": {
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "create without required tags",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:CreateDistribution",
+      "resource": "*",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Project",
+        "aws:ResourceTag/Workstream",
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "tag newly created preview distribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:TagResource",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPREVIEWTEST",
+      "expected_allowed": true,
+      "context": {
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "retag tagged platform distribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:TagResource",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews",
+        "aws:ResourceTag/Workstream": "Platform",
+        "aws:ResourceTag/Environment": "dev"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "retag existing untagged platform distribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:TagResource",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "protected platform with spoofed preview tags cloudfront:UpdateDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:UpdateDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews",
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "protected platform with spoofed preview tags cloudfront:DeleteDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:DeleteDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews",
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "protected platform with spoofed preview tags cloudfront:TagResource",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:TagResource",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews",
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "protected platform with spoofed preview tags cloudfront:UntagResource",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:UntagResource",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews",
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "protected platform with spoofed preview tags cloudfront:GetDistribution",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "cloudfront:GetDistribution",
+      "resource": "arn:aws:cloudfront::750544086628:distribution/EPLATFORMTEST",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews",
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "explicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "own listener elasticloadbalancing:CreateRule",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:CreateRule",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:listener/app/livefolio-dev-previews-alb/1111111111111111/2222222222222222",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "platform listener elasticloadbalancing:CreateRule",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:CreateRule",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:listener/app/livefolio-dev-platform-alb/1111111111111111/2222222222222222",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "own listener elasticloadbalancing:AddTags",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:AddTags",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:listener/app/livefolio-dev-previews-alb/1111111111111111/2222222222222222",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "platform listener elasticloadbalancing:AddTags",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:AddTags",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:listener/app/livefolio-dev-platform-alb/1111111111111111/2222222222222222",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "delete preview rule",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:DeleteRule",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:listener-rule/app/livefolio-dev-previews-alb/1111111111111111/2222222222222222/3333333333333333",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "delete platform rule",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:DeleteRule",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:listener-rule/app/livefolio-dev-platform-alb/1111111111111111/2222222222222222/3333333333333333",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "create tagged preview target",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:CreateTargetGroup",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/lf-test/1111111111111111",
+      "expected_allowed": true,
+      "context": {
+        "aws:RequestTag/Project": "livefolio",
+        "aws:RequestTag/Environment": "dev",
+        "aws:RequestTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "create target without tags",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:CreateTargetGroup",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/lf-test/1111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "preview target elasticloadbalancing:DeleteTargetGroup",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:DeleteTargetGroup",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/lf-test/1111111111111111",
+      "expected_allowed": true,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "platform target elasticloadbalancing:DeleteTargetGroup",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:DeleteTargetGroup",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/platform-test/1111111111111111",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "wrong target ownership elasticloadbalancing:DeleteTargetGroup",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:DeleteTargetGroup",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/lf-test/1111111111111111",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Platform"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "preview target elasticloadbalancing:RegisterTargets",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:RegisterTargets",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/lf-test/1111111111111111",
+      "expected_allowed": true,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "platform target elasticloadbalancing:RegisterTargets",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:RegisterTargets",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/platform-test/1111111111111111",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Previews"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "wrong target ownership elasticloadbalancing:RegisterTargets",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "elasticloadbalancing:RegisterTargets",
+      "resource": "arn:aws:elasticloadbalancing:us-east-1:750544086628:targetgroup/lf-test/1111111111111111",
+      "expected_allowed": false,
+      "context": {
+        "aws:ResourceTag/Project": "livefolio",
+        "aws:ResourceTag/Environment": "dev",
+        "aws:ResourceTag/Workstream": "Platform"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "cleanup role cannot deregister definitions globally",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "ecs:DeregisterTaskDefinition",
+      "resource": "*",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "register preview task definition",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:RegisterTaskDefinition",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-previews-project-one:1",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "register platform task definition",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:RegisterTaskDefinition",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-platform:1",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "deregister platform task definition",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "ecs:DeregisterTaskDefinition",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-platform:1",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "run preview definition in preview cluster",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:RunTask",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-previews-project-one:1",
+      "expected_allowed": true,
+      "context": {
+        "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "run platform definition in preview cluster",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:RunTask",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-platform:1",
+      "expected_allowed": false,
+      "context": {
+        "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-previews"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "run task in platform cluster",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:RunTask",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-previews-project-one:1",
+      "expected_allowed": false,
+      "context": {
+        "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-platform"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "stop preview task",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:StopTask",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task/livefolio-dev-previews/11111111111111111111111111111111",
+      "expected_allowed": true,
+      "context": {
+        "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-previews"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "stop platform task",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:StopTask",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task/livefolio-dev-platform/11111111111111111111111111111111",
+      "expected_allowed": false,
+      "context": {
+        "ecs:cluster": "arn:aws:ecs:us-east-1:750544086628:cluster/livefolio-dev-platform"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "pass project execution role to ECS",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "iam:PassRole",
+      "resource": "arn:aws:iam::750544086628:role/livefolio/dev/previews/projects/lf-preview-test",
+      "expected_allowed": true,
+      "context": {
+        "iam:PassedToService": "ecs-tasks.amazonaws.com"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "pass project role to Lambda",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "iam:PassRole",
+      "resource": "arn:aws:iam::750544086628:role/livefolio/dev/previews/projects/lf-preview-test",
+      "expected_allowed": false,
+      "context": {
+        "iam:PassedToService": "lambda.amazonaws.com"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "pass platform backend role",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "iam:PassRole",
+      "resource": "arn:aws:iam::750544086628:role/livefolio-dev-platform-backend",
+      "expected_allowed": false,
+      "context": {
+        "iam:PassedToService": "ecs-tasks.amazonaws.com"
+      },
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "create bounded project execution role",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "iam:CreateRole",
+      "resource": "arn:aws:iam::750544086628:role/livefolio/dev/previews/projects/lf-preview-test",
+      "expected_allowed": true,
+      "context": {
+        "iam:PermissionsBoundary": "arn:aws:iam::750544086628:policy/livefolio-dev-previews-project-execution-boundary"
+      },
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "create unbounded project execution role",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "iam:CreateRole",
+      "resource": "arn:aws:iam::750544086628:role/livefolio/dev/previews/projects/lf-preview-test",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "change platform role policy",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "iam:PutRolePolicy",
+      "resource": "arn:aws:iam::750544086628:role/livefolio-dev-platform-backend",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "read own project secret",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/previews/projects/project-one/runtime-ABC123",
+      "expected_allowed": true,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": true
+      }
+    },
+    {
+      "name": "read other project secret",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/previews/projects/project-two/runtime-ABC123",
+      "expected_allowed": false,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": false
+      }
+    },
+    {
+      "name": "read platform secret",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": false
+      }
+    },
+    {
+      "name": "boundary permits own secret with broad identity grant",
+      "policies": [
+        "overbroad_execution_test"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/previews/projects/project-one/runtime-ABC123",
+      "expected_allowed": true,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": true
+      }
+    },
+    {
+      "name": "boundary blocks another project with broad identity grant",
+      "policies": [
+        "overbroad_execution_test"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/previews/projects/project-two/runtime-ABC123",
+      "expected_allowed": false,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": false
+      }
+    },
+    {
+      "name": "boundary blocks missing project tag",
+      "policies": [
+        "overbroad_execution_test"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/previews/projects/project-one/runtime-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": true,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:PrincipalTag/ProjectId"
+      ],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": false
+      }
+    },
+    {
+      "name": "boundary blocks IAM administration",
+      "policies": [
+        "overbroad_execution_test"
+      ],
+      "action": "iam:CreateUser",
+      "resource": "arn:aws:iam::750544086628:user/should-not-exist",
+      "expected_allowed": false,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": false
+      }
+    },
+    {
+      "name": "write own project logs",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "logs:PutLogEvents",
+      "resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/preview-tasks:log-stream:project/project-one/preview/task-one",
+      "expected_allowed": true,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": true
+      }
+    },
+    {
+      "name": "write own proxy logs",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "logs:PutLogEvents",
+      "resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/preview-tasks:log-stream:proxy/project-one/routing-proxy/task-one",
+      "expected_allowed": true,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": true
+      }
+    },
+    {
+      "name": "write another project's logs",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "logs:PutLogEvents",
+      "resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/preview-tasks:log-stream:project/project-two/preview/task-one",
+      "expected_allowed": false,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": false
+      }
+    },
+    {
+      "name": "boundary allows own logs with broad identity",
+      "policies": [
+        "overbroad_execution_test"
+      ],
+      "action": "logs:PutLogEvents",
+      "resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/preview-tasks:log-stream:project/project-one/preview/task-one",
+      "expected_allowed": true,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": true
+      }
+    },
+    {
+      "name": "boundary denies other project logs with broad identity",
+      "policies": [
+        "overbroad_execution_test"
+      ],
+      "action": "logs:PutLogEvents",
+      "resource": "arn:aws:logs:us-east-1:750544086628:log-group:/livefolio/dev/preview-tasks:log-stream:project/project-two/preview/task-one",
+      "expected_allowed": false,
+      "context": {
+        "aws:PrincipalTag/ProjectId": "project-one"
+      },
+      "boundary": true,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": {
+        "AllowedByPermissionsBoundary": false
+      }
+    },
+    {
+      "name": "backend deploy route",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "execute-api:Invoke",
+      "resource": "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/POST/v1/deployments",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend secret route",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "execute-api:Invoke",
+      "resource": "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/PUT/v1/projects/project-one/secrets",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend wrong stage",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "execute-api:Invoke",
+      "resource": "arn:aws:execute-api:us-east-1:750544086628:prv123test0/prod/POST/v1/deployments",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend wrong method",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "execute-api:Invoke",
+      "resource": "arn:aws:execute-api:us-east-1:750544086628:prv123test0/dev/DELETE/v1/deployments",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend unrelated API",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "execute-api:Invoke",
+      "resource": "arn:aws:execute-api:us-east-1:750544086628:platformapi/dev/POST/v1/deployments",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "domain denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Project",
+        "aws:ResourceTag/Workstream",
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "domain denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Project",
+        "aws:ResourceTag/Workstream",
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "domain denied platform dynamodb:DeleteTable",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Project",
+        "aws:ResourceTag/Workstream",
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "domain denied platform ecr:PutImage",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Project",
+        "aws:ResourceTag/Workstream",
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "domain denied platform codebuild:StartBuild",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Project",
+        "aws:ResourceTag/Workstream",
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "domain denied platform s3:DeleteObject",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Project",
+        "aws:ResourceTag/Workstream",
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "domain denied platform ec2:TerminateInstances",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Project",
+        "aws:ResourceTag/Workstream",
+        "cloudwatch:namespace",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:RequestTag/Project",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "routes denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "routes denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "routes denied platform dynamodb:DeleteTable",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "routes denied platform ecr:PutImage",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "routes denied platform codebuild:StartBuild",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "routes denied platform s3:DeleteObject",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "routes denied platform ec2:TerminateInstances",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "reconciler denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "runtime_reconciler",
+        "ecs_task_state"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "reconciler denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "runtime_reconciler",
+        "ecs_task_state"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "reconciler denied platform dynamodb:DeleteTable",
+      "policies": [
+        "runtime_reconciler",
+        "ecs_task_state"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "reconciler denied platform ecr:PutImage",
+      "policies": [
+        "runtime_reconciler",
+        "ecs_task_state"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "reconciler denied platform codebuild:StartBuild",
+      "policies": [
+        "runtime_reconciler",
+        "ecs_task_state"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "reconciler denied platform s3:DeleteObject",
+      "policies": [
+        "runtime_reconciler",
+        "ecs_task_state"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "reconciler denied platform ec2:TerminateInstances",
+      "policies": [
+        "runtime_reconciler",
+        "ecs_task_state"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "aws:ResourceTag/Workstream",
+        "aws:RequestTag/Environment",
+        "ecs:cluster",
+        "aws:RequestTag/Workstream",
+        "aws:ResourceTag/Environment"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "worker denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "deployment_worker"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "worker denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "deployment_worker"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "worker denied platform dynamodb:DeleteTable",
+      "policies": [
+        "deployment_worker"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "worker denied platform ecr:PutImage",
+      "policies": [
+        "deployment_worker"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "worker denied platform codebuild:StartBuild",
+      "policies": [
+        "deployment_worker"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "worker denied platform s3:DeleteObject",
+      "policies": [
+        "deployment_worker"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "worker denied platform ec2:TerminateInstances",
+      "policies": [
+        "deployment_worker"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "build_result denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "build_result"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "build_result denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "build_result"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "build_result denied platform dynamodb:DeleteTable",
+      "policies": [
+        "build_result"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "build_result denied platform ecr:PutImage",
+      "policies": [
+        "build_result"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "build_result denied platform codebuild:StartBuild",
+      "policies": [
+        "build_result"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "build_result denied platform s3:DeleteObject",
+      "policies": [
+        "build_result"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "build_result denied platform ec2:TerminateInstances",
+      "policies": [
+        "build_result"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "builder denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "codebuild"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "builder denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "codebuild"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "builder denied platform dynamodb:DeleteTable",
+      "policies": [
+        "codebuild"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "builder denied platform ecr:PutImage",
+      "policies": [
+        "codebuild"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "builder denied platform codebuild:StartBuild",
+      "policies": [
+        "codebuild"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "builder denied platform s3:DeleteObject",
+      "policies": [
+        "codebuild"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "builder denied platform ec2:TerminateInstances",
+      "policies": [
+        "codebuild"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "controller denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "controller denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "controller denied platform dynamodb:DeleteTable",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "controller denied platform ecr:PutImage",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "controller denied platform codebuild:StartBuild",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "controller denied platform s3:DeleteObject",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "controller denied platform ec2:TerminateInstances",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "backend denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend denied platform dynamodb:DeleteTable",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend denied platform ecr:PutImage",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend denied platform codebuild:StartBuild",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend denied platform s3:DeleteObject",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "backend denied platform ec2:TerminateInstances",
+      "policies": [
+        "backend_invocation"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "execution denied platform secretsmanager:GetSecretValue",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "secretsmanager:GetSecretValue",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "execution denied platform secretsmanager:DeleteSecret",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "secretsmanager:DeleteSecret",
+      "resource": "arn:aws:secretsmanager:us-east-1:750544086628:secret:/livefolio/dev/platform/database-ABC123",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "execution denied platform dynamodb:DeleteTable",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "dynamodb:DeleteTable",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "execution denied platform ecr:PutImage",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "ecr:PutImage",
+      "resource": "arn:aws:ecr:us-east-1:750544086628:repository/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "execution denied platform codebuild:StartBuild",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "codebuild:StartBuild",
+      "resource": "arn:aws:codebuild:us-east-1:750544086628:project/livefolio-platform",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "execution denied platform s3:DeleteObject",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "s3:DeleteObject",
+      "resource": "arn:aws:s3:::livefolio-platform-tfstate-750544086628-us-east-1/platform/dev/terraform.tfstate",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "execution denied platform ec2:TerminateInstances",
+      "policies": [
+        "project_execution"
+      ],
+      "action": "ec2:TerminateInstances",
+      "resource": "arn:aws:ec2:us-east-1:750544086628:instance/i-11111111111111111",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "domain can read preview state",
+      "policies": [
+        "domain_lifecycle"
+      ],
+      "action": "dynamodb:GetItem",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "routes can read preview state",
+      "policies": [
+        "ecs_task_state"
+      ],
+      "action": "dynamodb:GetItem",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "reconciler can read preview state",
+      "policies": [
+        "runtime_reconciler",
+        "ecs_task_state"
+      ],
+      "action": "dynamodb:GetItem",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "worker can read preview state",
+      "policies": [
+        "deployment_worker"
+      ],
+      "action": "dynamodb:GetItem",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "build_result can read preview state",
+      "policies": [
+        "build_result"
+      ],
+      "action": "dynamodb:GetItem",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "controller can read preview state",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "dynamodb:GetItem",
+      "resource": "arn:aws:dynamodb:us-east-1:750544086628:table/livefolio-dev-previews-state",
+      "expected_allowed": true,
+      "context": {},
+      "boundary": false,
+      "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    }
+  ],
+  "passed": 137,
+  "total": 137
+}

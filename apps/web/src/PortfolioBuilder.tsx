@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry, type Records } from './RecordSections';
 import { ProjectsEditor, DraftProjectMedia, useProjects, type Project } from './ProjectsEditor';
+import { PublicationControls } from './Publication';
 import { PortfolioTemplate } from './PortfolioTemplate';
 import { ImageUpload, useImageAsset } from './ImageAsset';
 import { useDraftAutosave } from './useDraftAutosave';
 import { usePersonalDraft } from './usePersonalDraft';
 import { fieldError, personalFields } from './personalFields.js';
+
+const editablePersonalFields = Object.values(personalFields).flat();
 
 const sections = [
   'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template',
@@ -19,6 +22,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const { projects, error: projectsError, change, changeVideo, updateImageFlag, retry: retryProjects } = useProjects(accessToken);
   const personal = usePersonalDraft(accessToken);
   const { fields, draft } = personal;
+  const invalidPersonalFields = editablePersonalFields.some(field => fieldError(field, fields[field.key] ?? ''));
   const autosave = useDraftAutosave(personal.pending, personal.save);
   const portrait = useImageAsset('/api/portfolio/portrait', accessToken);
   const activeFields = section === 'Profile' || section === 'About' || section === 'Links'
@@ -46,11 +50,25 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     setRecordEdits(previous => ({ ...previous, [section]: entries }));
   }
 
+  async function saveRecords(section: RecordSection, entries: Entry[]) {
+    await save(section, entries);
+    setRecordEdits(previous => {
+      if (previous[section] !== entries) return previous;
+      const next = { ...previous };
+      delete next[section];
+      return next;
+    });
+  }
+
   return (
     <div className="builder">
       <header className="builder-heading">
         <h1>Edit your portfolio</h1>
         <p>{subdomain}</p>
+        {accessToken && <PublicationControls token={accessToken}
+          blocked={invalidPersonalFields ? 'Fix invalid profile or link fields before publishing.' : undefined}
+          pending={personal.status !== 'ready' || Boolean(personal.pending) ||
+            Object.keys(recordEdits).length > 0 || Boolean(projectEdit)} />}
         <a className="text-link builder-jump" href="#portfolio-preview">Jump to preview ↓</a>
       </header>
       <div className="builder-workspace">
@@ -113,7 +131,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
             {projects && <div hidden={section !== 'Projects'}><ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken} updateImageFlag={updateImageFlag} onPreview={setProjectEdit} /></div>}
             {records && Object.values(recordLabels).map((key) => (
               <div key={key} hidden={recordSection !== key}>
-                <RecordEditor section={key} saved={records[key]} save={save} onPreview={previewRecords} />
+                <RecordEditor section={key} saved={records[key]} save={saveRecords} onPreview={previewRecords} />
               </div>
             ))}
           </section>

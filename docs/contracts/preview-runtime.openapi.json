@@ -1,0 +1,1638 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LiveFolio Preview Service",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/v1/projects/{project_id}/secrets": {
+      "put": {
+        "summary": "Save Project Secrets",
+        "operationId": "save_project_secrets_v1_projects__project_id__secrets_put",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{project_id}/secrets/retention": {
+      "post": {
+        "summary": "Retain Secret Versions",
+        "operationId": "retain_secret_versions_v1_projects__project_id__secrets_retention_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretRetention"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{project_id}/redeploy": {
+      "post": {
+        "summary": "Redeploy Configuration",
+        "operationId": "redeploy_configuration_v1_projects__project_id__redeploy_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationRedeploy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deployments": {
+      "post": {
+        "summary": "Deploy",
+        "operationId": "deploy_v1_deployments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeploymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentAccepted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deployments/{job_id}": {
+      "get": {
+        "summary": "Deployment Status",
+        "operationId": "deployment_status_v1_deployments__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/runtime-policy": {
+      "get": {
+        "summary": "Get Runtime Policy",
+        "operationId": "get_runtime_policy_v1_runtime_policy_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimePolicy"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Runtime Policy",
+        "operationId": "update_runtime_policy_v1_runtime_policy_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuntimePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimePolicy"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/portfolio-visits": {
+      "post": {
+        "summary": "Open Portfolio",
+        "operationId": "open_portfolio_v1_portfolio_visits_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortfolioVisit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioRuntimeStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/visitor-sessions/heartbeat": {
+      "put": {
+        "summary": "Visitor Heartbeat",
+        "operationId": "visitor_heartbeat_v1_visitor_sessions_heartbeat_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorHeartbeat"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorSession"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/portfolios/{portfolio_id}/visitor-sessions/{session_id}": {
+      "delete": {
+        "summary": "Close Visitor Session",
+        "operationId": "close_visitor_session_v1_portfolios__portfolio_id__visitor_sessions__session_id__delete",
+        "parameters": [
+          {
+            "name": "portfolio_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Portfolio Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/previews/start": {
+      "post": {
+        "summary": "Start Preview",
+        "operationId": "start_preview_v1_previews_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/previews/stop": {
+      "post": {
+        "summary": "Stop Preview",
+        "operationId": "stop_preview_v1_previews_stop_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/previews/{project_id}": {
+      "get": {
+        "summary": "Preview Status",
+        "operationId": "preview_status_v1_previews__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/project-domains/{project_id}": {
+      "get": {
+        "summary": "Project Domain Status",
+        "operationId": "project_domain_status_v1_project_domains__project_id__get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDomainStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/project-domains/{project_id}/retire": {
+      "post": {
+        "summary": "Retire Project Domain",
+        "operationId": "retire_project_domain_v1_project_domains__project_id__retire_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectDomainRetirement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDomainStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActivationMode": {
+        "type": "string",
+        "enum": [
+          "PREWARM_ALL",
+          "PREWARM_FIRST_N",
+          "MANUAL",
+          "DISABLED"
+        ],
+        "title": "ActivationMode"
+      },
+      "ConfigurationRedeploy": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Requestid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          },
+          "secretNames": {
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Z_][A-Z0-9_]*$"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Secretnames"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requestId",
+          "portfolioId",
+          "secretNames"
+        ],
+        "title": "ConfigurationRedeploy"
+      },
+      "DeploymentAccepted": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "title": "Requestid"
+          },
+          "jobId": {
+            "type": "string",
+            "title": "Jobid"
+          },
+          "projectId": {
+            "type": "string",
+            "title": "Projectid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeploymentState"
+          },
+          "duplicate": {
+            "type": "boolean",
+            "title": "Duplicate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requestId",
+          "jobId",
+          "projectId",
+          "state",
+          "duplicate"
+        ],
+        "title": "DeploymentAccepted"
+      },
+      "DeploymentRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "maximum": 1,
+            "minimum": 1,
+            "title": "Version",
+            "default": 1
+          },
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Requestid"
+          },
+          "portfolioDeploymentId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfoliodeploymentid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          },
+          "projectId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Projectid"
+          },
+          "repositoryUrl": {
+            "type": "string",
+            "maxLength": 2083,
+            "minLength": 1,
+            "format": "uri",
+            "title": "Repositoryurl"
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Revision"
+          },
+          "dockerfilePath": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Dockerfilepath"
+          },
+          "containerPort": {
+            "type": "integer",
+            "maximum": 65535,
+            "minimum": 1,
+            "title": "Containerport"
+          },
+          "healthCheckPath": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^/[^\\r\\n]*$",
+            "title": "Healthcheckpath"
+          },
+          "environmentVariables": {
+            "patternProperties": {
+              "^[A-Z_][A-Z0-9_]*$": {
+                "type": "string",
+                "maxLength": 4096
+              }
+            },
+            "propertyNames": {
+              "maxLength": 128
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "title": "Environmentvariables"
+          },
+          "secretNames": {
+            "items": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^[A-Z_][A-Z0-9_]*$"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Secretnames"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requestId",
+          "portfolioDeploymentId",
+          "portfolioId",
+          "projectId",
+          "repositoryUrl",
+          "revision",
+          "dockerfilePath",
+          "containerPort",
+          "healthCheckPath",
+          "environmentVariables",
+          "secretNames"
+        ],
+        "title": "DeploymentRequest"
+      },
+      "DeploymentState": {
+        "type": "string",
+        "enum": [
+          "QUEUED",
+          "VALIDATING",
+          "BUILDING",
+          "IMAGE_READY",
+          "STARTING",
+          "HEALTH_CHECKING",
+          "READY",
+          "STOPPING",
+          "STOPPED",
+          "FAILED"
+        ],
+        "title": "DeploymentState"
+      },
+      "DeploymentStatus": {
+        "properties": {
+          "requestFingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requestfingerprint"
+          },
+          "replacedTaskArn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacedtaskarn"
+          },
+          "jobId": {
+            "type": "string",
+            "title": "Jobid"
+          },
+          "portfolioId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolioid"
+          },
+          "projectId": {
+            "type": "string",
+            "title": "Projectid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeploymentState"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "containerPort": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Containerport"
+          },
+          "healthCheckPath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Healthcheckpath"
+          },
+          "environmentVariables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Environmentvariables"
+          },
+          "secretNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Secretnames"
+          },
+          "secretArn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secretarn"
+          },
+          "secretVersionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secretversionid"
+          },
+          "executionRoleArn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executionrolearn"
+          },
+          "commitSha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commitsha"
+          },
+          "imageUri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imageuri"
+          },
+          "safeFailureReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safefailurereason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jobId",
+          "projectId",
+          "state"
+        ],
+        "title": "DeploymentStatus"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "PortfolioRuntimeStatus": {
+        "properties": {
+          "portfolioId": {
+            "type": "string",
+            "title": "Portfolioid"
+          },
+          "visitorSessionId": {
+            "type": "string",
+            "title": "Visitorsessionid"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/RuntimePolicy"
+          },
+          "previews": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewStatus"
+            },
+            "type": "array",
+            "title": "Previews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "portfolioId",
+          "visitorSessionId",
+          "policy",
+          "previews"
+        ],
+        "title": "PortfolioRuntimeStatus"
+      },
+      "PortfolioVisit": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Requestid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          },
+          "projectIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Projectids"
+          },
+          "deploymentJobIds": {
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+              }
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "title": "Deploymentjobids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requestId",
+          "portfolioId",
+          "projectIds"
+        ],
+        "title": "PortfolioVisit"
+      },
+      "PreviewAction": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Requestid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          },
+          "projectId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Projectid"
+          },
+          "visitorSessionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitorsessionid"
+          },
+          "deploymentJobId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deploymentjobid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requestId",
+          "portfolioId",
+          "projectId"
+        ],
+        "title": "PreviewAction"
+      },
+      "PreviewStatus": {
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "title": "Projectid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/DeploymentState"
+          },
+          "portfolioId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portfolioid"
+          },
+          "previewSessionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewsessionid"
+          },
+          "previewUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewurl"
+          },
+          "taskArn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taskarn"
+          },
+          "taskDefinitionArn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taskdefinitionarn"
+          },
+          "deploymentJobId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deploymentjobid"
+          },
+          "safeFailureReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safefailurereason"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "lastVisitedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastvisitedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projectId",
+          "state"
+        ],
+        "title": "PreviewStatus"
+      },
+      "ProjectDomainRetirement": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Requestid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requestId",
+          "portfolioId"
+        ],
+        "title": "ProjectDomainRetirement"
+      },
+      "ProjectDomainState": {
+        "type": "string",
+        "enum": [
+          "DOMAIN_REQUIRED",
+          "CREATING",
+          "PROVISIONING",
+          "READY",
+          "PROVISION_FAILED",
+          "CAPACITY_BLOCKED",
+          "RETIREMENT_REQUESTED",
+          "DISABLING",
+          "CLEANUP_FAILED",
+          "DELETED"
+        ],
+        "title": "ProjectDomainState"
+      },
+      "ProjectDomainStatus": {
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "title": "Projectid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "title": "Portfolioid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProjectDomainState"
+          },
+          "previewUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previewurl"
+          },
+          "retireAfter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retireafter"
+          },
+          "safeFailureReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Safefailurereason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projectId",
+          "portfolioId",
+          "state"
+        ],
+        "title": "ProjectDomainStatus"
+      },
+      "ReplacementPolicy": {
+        "type": "string",
+        "enum": [
+          "INACTIVE_LRU"
+        ],
+        "title": "ReplacementPolicy"
+      },
+      "RuntimePolicy": {
+        "properties": {
+          "activationMode": {
+            "$ref": "#/components/schemas/ActivationMode",
+            "default": "PREWARM_ALL"
+          },
+          "prewarmProjectCount": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 0,
+            "title": "Prewarmprojectcount",
+            "default": 3
+          },
+          "maxRunningContainersPerPortfolio": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Maxrunningcontainersperportfolio",
+            "default": 5
+          },
+          "allowActiveOverflow": {
+            "type": "boolean",
+            "title": "Allowactiveoverflow",
+            "default": true
+          },
+          "idleTimeoutMinutes": {
+            "type": "integer",
+            "maximum": 10,
+            "minimum": 5,
+            "title": "Idletimeoutminutes",
+            "default": 10
+          },
+          "replacementPolicy": {
+            "$ref": "#/components/schemas/ReplacementPolicy",
+            "default": "INACTIVE_LRU"
+          },
+          "heartbeatIntervalSeconds": {
+            "type": "integer",
+            "maximum": 60,
+            "minimum": 10,
+            "title": "Heartbeatintervalseconds",
+            "default": 30
+          },
+          "sessionExpirationSeconds": {
+            "type": "integer",
+            "maximum": 300,
+            "minimum": 30,
+            "title": "Sessionexpirationseconds",
+            "default": 90
+          },
+          "startupTimeoutSeconds": {
+            "type": "integer",
+            "maximum": 900,
+            "minimum": 30,
+            "title": "Startuptimeoutseconds",
+            "default": 180
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RuntimePolicy"
+      },
+      "SecretReceipt": {
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "title": "Projectid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "title": "Portfolioid"
+          },
+          "versionId": {
+            "type": "string",
+            "title": "Versionid"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Names"
+          }
+        },
+        "type": "object",
+        "required": [
+          "projectId",
+          "portfolioId",
+          "versionId",
+          "names"
+        ],
+        "title": "SecretReceipt"
+      },
+      "SecretRetention": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Requestid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          },
+          "keepVersionIds": {
+            "items": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "type": "array",
+            "maxItems": 16,
+            "minItems": 1,
+            "title": "Keepversionids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requestId",
+          "portfolioId",
+          "keepVersionIds"
+        ],
+        "title": "SecretRetention"
+      },
+      "SecretUpdate": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Requestid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          },
+          "values": {
+            "patternProperties": {
+              "^[A-Z_][A-Z0-9_]*$": {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              }
+            },
+            "propertyNames": {
+              "maxLength": 128
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "minProperties": 1,
+            "title": "Values"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requestId",
+          "portfolioId",
+          "values"
+        ],
+        "title": "SecretUpdate"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VisitorHeartbeat": {
+        "properties": {
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          },
+          "visitorSessionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Visitorsessionid"
+          },
+          "activeProjectId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activeprojectid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "portfolioId",
+          "visitorSessionId"
+        ],
+        "title": "VisitorHeartbeat"
+      },
+      "VisitorSession": {
+        "properties": {
+          "visitorSessionId": {
+            "type": "string",
+            "title": "Visitorsessionid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "title": "Portfolioid"
+          },
+          "allowedProjectIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowedprojectids"
+          },
+          "deploymentJobIds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Deploymentjobids"
+          },
+          "activeProjectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activeprojectid"
+          },
+          "lastHeartbeatAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Lastheartbeatat"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "visitorSessionId",
+          "portfolioId",
+          "allowedProjectIds",
+          "lastHeartbeatAt",
+          "expiresAt"
+        ],
+        "title": "VisitorSession"
+      }
+    }
+  }
+}

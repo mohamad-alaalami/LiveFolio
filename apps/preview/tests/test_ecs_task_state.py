@@ -39,6 +39,9 @@ class Elb:
     registered: dict | None = None
     rule: dict | None = None
 
+    def describe_rules(self, **_: object) -> dict:
+        return {"Rules": []}
+
     def create_target_group(self, **_: object) -> dict:
         return {"TargetGroups": [{"TargetGroupArn": "arn:target-group/one"}]}
 

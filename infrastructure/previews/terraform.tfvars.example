@@ -1,10 +1,11 @@
-# Copy to terraform.tfvars only after the team confirms the AWS region.
-aws_region  = "UNDEFINED"
+aws_region  = "us-east-1"
 environment = "dev"
 
-# Copy reviewed outputs from Dokmak's platform Terraform stack.
-vpc_id           = "vpc-REPLACE"
-public_subnet_ids = ["subnet-REPLACE-1", "subnet-REPLACE-2"]
+# Run verification/platform_inventory.py against the current AWS inventory first.
+# List every platform/unowned distribution ARN; [] is valid only if none exist.
+protected_platform_distribution_arns = []
+# Set true only after the read-only inventory check passes for this exact list.
+platform_distribution_inventory_confirmed = false
 
 tags = {
   Owner = "HasanHijazi"

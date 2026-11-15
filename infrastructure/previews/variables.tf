@@ -72,21 +72,6 @@ variable "project_domain_stop_at" {
   }
 }
 
-variable "vpc_id" {
-  description = "Shared-network VPC ID."
-  type        = string
-}
-
-variable "public_subnet_ids" {
-  description = "Public subnet IDs supplied by Dokmak's platform stack for the preview ALB and public-IP Fargate tasks."
-  type        = list(string)
-
-  validation {
-    condition     = length(var.public_subnet_ids) >= 2
-    error_message = "At least two public subnets are required."
-  }
-}
-
 variable "fargate_cpu" {
   description = "Default Fargate CPU units for one preview."
   type        = number
@@ -104,9 +89,25 @@ variable "fargate_memory" {
   default     = 512
 
   validation {
-    condition     = contains([512, 1024, 2048], var.fargate_memory)
-    error_message = "fargate_memory must be 512, 1024, or 2048 MiB for the course runtime."
+    condition     = contains([512, 1024, 2048], var.fargate_memory) && (var.fargate_cpu != 512 || var.fargate_memory >= 1024) && (var.fargate_cpu != 1024 || var.fargate_memory >= 2048)
+    error_message = "Memory must be 512/1024/2048 MiB, at least 1024 for CPU=512 and 2048 for CPU=1024."
   }
+}
+
+variable "protected_platform_distribution_arns" {
+  description = "Complete reviewed ARN inventory of platform/unowned CloudFront distributions. Explicitly pass [] only when inventory confirms none exist."
+  type        = set(string)
+
+  validation {
+    condition     = alltrue([for arn in var.protected_platform_distribution_arns : can(regex("^arn:aws:cloudfront::[0-9]{12}:distribution/[A-Z0-9]+$", arn))])
+    error_message = "Protection entries must be exact CloudFront distribution ARNs; wildcards are not accepted."
+  }
+}
+
+variable "platform_distribution_inventory_confirmed" {
+  description = "Attest that the read-only distribution inventory check passed against the supplied protection list before this plan."
+  type        = bool
+  default     = false
 }
 
 variable "tags" {

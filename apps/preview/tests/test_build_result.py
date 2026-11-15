@@ -109,6 +109,9 @@ def test_redeploy_during_recovery_window_cancels_retirement_without_rotation() -
     class ExistingDomainTable:
         update: dict | None = None
 
+        def get_item(self, **kwargs):
+            return {"Item": {"payload": {"distributionId": "existing"}}}
+
         def put_item(self, **_: object) -> None:
             raise ClientError(
                 {"Error": {"Code": "ConditionalCheckFailedException"}}, "PutItem"
@@ -125,7 +128,7 @@ def test_redeploy_during_recovery_window_cancels_retirement_without_rotation() -
     finally:
         module.table = previous
     assert existing.update["Key"] == {"entityKey": "DOMAIN#project-123"}
-    assert existing.update["ExpressionAttributeValues"][":ready"] == "READY"
+    assert existing.update["ExpressionAttributeValues"][":ready"] == "PROVISIONING"
     assert "routeToken" not in existing.update["UpdateExpression"]
 
 

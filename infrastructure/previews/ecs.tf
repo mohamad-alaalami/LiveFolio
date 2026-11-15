@@ -76,19 +76,41 @@ data "aws_iam_policy_document" "preview_runtime_control" {
     actions = [
       "ecs:DescribeTasks",
       "ecs:ListTasks",
-      "ecs:RegisterTaskDefinition",
-      "ecs:RunTask",
-      "ecs:StopTask",
-      "ecs:TagResource"
+      "ecs:StopTask"
     ]
     resources = ["*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.previews.arn]
+    }
+  }
+
+  statement {
+    actions   = ["ecs:RegisterTaskDefinition", "ecs:DescribeTaskDefinition"]
+    resources = ["arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task-definition/${local.name}-*:*"]
+  }
+
+  statement {
+    actions   = ["ecs:RunTask"]
+    resources = ["arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task-definition/${local.name}-*:*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.previews.arn]
+    }
+  }
+
+  statement {
+    actions   = ["ecs:TagResource"]
+    resources = ["arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task-definition/${local.name}-*:*", "arn:aws:ecs:${var.aws_region}:${data.aws_caller_identity.current.account_id}:task/${aws_ecs_cluster.previews.name}/*"]
   }
 
   statement {
     sid       = "PassPreviewRoles"
     effect    = "Allow"
     actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.preview_task_execution.arn, aws_iam_role.preview_task.arn]
+    resources = [aws_iam_role.preview_task_execution.arn, "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/livefolio/${var.environment}/previews/projects/lf-preview-*"]
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"

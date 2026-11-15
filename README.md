@@ -379,3 +379,282 @@ For Dokmak, forward GET and PATCH on `/api/portfolio/draft/personal` and
 `/api/portfolio/records` to FastAPI with Authorization forwarded and caching
 disabled. Autosave uses the existing RDS PostgreSQL connection and needs no
 migration or new AWS resource.
+
+### Platform admin dashboard (A22, issue #34)
+
+Sign in via Cognito with an account Dokmak has already added to the configured
+`COGNITO_ADMIN_GROUP` (currently `admins`). The same sign-in flow works from
+the **Admin sign-in** link or a direct link to `/admin`. Use **My portfolio** to
+return to the regular editor. The admin navigation links to Overview, Users,
+Deployments, Containers, Monitoring, and Settings. FastAPI checks the signed group claim on every
+`/api/admin/*` request. Developers are refused even if they open a direct link.
+
+For Dokmak, serve the same static entry point at `/admin` and `/admin/*` on the
+main site without redirecting the browser to `/`. Cognito still uses the root
+URL for callback and logout. After sign-in, the app restores the requested admin
+page. Keep the `/api/admin/*` behavior pointed at FastAPI.
+
+The overview reads counts, portfolios, projects, and deployment records from
+PostgreSQL. Preview settings, status and explicit admin Stop use the private
+HJ preview API. The optional adapter expects `PREVIEW_API_BASE_URL` and
+`PREVIEW_API_REGION` for the IAM-enabled API Gateway once agreed with Dokmak.
+Grant the EC2 role execute-api:Invoke only for the approved routes. Forward
+Authorization for /api/admin/* to FastAPI and disable caching. Admin operations
+return an unavailable error until the upstream is configured. This dashboard
+does not expose owner activity statistics. Runtime settings are stored by
+Hijazi's service. Deploying this branch does not provision AWS resources.
+
+### Publishing a portfolio (A15, issue #27)
+
+The editor publishes a snapshot of saved presentation data to the existing
+PostgreSQL slots. Unpublish hides the active snapshot and keeps the draft and
+reserved label. Publication never queues a project build. Locally, the static
+app displays public portfolios at `/p/<label>`.
+
+For Dokmak (I04), the proposed deployment uses the existing static CloudFront
+app shell. Set `VITE_PORTFOLIO_DOMAIN` to the approved wildcard suffix when
+available, and serve index.html for the portfolio host's root and for direct
+`/p/<label>` links. Route `/api/public/portfolios/*` and the owner-only
+`/api/portfolio/publication` to FastAPI with caching disabled. Forward
+Authorization on owner requests. The media routes authorize from the active
+published snapshot before redirecting to short-lived S3 reads. Public data
+comes from RDS and the frontend remains a static build. Review this delivery
+with I04 before enabling wildcard DNS.
+
+### Two-version rollback (A16, issue #28)
+
+Once both published slots are filled, the editor shows **Rollback**.
+The owner-only `POST /api/portfolio/publication/rollback` switches the
+active published slot in PostgreSQL. Draft edits stay available to publish
+later. Unpublished portfolios must be published again before rollback is
+available. The public portfolio reads the newly active snapshot.
+
+For Dokmak, route the rollback path to FastAPI with Authorization forwarded
+and caching disabled. It uses the existing PostgreSQL schema and does not
+call the preview runtime.
+
+### Public portfolio routing (A17, issue #29)
+
+The static app uses the hostname's one-label prefix under
+`VITE_PORTFOLIO_DOMAIN` to select a public portfolio. It uses the active
+published snapshot from FastAPI and renders it with the A12 template.
+Visitors need no Cognito session. The apex host still serves the main app.
+For local hostname testing, build with `VITE_PORTFOLIO_DOMAIN=localhost`,
+start the Vite preview server, and open `http://<label>.localhost:4173/`
+for an existing published label. Without a configured suffix, use
+`/p/<label>`.
+
+For Dokmak, I04 supplies the HTTPS wildcard and routes the public API to
+FastAPI. Keep the public snapshot and media API responses uncached so
+unpublish and rollback take effect on the next request.
+
+### Live project builds (A18, issue #30)
+
+Owners can select Deploy or Redeploy after saving a live project. The editor
+polls the platform API while a build is queued or running. FastAPI forwards
+explicit requests to Hijazi's `POST /v1/deployments` and checks status with
+`GET /v1/deployments/{jobId}`. Retries reuse the saved request ID and payload.
+Only an IMAGE_READY result with artifact details changes the project's current
+image. GitHub pushes, portfolio publishing, and visitor Launch do not start
+builds through this feature.
+
+For Dokmak, apply migration `0003_project_build_jobs` before starting the API.
+The existing IAM preview adapter uses `PREVIEW_API_BASE_URL` and
+`PREVIEW_API_REGION`. After the connection is approved, grant the platform role
+access to the two deployment routes and forward Authorization on the platform
+route `/api/portfolio/projects/{projectId}/deployment` with caching disabled.
+No platform AWS resources are created by this branch. This is the explicit
+single-project build flow. The portfolio-wide publishing queue, staged secret
+changes, and project domain readiness use separate integration contracts.
+
+### Live project variables (A19, issue #31)
+
+Open **Configure variables** on a saved live project to add, edit, or remove
+non-secret environment variables. Saving stages them in PostgreSQL for the next
+explicit Deploy or Redeploy. A retry of an existing build request keeps the
+configuration captured by that request. Variables stay out of public snapshots.
+
+For Dokmak, forward Cognito Authorization and disable caching for GET and PUT
+on `/api/portfolio/projects/{projectId}/variables`. These routes use the
+existing PostgreSQL connection and require no new AWS resources or migrations.
+FastAPI includes the staged map in Hijazi's existing `environmentVariables`
+deployment field.
+
+Secrets depend on Hijazi's J11 write-only configuration operation and version
+contract. The integration needs to list names, stage changes in project-scoped
+AWS Secrets Manager, and activate the selected secret revision on explicit
+Redeploy using the existing image for secret-only changes. Keep secret values
+out of PostgreSQL, build requests, SQS, logs, and API responses.
+
+### Public live project launch (A20, issue #32)
+
+A visible published portfolio requests a visitor session when it has eligible
+live projects. FastAPI selects projects in snapshot display order. It requires a
+successful image and checks domain readiness with Hijazi's preview service.
+The service applies the current prewarm policy and owns container reuse. The
+browser's Launch button opens a full-screen sandboxed iframe on the portfolio
+page once the service reports READY. Heartbeats only renew a viewing session.
+Older snapshots need to be republished once to record which projects were
+published as live. A draft removal keeps the project launchable while it still
+belongs to the active published snapshot.
+
+For Dokmak and Hijazi, the existing platform SigV4 adapter needs the private
+visit, start, status and heartbeat routes plus read-only
+`GET /v1/project-domains/{projectId}` to skip domains that are still provisioning.
+Keep the public `/api/public/portfolios/*/preview/*` routes uncached and apply
+edge throttling to visit and launch before enabling public previews. Serve the portfolio over HTTPS
+and allow `https://*.cloudfront.net` in its iframe policy. The project must
+allow the portfolio origin to embed it. No AWS resources are provisioned here.
+
+### Full-screen project preview (A21, issue #33)
+
+Launch opens the preview in the current portfolio tab. The header displays the
+portfolio name, project name, runtime status, and a back button. **Hide header**
+lets the project fill the viewport. **Show header** restores the controls without
+reloading the embedded app. Visitors can return to the portfolio while a launch
+is starting. If the runtime reports a stop or failure, the preview shows that
+state and offers another explicit launch.
+
+The view uses the A20 routes and sandboxed iframe. Live verification depends
+on J09 HTTPS delivery for two isolated projects, including their embedding
+headers, cookies and WebSocket traffic.
+
+### Admin overview (A23, issue #35)
+
+`GET /api/admin/overview/summary` reads LiveFolio users, publicly visible
+portfolios, recorded build failures, and the ten latest deployment records
+from PostgreSQL. It also checks Hijazi's existing read-only project and build
+status routes to count running previews and include failures that FastAPI has
+yet to record. A preview counts as running after the ECS RUNNING event moves
+it to health checking or ready. Recent activity shows deployment submissions.
+
+The temporary adapter checks at most 12 projects and 12 pending builds per
+refresh. If a complete count cannot be verified, the corresponding card shows
+**Unavailable** while PostgreSQL-backed data stays visible. Replace the bounded
+reads when J10 supplies bulk status. Dokmak can use the existing uncached admin
+API routing and IAM-signed GET permissions for `/v1/previews/{projectId}` and
+`/v1/deployments/{jobId}`. No new AWS resources are required.
+
+### Admin users and portfolios (A24, issue #36)
+
+The **Users** page searches platform user IDs and portfolio subdomains. Filter
+by portfolio status and use the listed URL to inspect a portfolio. The user
+list reads PostgreSQL and includes platform users without a portfolio. It
+does not query the Cognito user pool directly.
+
+`GET /api/admin/users` lists and filters users.
+`PUT /api/admin/portfolios/{portfolioId}/visibility` accepts a boolean
+`disabled` field. Disabling hides only that portfolio from public routes.
+Restoring makes its active published version visible again if the owner still
+has it published. Each change writes the admin identity, portfolio, action,
+and time to PostgreSQL in the same transaction. Repeating the same request
+does not duplicate the audit event.
+
+For Dokmak, apply migration `0004_portfolio_audit` to the platform PostgreSQL
+database before deploying. The existing uncached admin and public API routing
+covers these endpoints. No preview service or IAM changes are required.
+
+### Admin deployments (A25, issue #37)
+
+The **Deployments** page lists build attempts newest first. It refreshes known
+pending jobs using Hijazi's build status endpoint and identifies entries
+whose live status is unavailable. Open a deployment to see the last recorded
+state and any safe failure reason supplied by the preview service.
+
+The admin-only retry action creates a linked attempt from the latest failed
+build of a live project. It reuses the failed build's saved configuration,
+including its repository revision field. A branch reference can resolve to a
+new commit. A repeated request resumes the same retry if submission did not
+finish. The old build stays in history, the retry records the admin identity,
+and a failed retry preserves the current image.
+
+For Dokmak, apply PostgreSQL migration `0005_deployment_retry` before deployment.
+Use the existing uncached admin API routing and private IAM-signed
+`GET /v1/deployments/{jobId}` and `POST /v1/deployments` operations. No new AWS
+resources or preview routes are needed. Live end-to-end verification depends
+on J05.
+
+### Admin live containers (A26, issue #38)
+
+The Containers page checks up to 12 deployed live projects per page against
+Hijazi's private preview status API. It shows active task-backed previews,
+their owner, project, readiness and time elapsed since the preview start
+reported by the service. Empty pages can occur when projects are stopped.
+A status lookup failure shows an error and a retry button.
+
+The admin Stop request includes the preview session displayed on the page.
+FastAPI serializes Stop against platform visit and Launch requests and refuses
+a session that has been replaced. It sends a stop for the selected project
+and writes the admin, target and request result to application logs.
+The existing private stop operation is project-scoped. J08 must enforce a
+session check at the preview service for protection from changes outside
+the platform lock. J10 should provide the bulk ECS-backed inventory and
+authoritative task timing. Both integrations require live AWS verification.
+
+For Dokmak, use the existing uncached admin API routing and approved IAM
+permissions for `GET /v1/previews/{projectId}` and `POST /v1/previews/stop`.
+Keep admin logs in the approved operational log destination.
+
+### Admin monitoring and logs (A27, issue #39)
+
+The **Monitoring** page reads the latest available EC2 CPU and instance
+status checks, plus ECS Container Insights CPU, memory, and task count.
+Each reading shows its CloudWatch timestamp. The error list shows up to
+25 matching events from the last hour, including the request ID, route
+template when available, and CloudWatch stream. Match the request ID to the
+`X-Request-ID` response header. Raw log messages and request data are excluded.
+
+For Dokmak, configure `MONITORING_AWS_REGION`, `MONITORING_EC2_INSTANCE_ID`,
+and `MONITORING_PLATFORM_LOG_GROUP` using the I10 deployment outputs. Ship
+FastAPI's error output to the platform operations log group, preserving each
+JSON error record. Keep `/api/admin/monitoring/*` uncached and forward
+Authorization. Preserve `X-Request-ID` on error responses.
+
+For Hijazi, use the cluster name from J10 for
+`MONITORING_PREVIEW_CLUSTER_NAME`. Configure
+`MONITORING_PREVIEW_OPERATIONS_LOG_GROUP` for an approved operations log
+group once it emits structured error records. The reader expects
+`level: ERROR`, `event: livefolio_preview_error`, a UUID `requestId`, and an
+HTTP 5xx numeric `status`. An optional `route` is a route template.
+Keep user-container stdout out of this group. The preview log feed still
+needs J10 to supply these events.
+
+Use the platform's AWS role for `cloudwatch:GetMetricData` and
+`logs:FilterLogEvents` scoped to the approved log groups where supported.
+No AWS resources are provisioned and no database migration is required.
+Live verification requires I10/J10 configuration and IAM review.
+
+### Admin preview settings (A28, issue #40)
+
+Open **Admin → Settings** to load the global preview policy. Admins can
+choose display-order prewarm, first N, launch on demand, or disabled. For
+first N, the service starts at most the smaller of N and the per-portfolio
+soft limit. Admins can also change the idle timeout from five to ten minutes.
+New visits read the saved policy without republishing portfolios.
+
+FastAPI validates and forwards settings to Hijazi's existing
+`GET/PUT /v1/runtime-policy` API over the IAM-signed connection. Hijazi's
+service persists the policy in its existing SSM Parameter Store entry.
+For Dokmak, confirm the approved admin invocation permissions and keep
+`/api/admin/runtime-policy` uncached. No new AWS resources or migration are
+required.
+
+Hard maximum runtime still needs a J12 policy field and enforcement in
+the preview reconciler. The page shows it as pending and sends only fields
+that the current preview service supports. Live SSM verification depends on
+the I11/J12 deployment.
+
+### Application integration test (A29, issue #41)
+
+The application-checks workflow runs `npm run test:e2e` with Chromium and a
+disposable PostgreSQL database. Locally, run `make setup`, install Chromium
+with `npx --no-install playwright-core install chromium`, set
+`TEST_DATABASE_URL` to a test database, and run `npm run test:e2e`.
+You can set `E2E_CHROMIUM_PATH` to use an installed Chrome or Chromium binary.
+
+The test builds the static frontend and starts FastAPI with a temporary
+database schema. It covers sign-in, creation, draft validation and save retry,
+deploying a project, publishing, owner access checks, launching in the public
+portfolio, and unpublishing. It uses signed test tokens and simulated Cognito
+and preview responses. Live AWS verification still requires the deployed
+Cognito, private preview API, and CloudFront preview delivery.

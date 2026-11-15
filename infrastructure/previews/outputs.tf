@@ -1,3 +1,16 @@
+output "protected_platform_distribution_arns" {
+  description = "Explicit platform CloudFront deny inventory used by this plan."
+  value       = sort(tolist(var.protected_platform_distribution_arns))
+}
+
+output "preview_vpc_id" {
+  value = aws_vpc.preview.id
+}
+
+output "preview_public_subnet_ids" {
+  value = aws_subnet.preview_public[*].id
+}
+
 output "preview_state_table_name" {
   value = aws_dynamodb_table.preview_state.name
 }

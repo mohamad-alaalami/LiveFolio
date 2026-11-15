@@ -143,3 +143,79 @@ def test_account_session_reports_only_verified_identity_and_role(verifier, token
         assert result.status_code == 200
         assert result.json() == {"subject": "developer", "role": role}
         assert result.headers["Cache-Control"] == "no-store"
+
+
+def test_admin_policy_rejects_developers_and_proxies_only_valid_changes(verifier, token, monkeypatch):
+    policy = {
+        "activationMode": "MANUAL", "prewarmProjectCount": 3,
+        "maxRunningContainersPerPortfolio": 5, "allowActiveOverflow": True,
+        "idleTimeoutMinutes": 10, "replacementPolicy": "INACTIVE_LRU",
+        "heartbeatIntervalSeconds": 30, "sessionExpirationSeconds": 90, "startupTimeoutSeconds": 180,
+    }
+    calls = []
+    stale = False
+
+    def preview(method, path, body=None):
+        nonlocal policy
+        calls.append((method, path, body))
+        if method == "PUT" and not stale:
+            policy = body
+        return policy
+
+    monkeypatch.setattr("admin.preview_request", preview)
+    client = TestClient(create_app(verifier))
+    developer = auth_header(token())
+    admin = auth_header(token(**{"cognito:groups": ["test-admins"]}))
+    path = "/api/admin/runtime-policy"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=developer).status_code == 403
+    assert client.put(path, headers=developer, json=policy).status_code == 403
+    for change in (
+        {"idleTimeoutMinutes": 1}, {"activationMode": "UNKNOWN"}, {"prewarmProjectCount": -1},
+        {"maxRunningContainersPerPortfolio": 0}, {"sessionExpirationSeconds": 30},
+        {"maxRuntimeMinutes": 60},
+    ):
+        assert client.put(path, headers=admin, json=policy | change).status_code == 422
+    assert calls == []
+    initial = client.get(path, headers=admin)
+    assert initial.json() == policy
+    assert initial.headers["Cache-Control"] == "no-store"
+    original = policy
+    next_policy = policy | {"activationMode": "PREWARM_FIRST_N", "prewarmProjectCount": 6,
+                            "maxRunningContainersPerPortfolio": 2, "idleTimeoutMinutes": 5}
+    assert client.put(path, headers=admin, json=next_policy).json() == next_policy
+    assert client.get(path, headers=admin).json() == next_policy
+
+    stale = True
+    assert client.put(path, headers=admin, json=original).status_code == 503
+    assert calls == [("GET", "/v1/runtime-policy", None), ("PUT", "/v1/runtime-policy", next_policy),
+                     ("GET", "/v1/runtime-policy", None), ("PUT", "/v1/runtime-policy", original)]
+
+
+def test_every_admin_route_checks_the_signed_role_before_accessing_services(verifier, token, monkeypatch):
+    from uuid import uuid4
+
+    from fastapi.routing import APIRoute
+
+    from admin import router
+    from portfolio_entry import portfolio_db
+
+    def unexpected_call():
+        pytest.fail("Denied admin request reached a dependency")
+
+    monkeypatch.setattr("admin.preview_request", lambda *args, **kwargs: unexpected_call())
+    app = create_app(verifier)
+    app.dependency_overrides[portfolio_db] = unexpected_call
+    client = TestClient(app)
+    developer = auth_header(token())
+    expired_admin = auth_header(token(exp=0, **{"cognito:groups": ["test-admins"]}))
+
+    admin_routes = [route for route in router.routes if isinstance(route, APIRoute)
+                    and route.path.startswith("/api/admin/")]
+    assert admin_routes
+    for route in admin_routes:
+        path = route.path.format(**{name: uuid4() for name in route.param_convertors})
+        for method in route.methods:
+            for headers, expected in (({}, 401), (developer, 403), (expired_admin, 401)):
+                result = client.request(method, path, headers=headers, json={})
+                assert result.status_code == expected, (method, path, result.json())

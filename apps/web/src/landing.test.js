@@ -90,3 +90,131 @@ test('template hides empty sections and omits unsafe links', async () => {
   }));
   assert.doesNotMatch(empty, /<h4>|<ul|javascript:/);
 });
+
+test('public URLs resolve the local label or the configured subdomain', async () => {
+  const { publishedLabel } = await vite.ssrLoadModule('/src/PublicPortfolio.tsx');
+  assert.equal(publishedLabel('/p/hasan', '127.0.0.1'), 'hasan');
+  assert.equal(publishedLabel('/p/other', 'hasan.example.com', 'example.com'), 'hasan');
+  assert.equal(publishedLabel('/', 'example.com', 'example.com'), null);
+  assert.equal(publishedLabel('/', 'hasan.example.com.attacker.test', 'example.com'), null);
+});
+
+test('public routes isolate host labels and reject invalid addresses', async () => {
+  const { publishedLabel, PublicPortfolio } = await vite.ssrLoadModule('/src/PublicPortfolio.tsx');
+  assert.equal(publishedLabel('/', 'Hasan.Example.com.', 'example.com'), 'hasan');
+  assert.equal(publishedLabel('/', 'malek.example.com', 'example.com'), 'malek');
+  assert.equal(publishedLabel('/', 'nested.hasan.example.com', 'example.com'), '');
+  assert.equal(publishedLabel('/p/hasan/other', 'example.com', 'example.com'), '');
+  assert.equal(publishedLabel('/p/', 'example.com', 'example.com'), '');
+  assert.equal(publishedLabel('/p/hasan/', 'localhost'), 'hasan');
+  const markup = renderToStaticMarkup(createElement(PublicPortfolio, { label: '' }));
+  assert.match(markup, /This portfolio is unavailable/);
+  assert.doesNotMatch(markup, /Loading portfolio|Log in/);
+});
+
+test('project preview shows the portfolio identity and retracts the header around the same iframe', async () => {
+  const { ProjectPreviewView } = await vite.ssrLoadModule('/src/PublicProjectPreview.tsx');
+  const props = {
+    project: { id: 'weather', name: 'Weather app' },
+    portfolioName: 'Sam Example',
+    state: { state: 'READY', url: 'https://d123example.cloudfront.net/' },
+  };
+  const expanded = renderToStaticMarkup(createElement(ProjectPreviewView, { ...props, collapsed: false }));
+  const retracted = renderToStaticMarkup(createElement(ProjectPreviewView, { ...props, collapsed: true }));
+  assert.match(expanded, /aria-label="Weather app · Sam Example"/);
+  assert.match(expanded, /Back to portfolio/);
+  assert.match(expanded, /role="status">Ready/);
+  assert.match(expanded, /aria-controls="[^"]+" aria-expanded="true">Hide header/);
+  assert.match(retracted, /class="public-project-header-content" hidden=""/);
+  assert.match(retracted, /aria-controls="[^"]+" aria-expanded="false">Show header/);
+  const frame = /<iframe[^>]+>/;
+  assert.equal(retracted.match(frame)?.[0], expanded.match(frame)?.[0]);
+  assert.match(expanded, /<iframe title="Weather app"[^>]+sandbox="allow-scripts allow-forms allow-same-origin"/);
+});
+
+test('preview shows real runtime states and shows the app only when ready', async () => {
+  const { ProjectPreviewView } = await vite.ssrLoadModule('/src/PublicProjectPreview.tsx');
+  for (const [state, role, message, canRetry] of [
+    ['STARTING', 'status', 'Starting…', false],
+    ['HEALTH_CHECKING', 'status', 'Checking project health…', false],
+    ['STOPPED', 'alert', 'The preview has stopped.', true],
+    ['FAILED', 'alert', 'Could not launch this project.', true],
+    ['READY', 'alert', 'Could not launch this project.', true],
+  ]) {
+    const view = renderToStaticMarkup(createElement(ProjectPreviewView, {
+      project: { id: 'weather', name: 'Weather app' },
+      portfolioName: 'Sam Example',
+      state: { state },
+      collapsed: true,
+    }));
+    assert.ok(view.includes(`role="${role}">${message}`), state);
+    assert.equal(view.includes('Try launch again'), canRetry, state);
+    assert.match(view, /Back to portfolio/);
+    assert.doesNotMatch(view, /<iframe|Show header|Hide header/);
+  }
+});
+
+test('admin routes support direct links and match only the admin path', async () => {
+  const { adminPath, adminSection, adminSections } = await vite.ssrLoadModule('/src/adminNavigation.js');
+  for (const [key] of adminSections) {
+    assert.equal(adminSection(adminPath(key)), key);
+    assert.equal(adminSection(adminPath(key) + '/'), key);
+  }
+  for (const path of ['/', '/administrator', '/p/admin', '//admin']) {
+    assert.equal(adminSection(path), null);
+  }
+  assert.equal(adminSection('/admin/unknown'), 'unknown');
+});
+
+test('admin navigation links to all sections and identifies the current page', async () => {
+  const { AdminDashboard } = await vite.ssrLoadModule('/src/AdminDashboard.tsx');
+  const nav = renderToStaticMarkup(createElement(AdminDashboard, { section: 'settings', token: 'test' }));
+  assert.match(nav, /aria-label="Admin sections"/);
+  assert.match(nav, /href="\/admin">Overview/);
+  for (const section of ['users', 'deployments', 'containers', 'monitoring']) {
+    assert.ok(nav.includes(`href="/admin/${section}"`));
+  }
+  assert.match(nav, /href="\/admin\/settings" aria-current="page">Settings/);
+  assert.match(nav, /Loading preview settings/);
+  const missing = renderToStaticMarkup(createElement(AdminDashboard, { section: 'unknown', token: 'test' }));
+  assert.match(missing, /Admin page not found/);
+});
+
+test('admin overview distinguishes zero from an unavailable runtime count', async () => {
+  const { AdminSummary } = await vite.ssrLoadModule('/src/AdminDashboard.tsx');
+  const counts = { users: 9, publishedPortfolios: 3, runningPreviews: null, failedDeployments: 0 };
+  const summary = renderToStaticMarkup(createElement(AdminSummary, {
+    summary: { ...counts, recentActivity: [{
+      id: 'deployment', portfolio: 'sample', project: 'Sample project', state: 'FAILED',
+      createdAt: '2026-11-14T12:00:00Z',
+    }] },
+  }));
+  assert.match(summary, /<dt>Users<\/dt><dd>9<\/dd>/);
+  assert.match(summary, /<dt>Published portfolios<\/dt><dd>3<\/dd>/);
+  assert.match(summary, /<dt>Running previews<\/dt><dd>Unavailable<\/dd>/);
+  assert.match(summary, /<dt>Failed deployments<\/dt><dd>0<\/dd>/);
+  assert.match(summary, /Sample project/);
+  assert.match(summary, /sample · Failed/);
+  assert.match(summary, /dateTime="2026-11-14T12:00:00Z"/);
+  const empty = renderToStaticMarkup(createElement(AdminSummary, { summary: { ...counts, recentActivity: [] } }));
+  assert.match(empty, /No deployments yet/);
+});
+
+test('admin container runtime displays zero, elapsed time and unavailable status distinctly', async () => {
+  const { formatRuntime } = await vite.ssrLoadModule('/src/AdminDashboard.tsx');
+  assert.equal(formatRuntime(null), 'Unavailable');
+  assert.equal(formatRuntime(0), '0s');
+  assert.equal(formatRuntime(63), '1m 3s');
+  assert.equal(formatRuntime(3660), '1h 1m');
+});
+
+
+test('preview settings show how the mode and soft limit affect automatic starts', async () => {
+  const { prewarmCount } = await vite.ssrLoadModule('/src/AdminDashboard.tsx');
+  const settings = { prewarmProjectCount: 5, maxRunningContainersPerPortfolio: 3 };
+  assert.equal(prewarmCount({ ...settings, activationMode: 'PREWARM_ALL' }), 3);
+  assert.equal(prewarmCount({ ...settings, activationMode: 'PREWARM_FIRST_N' }), 3);
+  assert.equal(prewarmCount({ ...settings, activationMode: 'PREWARM_FIRST_N', prewarmProjectCount: 1 }), 1);
+  assert.equal(prewarmCount({ ...settings, activationMode: 'MANUAL' }), 0);
+  assert.equal(prewarmCount({ ...settings, activationMode: 'DISABLED' }), 0);
+});

@@ -7,6 +7,13 @@ from livefolio_preview.models import RuntimeLaunchSpec
 
 
 class EcsClient:
+    def describe_task_definition(self, **kwargs):
+        from botocore.exceptions import ClientError
+        raise ClientError({"Error": {"Code": "ClientException"}}, "DescribeTaskDefinition")
+
+    def list_tasks(self, **kwargs):
+        return {"taskArns": []}
+
     registered: dict[str, Any] | None = None
     run: dict[str, Any] | None = None
     stopped: dict[str, Any] | None = None
@@ -99,3 +106,29 @@ def test_requires_two_subnets() -> None:
             log_group="logs",
             aws_region="us-east-1",
         )
+
+
+def test_restart_reuses_definition_and_configuration_change_creates_new_revision():
+    class Definitions(EcsClient):
+        registrations = 0
+        definition = None
+
+        def describe_task_definition(self, **kwargs):
+            if self.definition:
+                return {"taskDefinition": self.definition}
+            return super().describe_task_definition(**kwargs)
+
+        def register_task_definition(self, **kwargs):
+            self.registrations += 1
+            self.definition = {**kwargs, "taskDefinitionArn": f"arn:definition/{self.registrations}"}
+            return {"taskDefinition": self.definition}
+
+    client = Definitions()
+    adapter = runtime(client)
+    first = adapter.start(spec())
+    second = adapter.start(spec().model_copy(update={"requestId": "another-launch", "previewSessionId": "another-session"}))
+    assert first.taskDefinitionArn == second.taskDefinitionArn
+    assert client.registrations == 1
+    assert client.definition["family"] == "livefolio-dev-previews-project-one"
+    adapter.start(spec().model_copy(update={"imageUri": "ecr/different-image"}))
+    assert client.registrations == 2

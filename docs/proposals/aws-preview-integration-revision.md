@@ -69,6 +69,11 @@ tests remain implementation work and require HH + Dokmak approval.
 
 ## Project secrets contract
 
+Historical proposal below. Current implemented contract and security details:
+`docs/proposals/preview-runtime-api.md`. Current costs:
+`docs/reviews/preview-cost-2026-11-15.md`. The two-VPC master brief supersedes
+the older shared-network ownership and proposed-only sections in this document.
+
 One Secrets Manager JSON secret is proposed per project:
 
 `/livefolio/<environment>/previews/projects/<projectId>/runtime`

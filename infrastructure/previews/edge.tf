@@ -13,7 +13,7 @@ data "aws_cloudfront_origin_request_policy" "all_viewer" {
 resource "aws_security_group" "preview_alb" {
   name        = "${local.name}-alb"
   description = "Preview ALB traffic restricted to CloudFront origins"
-  vpc_id      = var.vpc_id
+  vpc_id      = aws_vpc.preview.id
 
   ingress {
     description     = "HTTP from CloudFront origin-facing network only"
@@ -34,11 +34,11 @@ resource "aws_security_group" "preview_alb" {
 resource "aws_security_group" "preview_tasks" {
   name        = "${local.name}-tasks"
   description = "Preview task traffic only from the preview ALB"
-  vpc_id      = var.vpc_id
+  vpc_id      = aws_vpc.preview.id
 
   ingress {
     description     = "Dynamic application ports from the preview ALB only"
-    from_port       = 1
+    from_port       = 65534
     to_port         = 65535
     protocol        = "tcp"
     security_groups = [aws_security_group.preview_alb.id]
@@ -58,7 +58,7 @@ resource "aws_lb" "preview" {
   internal           = false
   load_balancer_type = "application"
   security_groups    = [aws_security_group.preview_alb.id]
-  subnets            = var.public_subnet_ids
+  subnets            = aws_subnet.preview_public[*].id
 
   enable_deletion_protection = false
   drop_invalid_header_fields = true

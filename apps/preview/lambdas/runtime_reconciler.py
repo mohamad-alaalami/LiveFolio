@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import boto3
+from coordination import serialized
 
 dynamodb = boto3.resource("dynamodb")
 ecs = boto3.client("ecs")
@@ -16,6 +17,7 @@ policy_parameter = os.environ["PREVIEW_RUNTIME_POLICY_PARAMETER"]
 RUNNING_STATES = {"STARTING", "HEALTH_CHECKING", "READY"}
 
 
+@serialized
 def handler(_event: dict[str, Any], _context: Any) -> None:
     now = datetime.now(timezone.utc)
     policy = json.loads(ssm.get_parameter(Name=policy_parameter)["Parameter"]["Value"])
@@ -31,9 +33,23 @@ def handler(_event: dict[str, Any], _context: Any) -> None:
             elif payload.get("activeProjectId"):
                 active_projects.add((payload["portfolioId"], payload["activeProjectId"]))
         elif item.get("entityType") == "RUNTIME_ROUTE":
-            routes[payload["taskArn"]] = payload
+            if not payload.get("cleaned"):
+                routes[payload["taskArn"]] = payload
 
     idle_before = now - timedelta(minutes=int(policy["idleTimeoutMinutes"]))
+    for route in routes.values():
+        response = ecs.describe_tasks(cluster=cluster_arn, tasks=[route["taskArn"]])
+        task = next(iter(response.get("tasks", [])), None)
+        if not task:
+            continue
+        import ecs_task_state
+        if task.get("lastStatus") == "STOPPED":
+            current = table.get_item(Key={"entityKey": f"PREVIEW#{route['projectId']}"}, ConsistentRead=True).get("Item", {}).get("payload", {})
+            ecs_task_state._remove_stopped_task(route, task, update_preview=current.get("taskArn") == route["taskArn"])
+        elif task.get("lastStatus") == "RUNNING" and not route.get("listenerRuleArn"):
+            current = table.get_item(Key={"entityKey": f"PREVIEW#{route['projectId']}"}, ConsistentRead=True).get("Item", {}).get("payload", {})
+            if current.get("taskArn") == route["taskArn"]:
+                ecs_task_state._attach_running_task(route, task)
     for item in items:
         if item.get("entityType") != "PREVIEW":
             continue
@@ -41,6 +57,16 @@ def handler(_event: dict[str, Any], _context: Any) -> None:
         if preview.get("state") not in RUNNING_STATES:
             continue
         task_arn = preview.get("taskArn")
+        started_at = preview.get("startedAt")
+        if (preview.get("state") in {"STARTING", "HEALTH_CHECKING"} and started_at
+                and _timestamp(started_at) + timedelta(seconds=int(policy.get("startupTimeoutSeconds", 180))) < now):
+            if task_arn:
+                ecs.stop_task(cluster=cluster_arn, task=task_arn, reason="LiveFolio startup timeout")
+            table.update_item(Key={"entityKey": item["entityKey"]},
+                UpdateExpression="SET payload.#state = :state, payload.safeFailureReason = :reason",
+                ExpressionAttributeNames={"#state": "state"},
+                ExpressionAttributeValues={":state": "FAILED", ":reason": "Preview startup timed out"})
+            continue
         if preview.get("state") == "HEALTH_CHECKING" and task_arn in routes:
             _promote_if_healthy(preview, routes[task_arn])
         last_use = preview.get("lastVisitedAt") or preview.get("startedAt")

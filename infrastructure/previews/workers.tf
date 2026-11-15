@@ -1,30 +1,35 @@
 data "archive_file" "deployment_worker" {
   type        = "zip"
-  source_file = "${path.module}/../../apps/preview/lambdas/deployment_worker.py"
+  source_dir  = "${path.module}/../../apps/preview/lambdas"
+  excludes    = ["__pycache__"]
   output_path = "${path.module}/.terraform/deployment_worker.zip"
 }
 
 data "archive_file" "build_result" {
   type        = "zip"
-  source_file = "${path.module}/../../apps/preview/lambdas/build_result.py"
+  source_dir  = "${path.module}/../../apps/preview/lambdas"
+  excludes    = ["__pycache__"]
   output_path = "${path.module}/.terraform/build_result.zip"
 }
 
 data "archive_file" "ecs_task_state" {
   type        = "zip"
-  source_file = "${path.module}/../../apps/preview/lambdas/ecs_task_state.py"
+  source_dir  = "${path.module}/../../apps/preview/lambdas"
+  excludes    = ["__pycache__"]
   output_path = "${path.module}/.terraform/ecs_task_state.zip"
 }
 
 data "archive_file" "runtime_reconciler" {
   type        = "zip"
-  source_file = "${path.module}/../../apps/preview/lambdas/runtime_reconciler.py"
+  source_dir  = "${path.module}/../../apps/preview/lambdas"
+  excludes    = ["__pycache__"]
   output_path = "${path.module}/.terraform/runtime_reconciler.zip"
 }
 
 data "archive_file" "domain_lifecycle" {
   type        = "zip"
-  source_file = "${path.module}/../../apps/preview/lambdas/domain_lifecycle.py"
+  source_dir  = "${path.module}/../../apps/preview/lambdas"
+  excludes    = ["__pycache__"]
   output_path = "${path.module}/.terraform/domain_lifecycle.zip"
 }
 
@@ -60,14 +65,14 @@ data "aws_iam_policy_document" "deployment_worker" {
   statement {
     sid       = "ReadAndUpdateJob"
     effect    = "Allow"
-    actions   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+    actions   = ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:PutItem", "dynamodb:DeleteItem"]
     resources = [aws_dynamodb_table.preview_state.arn]
   }
 
   statement {
     sid       = "StartPreviewBuild"
     effect    = "Allow"
-    actions   = ["codebuild:StartBuild"]
+    actions   = ["codebuild:StartBuild", "codebuild:ListBuildsForProject", "codebuild:BatchGetBuilds"]
     resources = [aws_codebuild_project.preview.arn]
   }
 
@@ -101,8 +106,9 @@ resource "aws_lambda_function" "deployment_worker" {
 
   environment {
     variables = {
-      PREVIEW_STATE_TABLE    = aws_dynamodb_table.preview_state.name
-      CODEBUILD_PROJECT_NAME = aws_codebuild_project.preview.name
+      PREVIEW_STATE_TABLE     = aws_dynamodb_table.preview_state.name
+      CODEBUILD_PROJECT_NAME  = aws_codebuild_project.preview.name
+      LIVEFOLIO_STATE_LOCKING = "1"
     }
   }
 
@@ -137,7 +143,7 @@ data "aws_iam_policy_document" "build_result" {
   statement {
     sid       = "UpdateJob"
     effect    = "Allow"
-    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"]
     resources = [aws_dynamodb_table.preview_state.arn]
   }
 
@@ -171,7 +177,8 @@ resource "aws_lambda_function" "build_result" {
 
   environment {
     variables = {
-      PREVIEW_STATE_TABLE = aws_dynamodb_table.preview_state.name
+      PREVIEW_STATE_TABLE     = aws_dynamodb_table.preview_state.name
+      LIVEFOLIO_STATE_LOCKING = "1"
     }
   }
 
@@ -212,7 +219,7 @@ data "aws_iam_policy_document" "ecs_task_state" {
   statement {
     sid       = "ReadAndUpdateRuntimeState"
     effect    = "Allow"
-    actions   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
+    actions   = ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:PutItem", "dynamodb:DeleteItem"]
     resources = [aws_dynamodb_table.preview_state.arn]
   }
 
@@ -222,12 +229,57 @@ data "aws_iam_policy_document" "ecs_task_state" {
     actions = [
       "elasticloadbalancing:CreateRule",
       "elasticloadbalancing:DeleteRule",
-      "elasticloadbalancing:CreateTargetGroup",
-      "elasticloadbalancing:DeleteTargetGroup",
-      "elasticloadbalancing:RegisterTargets",
       "elasticloadbalancing:AddTags"
     ]
-    resources = ["*"]
+    resources = [aws_lb_listener.preview_http.arn, "${replace(aws_lb_listener.preview_http.arn, ":listener/", ":listener-rule/")}/*"]
+  }
+
+  statement {
+    sid       = "ManagePreviewTargetGroups"
+    actions   = ["elasticloadbalancing:DeleteTargetGroup", "elasticloadbalancing:RegisterTargets"]
+    resources = ["arn:aws:elasticloadbalancing:${var.aws_region}:${data.aws_caller_identity.current.account_id}:targetgroup/lf-*/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Workstream"
+      values   = ["Previews"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Environment"
+      values   = [var.environment]
+    }
+  }
+
+  statement {
+    sid       = "CreatePreviewTargetGroups"
+    actions   = ["elasticloadbalancing:CreateTargetGroup", "elasticloadbalancing:AddTags"]
+    resources = ["arn:aws:elasticloadbalancing:${var.aws_region}:${data.aws_caller_identity.current.account_id}:targetgroup/lf-*/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Workstream"
+      values   = ["Previews"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Environment"
+      values   = [var.environment]
+    }
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:ResourceTag/Workstream"
+      values   = ["Previews"]
+    }
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:ResourceTag/Environment"
+      values   = [var.environment]
+    }
+  }
+
+  statement {
+    sid       = "ReadRouteRecovery"
+    actions   = ["elasticloadbalancing:DescribeRules"]
+    resources = ["*"] # AWS provides no resource-level scope for this read action.
   }
 
   statement {
@@ -262,7 +314,9 @@ resource "aws_lambda_function" "ecs_task_state" {
     variables = {
       PREVIEW_STATE_TABLE       = aws_dynamodb_table.preview_state.name
       PREVIEW_HTTP_LISTENER_ARN = aws_lb_listener.preview_http.arn
-      PREVIEW_VPC_ID            = var.vpc_id
+      PREVIEW_VPC_ID            = aws_vpc.preview.id
+      ENVIRONMENT               = var.environment
+      LIVEFOLIO_STATE_LOCKING   = "1"
     }
   }
 
@@ -305,6 +359,7 @@ data "aws_iam_policy_document" "runtime_reconciler" {
     effect = "Allow"
     actions = [
       "dynamodb:DeleteItem",
+      "dynamodb:PutItem",
       "dynamodb:Scan",
       "dynamodb:UpdateItem"
     ]
@@ -321,7 +376,7 @@ data "aws_iam_policy_document" "runtime_reconciler" {
   statement {
     sid       = "StopIdleTasks"
     effect    = "Allow"
-    actions   = ["ecs:StopTask"]
+    actions   = ["ecs:StopTask", "ecs:DescribeTasks"]
     resources = ["*"]
     condition {
       test     = "ArnEquals"
@@ -350,6 +405,11 @@ resource "aws_iam_role_policy" "runtime_reconciler" {
   policy = data.aws_iam_policy_document.runtime_reconciler.json
 }
 
+resource "aws_iam_role_policy" "runtime_route_recovery" {
+  role   = aws_iam_role.runtime_reconciler.id
+  policy = data.aws_iam_policy_document.ecs_task_state.json
+}
+
 resource "aws_cloudwatch_log_group" "runtime_reconciler" {
   name              = "/livefolio/${var.environment}/runtime-reconciler"
   retention_in_days = var.log_retention_days
@@ -370,6 +430,10 @@ resource "aws_lambda_function" "runtime_reconciler" {
       PREVIEW_STATE_TABLE              = aws_dynamodb_table.preview_state.name
       PREVIEW_ECS_CLUSTER_ARN          = aws_ecs_cluster.previews.arn
       PREVIEW_RUNTIME_POLICY_PARAMETER = aws_ssm_parameter.runtime_policy.name
+      PREVIEW_HTTP_LISTENER_ARN        = aws_lb_listener.preview_http.arn
+      PREVIEW_VPC_ID                   = aws_vpc.preview.id
+      ENVIRONMENT                      = var.environment
+      LIVEFOLIO_STATE_LOCKING          = "1"
     }
   }
 
@@ -397,13 +461,52 @@ resource "aws_lambda_permission" "eventbridge_runtime_reconciler" {
 resource "aws_iam_role" "domain_lifecycle" {
   name               = "${local.name}-domain-lifecycle"
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+
+  lifecycle {
+    precondition {
+      condition     = var.platform_distribution_inventory_confirmed
+      error_message = "Run the read-only platform distribution inventory check and explicitly confirm the protection list before planning deployment."
+    }
+    precondition {
+      condition     = alltrue([for arn in var.protected_platform_distribution_arns : startswith(arn, "arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/")])
+      error_message = "Protected distribution ARNs must belong to the deployment account."
+    }
+  }
 }
 
 data "aws_iam_policy_document" "domain_lifecycle" {
+  dynamic "statement" {
+    for_each = length(var.protected_platform_distribution_arns) > 0 ? [true] : []
+    content {
+      sid       = "NeverAccessPlatformDistributions"
+      effect    = "Deny"
+      actions   = ["cloudfront:*"]
+      resources = sort(tolist(var.protected_platform_distribution_arns))
+    }
+  }
+  statement {
+    sid       = "RetireProjectSecrets"
+    actions   = ["secretsmanager:DeleteSecret", "secretsmanager:DescribeSecret"]
+    resources = ["arn:aws:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:/livefolio/${var.environment}/previews/projects/*"]
+  }
+  statement {
+    sid       = "RetireProjectExecutionRoles"
+    actions   = ["iam:DeleteRolePolicy", "iam:DeleteRolePermissionsBoundary", "iam:DeleteRole"]
+    resources = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/livefolio/${var.environment}/previews/projects/lf-preview-*"]
+  }
+  statement {
+    actions   = ["ecs:ListTasks", "ecs:StopTask"]
+    resources = ["*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.previews.arn]
+    }
+  }
   statement {
     sid       = "ReadAndUpdateProjectDomains"
     effect    = "Allow"
-    actions   = ["dynamodb:Scan", "dynamodb:UpdateItem"]
+    actions   = ["dynamodb:Scan", "dynamodb:UpdateItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:GetItem"]
     resources = [aws_dynamodb_table.preview_state.arn]
   }
 
@@ -411,10 +514,61 @@ data "aws_iam_policy_document" "domain_lifecycle" {
     sid    = "CreateAndDiscoverDistributions"
     effect = "Allow"
     actions = [
-      "cloudfront:CreateDistributionWithTags",
-      "cloudfront:ListDistributions"
+      "cloudfront:CreateDistribution"
     ]
     resources = ["*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Project"
+      values   = ["livefolio"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Environment"
+      values   = [var.environment]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Workstream"
+      values   = ["Previews"]
+    }
+  }
+
+  statement {
+    sid       = "DiscoverDistributions"
+    actions   = ["cloudfront:ListDistributions"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "TagNewPreviewDistributions"
+    actions   = ["cloudfront:TagResource"]
+    resources = ["arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/*"]
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:ResourceTag/Workstream"
+      values   = ["Previews"]
+    }
+    condition {
+      test     = "StringEqualsIfExists"
+      variable = "aws:ResourceTag/Environment"
+      values   = [var.environment]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Project"
+      values   = ["livefolio"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Environment"
+      values   = [var.environment]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/Workstream"
+      values   = ["Previews"]
+    }
   }
 
   statement {
@@ -427,6 +581,21 @@ data "aws_iam_policy_document" "domain_lifecycle" {
       "cloudfront:UpdateDistribution"
     ]
     resources = ["arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/*"]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Project"
+      values   = ["livefolio"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Environment"
+      values   = [var.environment]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Workstream"
+      values   = ["Previews"]
+    }
   }
 
   statement {
@@ -478,6 +647,10 @@ resource "aws_lambda_function" "domain_lifecycle" {
       DOMAIN_WARN_AT                      = tostring(var.project_domain_warn_at)
       DOMAIN_STOP_AT                      = tostring(var.project_domain_stop_at)
       MAX_DOMAIN_CREATIONS_PER_RUN        = "2"
+      ENVIRONMENT                         = var.environment
+      PREVIEW_ECS_CLUSTER_ARN             = aws_ecs_cluster.previews.arn
+      PREVIEW_TASK_FAMILY_PREFIX          = local.name
+      LIVEFOLIO_STATE_LOCKING             = "1"
     }
   }
 

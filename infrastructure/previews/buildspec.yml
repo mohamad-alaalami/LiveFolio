@@ -15,11 +15,12 @@ phases:
   pre_build:
     commands:
       - SOURCE_DIR="$CODEBUILD_SRC_DIR/source"
-      - git clone --filter=blob:none "$REPOSITORY_URL" "$SOURCE_DIR"
-      - git -C "$SOURCE_DIR" fetch --depth=1 origin "$SOURCE_REVISION"
+      - git clone --filter=blob:none -- "$REPOSITORY_URL" "$SOURCE_DIR"
+      - git -C "$SOURCE_DIR" fetch --depth=1 -- origin "$SOURCE_REVISION"
       - git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
       - RESOLVED_COMMIT_SHA=$(git -C "$SOURCE_DIR" rev-parse HEAD)
       - test -f "$SOURCE_DIR/$DOCKERFILE_PATH"
+      - case "$(realpath "$SOURCE_DIR/$DOCKERFILE_PATH")" in "$SOURCE_DIR"/*) ;; *) echo "Dockerfile symlink escapes repository"; exit 2;; esac
       - ECR_REGISTRY="${ECR_REPOSITORY_URI%%/*}"
       - aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
   build:
