@@ -1,0 +1,7 @@
+# Copy to backend.hcl (gitignored) and replace the placeholders.
+# `bucket` comes from the bootstrap output `state_bucket_name`.
+bucket       = "livefolio-platform-tfstate-000000000000-us-east-1"
+key          = "platform/<environment>/terraform.tfstate"
+region       = "us-east-1"
+encrypt      = true
+use_lockfile = true

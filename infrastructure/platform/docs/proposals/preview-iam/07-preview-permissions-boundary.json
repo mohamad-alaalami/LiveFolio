@@ -1,0 +1,280 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OwnStateTable",
+      "Effect": "Allow",
+      "Action": [
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:Scan",
+        "dynamodb:Query"
+      ],
+      "Resource": "arn:aws:dynamodb:us-east-1:<ACCOUNT_ID>:table/livefolio-*-previews-*"
+    },
+    {
+      "Sid": "OwnQueues",
+      "Effect": "Allow",
+      "Action": [
+        "sqs:ReceiveMessage",
+        "sqs:DeleteMessage",
+        "sqs:GetQueueAttributes",
+        "sqs:SendMessage"
+      ],
+      "Resource": "arn:aws:sqs:us-east-1:<ACCOUNT_ID>:livefolio-*-previews-*"
+    },
+    {
+      "Sid": "Builds",
+      "Effect": "Allow",
+      "Action": [
+        "codebuild:StartBuild",
+        "codebuild:BatchGetBuilds"
+      ],
+      "Resource": "arn:aws:codebuild:us-east-1:<ACCOUNT_ID>:project/livefolio-*-previews-*"
+    },
+    {
+      "Sid": "Images",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:CompleteLayerUpload",
+        "ecr:InitiateLayerUpload",
+        "ecr:PutImage",
+        "ecr:UploadLayerPart"
+      ],
+      "Resource": "arn:aws:ecr:us-east-1:<ACCOUNT_ID>:repository/livefolio-*-previews-*"
+    },
+    {
+      "Sid": "ImageLogin",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "RunPreviews",
+      "Effect": "Allow",
+      "Action": [
+        "ecs:RunTask",
+        "ecs:StopTask",
+        "ecs:DescribeTasks",
+        "ecs:ListTasks",
+        "ecs:RegisterTaskDefinition",
+        "ecs:DescribeTaskDefinition",
+        "ecs:TagResource"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "RoutePreviews",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateRule",
+        "elasticloadbalancing:DeleteRule",
+        "elasticloadbalancing:CreateTargetGroup",
+        "elasticloadbalancing:DeleteTargetGroup",
+        "elasticloadbalancing:RegisterTargets",
+        "elasticloadbalancing:DeregisterTargets",
+        "elasticloadbalancing:AddTags",
+        "elasticloadbalancing:DescribeTargetHealth",
+        "elasticloadbalancing:DescribeRules",
+        "elasticloadbalancing:DescribeTargetGroups"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "CreateTaggedDistributions",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateDistribution",
+        "cloudfront:TagResource"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEqualsIgnoreCase": {
+          "aws:RequestTag/Workstream": "Previews"
+        }
+      }
+    },
+    {
+      "Sid": "ManageOnlyTaggedDistributions",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetDistribution",
+        "cloudfront:GetDistributionConfig",
+        "cloudfront:UpdateDistribution",
+        "cloudfront:DeleteDistribution"
+      ],
+      "Resource": "arn:aws:cloudfront::<ACCOUNT_ID>:distribution/*",
+      "Condition": {
+        "StringEqualsIgnoreCase": {
+          "aws:ResourceTag/Workstream": "Previews"
+        }
+      }
+    },
+    {
+      "Sid": "ListDistributions",
+      "Effect": "Allow",
+      "Action": "cloudfront:ListDistributions",
+      "Resource": "*"
+    },
+    {
+      "Sid": "Metrics",
+      "Effect": "Allow",
+      "Action": "cloudwatch:PutMetricData",
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "cloudwatch:namespace": "LiveFolio/Previews"
+        }
+      }
+    },
+    {
+      "Sid": "Logs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": [
+        "arn:aws:logs:us-east-1:<ACCOUNT_ID>:log-group:/livefolio/*/preview*:*",
+        "arn:aws:logs:us-east-1:<ACCOUNT_ID>:log-group:/aws/lambda/livefolio-*-previews-*:*"
+      ]
+    },
+    {
+      "Sid": "InvokeOwnFunctions",
+      "Effect": "Allow",
+      "Action": "lambda:InvokeFunction",
+      "Resource": "arn:aws:lambda:us-east-1:<ACCOUNT_ID>:function:livefolio-*-previews-*"
+    },
+    {
+      "Sid": "ReadOwnParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
+      "Resource": "arn:aws:ssm:us-east-1:<ACCOUNT_ID>:parameter/livefolio/*/previews/*"
+    },
+    {
+      "Sid": "ProjectSecrets",
+      "Effect": "Allow",
+      "Action": [
+        "secretsmanager:CreateSecret",
+        "secretsmanager:PutSecretValue",
+        "secretsmanager:UpdateSecret",
+        "secretsmanager:DescribeSecret",
+        "secretsmanager:GetSecretValue",
+        "secretsmanager:TagResource",
+        "secretsmanager:DeleteSecret",
+        "secretsmanager:RestoreSecret"
+      ],
+      "Resource": "arn:aws:secretsmanager:us-east-1:<ACCOUNT_ID>:secret:/livefolio/*/previews/projects/*"
+    },
+    {
+      "Sid": "PassPreviewRolesToTasks",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/livefolio-*-previews-*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ecs-tasks.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "NothingTaggedPlatform",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringEqualsIgnoreCase": {
+          "aws:ResourceTag/Workstream": "Platform"
+        }
+      }
+    },
+    {
+      "Sid": "NothingNamedPlatform",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": [
+        "arn:aws:s3:::livefolio-*-platform-*",
+        "arn:aws:s3:::livefolio-*-platform-*/*",
+        "arn:aws:iam::<ACCOUNT_ID>:role/livefolio-*-platform-*",
+        "arn:aws:iam::<ACCOUNT_ID>:policy/livefolio-*-platform-*",
+        "arn:aws:iam::<ACCOUNT_ID>:policy/livefolio/platform/*",
+        "arn:aws:iam::<ACCOUNT_ID>:*/livefolio/access/*",
+        "arn:aws:ssm:us-east-1:<ACCOUNT_ID>:parameter/livefolio/*/platform/*",
+        "arn:aws:secretsmanager:us-east-1:<ACCOUNT_ID>:secret:/livefolio/*/platform/*",
+        "arn:aws:logs:us-east-1:<ACCOUNT_ID>:log-group:/livefolio/*/platform*",
+        "arn:aws:logs:us-east-1:<ACCOUNT_ID>:log-group:livefolio-*-platform-*",
+        "arn:aws:cognito-idp:us-east-1:<ACCOUNT_ID>:userpool/*"
+      ]
+    },
+    {
+      "Sid": "ServicesTheDeployerNeverNeeds",
+      "Effect": "Deny",
+      "Action": [
+        "cognito-idp:*",
+        "cognito-identity:*",
+        "rds:*",
+        "organizations:*",
+        "account:*",
+        "billing:*",
+        "budgets:*",
+        "ce:*",
+        "aws-portal:*",
+        "payments:*",
+        "iam:CreateUser",
+        "iam:CreateAccessKey",
+        "iam:CreateLoginProfile",
+        "iam:UpdateLoginProfile",
+        "iam:AttachUserPolicy",
+        "iam:PutUserPolicy",
+        "iam:CreateGroup",
+        "iam:AddUserToGroup",
+        "iam:CreateOpenIDConnectProvider",
+        "iam:CreateSAMLProvider",
+        "iam:UpdateAssumeRolePolicy",
+        "cloudtrail:DeleteTrail",
+        "cloudtrail:StopLogging",
+        "cloudtrail:UpdateTrail",
+        "cloudtrail:PutEventSelectors"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "NoCreatingPlatformTaggedThings",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringEqualsIgnoreCase": {
+          "aws:RequestTag/Workstream": "Platform"
+        }
+      }
+    },
+    {
+      "Sid": "OnlyUsEast1",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:*",
+        "sts:*",
+        "cloudfront:*",
+        "support:*",
+        "tag:*",
+        "route53:*",
+        "organizations:*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    }
+  ]
+}

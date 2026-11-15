@@ -1,0 +1,96 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NothingTaggedPlatform",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringEqualsIgnoreCase": {
+          "aws:ResourceTag/Workstream": "Platform"
+        }
+      }
+    },
+    {
+      "Sid": "NothingNamedPlatform",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": [
+        "arn:aws:s3:::livefolio-*-platform-*",
+        "arn:aws:s3:::livefolio-*-platform-*/*",
+        "arn:aws:iam::<ACCOUNT_ID>:role/livefolio-*-platform-*",
+        "arn:aws:iam::<ACCOUNT_ID>:policy/livefolio-*-platform-*",
+        "arn:aws:iam::<ACCOUNT_ID>:policy/livefolio/platform/*",
+        "arn:aws:iam::<ACCOUNT_ID>:*/livefolio/access/*",
+        "arn:aws:ssm:us-east-1:<ACCOUNT_ID>:parameter/livefolio/*/platform/*",
+        "arn:aws:secretsmanager:us-east-1:<ACCOUNT_ID>:secret:/livefolio/*/platform/*",
+        "arn:aws:logs:us-east-1:<ACCOUNT_ID>:log-group:/livefolio/*/platform*",
+        "arn:aws:logs:us-east-1:<ACCOUNT_ID>:log-group:livefolio-*-platform-*",
+        "arn:aws:cognito-idp:us-east-1:<ACCOUNT_ID>:userpool/*"
+      ]
+    },
+    {
+      "Sid": "ServicesTheDeployerNeverNeeds",
+      "Effect": "Deny",
+      "Action": [
+        "cognito-idp:*",
+        "cognito-identity:*",
+        "rds:*",
+        "organizations:*",
+        "account:*",
+        "billing:*",
+        "budgets:*",
+        "ce:*",
+        "aws-portal:*",
+        "payments:*",
+        "iam:CreateUser",
+        "iam:CreateAccessKey",
+        "iam:CreateLoginProfile",
+        "iam:UpdateLoginProfile",
+        "iam:AttachUserPolicy",
+        "iam:PutUserPolicy",
+        "iam:CreateGroup",
+        "iam:AddUserToGroup",
+        "iam:CreateOpenIDConnectProvider",
+        "iam:CreateSAMLProvider",
+        "iam:UpdateAssumeRolePolicy",
+        "cloudtrail:DeleteTrail",
+        "cloudtrail:StopLogging",
+        "cloudtrail:UpdateTrail",
+        "cloudtrail:PutEventSelectors"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "NoCreatingPlatformTaggedThings",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringEqualsIgnoreCase": {
+          "aws:RequestTag/Workstream": "Platform"
+        }
+      }
+    },
+    {
+      "Sid": "OnlyUsEast1",
+      "Effect": "Deny",
+      "NotAction": [
+        "iam:*",
+        "sts:*",
+        "cloudfront:*",
+        "support:*",
+        "tag:*",
+        "route53:*",
+        "organizations:*"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    }
+  ]
+}
