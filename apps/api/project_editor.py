@@ -152,6 +152,8 @@ def remove_project(project_id: UUID, identity: Owner, db: Database, response: Re
     """, (project_id, owner_portfolio(db, identity)))
     if result.rowcount == 0:
         raise HTTPException(404)
+    from preview_sync import enqueue
+    enqueue(db, project_id=project_id)
     response.headers["Cache-Control"] = "no-store"
 
 def project_video_key(db: Database, portfolio_id: UUID, project_id: UUID):

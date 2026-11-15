@@ -827,6 +827,7 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         if path == "/v1/portfolio-visits":
             assert payload["portfolioId"] == portfolio_id
             assert payload["projectIds"] == sorted([live, another])
+            assert payload["deploymentJobIds"] == {project: "job-test-" + project for project in payload["projectIds"]}
             session = visits.setdefault(payload["requestId"], {"id": "vs-" + uuid4().hex, "allowed": payload["projectIds"]})
             # The preview service owns prewarm policy and reuses an already-running task.
             active_tasks.add(payload["projectIds"][0])
@@ -841,6 +842,7 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         if path == "/v1/previews/start":
             assert method == "POST"
             assert payload["portfolioId"] == portfolio_id
+            assert payload["deploymentJobId"] == "job-test-" + payload["projectId"]
             allowed = next((session["allowed"] for session in visits.values()
                             if session["id"] == payload["visitorSessionId"]), [])
             if payload["projectId"] not in allowed:
@@ -874,9 +876,9 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         def deploy(project_id):
             with psycopg.connect(dsn) as conn:
                 deployment_id = conn.execute("""
-                    INSERT INTO deployments(project_id, commit_sha, image_ref)
-                    VALUES (%s, 'abc', 'image') RETURNING id
-                """, (project_id,)).fetchone()[0]
+                    INSERT INTO deployments(project_id, commit_sha, image_ref, build_job_id)
+                    VALUES (%s, 'abc', 'image', %s) RETURNING id
+                """, (project_id, "job-test-" + project_id)).fetchone()[0]
                 conn.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s",
                              (deployment_id, project_id))
 
@@ -1301,3 +1303,178 @@ def test_admin_containers_lists_live_tasks_and_stops_only_selected_session(datab
             assert client.post(stop, headers=admin, json={"previewSessionId": "preview-a"}).json()["state"] == "STOPPED"
         assert len(stops) == 1
         assert [entry["projectId"] for entry in client.get(base, headers=admin).json()["items"]] == [str(other)]
+
+
+def test_project_secret_staging_and_configuration_redeploy(database, monkeypatch):
+    from fastapi.testclient import TestClient
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    calls, jobs = [], {}
+
+    class Verifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    def preview(method, path, payload=None):
+        calls.append((method, path, payload))
+        if path.endswith("/secrets"):
+            assert payload["values"] == {"API_KEY": "sensitive-verification-value"}
+            return {"projectId": project, "portfolioId": portfolio, "versionId": "a" * 64, "names": ["API_KEY"]}
+        if method == "POST":
+            job = "job-integration-one" if path == "/v1/deployments" else "config-integration-one"
+            jobs[job] = payload
+            assert not any(key.startswith("_") for key in payload)
+            return {"requestId": payload["requestId"], "projectId": project, "jobId": job,
+                    "state": "QUEUED" if job.startswith("job-") else "IMAGE_READY"}
+        job = path.rsplit("/", 1)[-1]
+        return {"jobId": job, "projectId": project, "portfolioId": portfolio,
+                "state": "IMAGE_READY", "commitSha": "pinned-commit", "imageUri": "pinned-image"}
+
+    monkeypatch.setattr("project_secrets.preview_request", preview)
+    monkeypatch.setattr("project_builds.preview_request", preview)
+    with TestClient(create_app(Verifier())) as client:
+        owner = {"Authorization": "Bearer integration-secret-owner"}
+        foreign = {"Authorization": "Bearer integration-secret-other"}
+        portfolio = client.post("/api/portfolio", headers=owner, json={"subdomain": "integration-secret-owner"}).json()["id"]
+        client.post("/api/portfolio", headers=foreign, json={"subdomain": "integration-secret-other"})
+        project = client.post("/api/portfolio/projects", headers=owner, json={
+            "kind": "live", "name": "Secret app", "repositoryUrl": "https://github.com/example/app",
+            "source": {"revision": "main", "dockerfilePath": "Dockerfile", "containerPort": 8000, "healthCheckPath": "/health"},
+        }).json()["id"]
+        base = f"/api/portfolio/projects/{project}"
+        assert client.post(base + "/deployment", headers=owner).status_code == 202
+        assert client.get(base + "/deployment", headers=owner).json()["hasDeployment"]
+        with psycopg.connect(dsn) as db:
+            previous = db.execute("SELECT current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()[0]
+        body = {"requestId": str(uuid4()), "values": {"API_KEY": "sensitive-verification-value"}}
+        assert client.put(base + "/secrets", json=body).status_code == 401
+        assert client.put(base + "/secrets", headers=foreign, json=body).status_code == 404
+        assert client.put(base + "/secrets", headers=owner, json=body).status_code == 204
+        response = client.get(base + "/secrets", headers=owner)
+        assert response.json() == {"names": ["API_KEY"]}
+        assert "sensitive-verification-value" not in response.text
+        assert client.put(base + "/variables", headers=owner, json={"environmentVariables": {"API_KEY": "ordinary"}}).status_code == 422
+        with psycopg.connect(dsn) as db:
+            details, selected = db.execute("SELECT details, current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()
+            assert "sensitive-verification-value" not in str(details)
+            assert selected == previous
+        assert client.post(base + "/deployment", headers=owner).status_code == 202
+        assert client.get(base + "/deployment", headers=owner).json()["state"] == "IMAGE_READY"
+        assert len([call for call in calls if call[:2] == ("POST", "/v1/deployments")]) == 1
+        assert any(call[1] == f"/v1/projects/{project}/redeploy" and call[2]["secretNames"] == ["API_KEY"] for call in calls)
+        assert client.put(base + "/secrets", headers=owner, json={"requestId": str(uuid4()), "values": {}}).status_code == 204
+        assert client.get(base + "/secrets", headers=owner).json() == {"names": []}
+
+
+def test_preview_sync_retries_and_protects_both_publication_slots(database, monkeypatch):
+    from fastapi import HTTPException
+    from psycopg.types.json import Jsonb
+    import preview_sync
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    with psycopg.connect(dsn) as db:
+        # This module shares a disposable schema; earlier API tests enqueue work.
+        db.execute("DELETE FROM preview_sync_jobs")
+        owner = create_user(db, "sync-owner")
+        portfolio = create_portfolio(db, owner, "sync-owner")
+        project = create_project(db, portfolio)
+        db.execute("UPDATE projects SET retired = true, details = %s WHERE id = %s",
+                   (Jsonb({"secretVersionId": "a" * 64}), project))
+        publish_draft(db, owner, portfolio, {"projects": [{"id": str(project)}]})
+        publish_draft(db, owner, portfolio, {"projects": []})
+        preview_sync.enqueue(db, project_id=project)
+    calls, fail, race = [], True, False
+
+    def request(method, path, body, **kwargs):
+        calls.append((path, body))
+        if fail:
+            raise HTTPException(503)
+        if race:
+            with psycopg.connect(dsn) as other:
+                preview_sync.enqueue(other, project_id=project)
+        return {"projectId": str(project), "portfolioId": str(portfolio), "retainedVersionIds": ["a" * 64]}
+
+    monkeypatch.setattr(preview_sync, "preview_request", request)
+    preview_sync.run_once()
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT attempts, lease_token FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() == (1, None)
+        db.execute("UPDATE preview_sync_jobs SET next_attempt_at = now() WHERE project_id = %s", (project,))
+    fail = False
+    preview_sync.run_once()
+    assert all(path.endswith("/secrets/retention") for path, _ in calls)
+    assert calls[-1][1]["keepVersionIds"] == ["a" * 64]
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT 1 FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() is None
+        publish_draft(db, owner, portfolio, {"projects": []})
+        preview_sync.enqueue(db, project_id=project)
+    race = True
+    preview_sync.run_once()
+    assert calls[-1][0] == f"/v1/project-domains/{project}/retire"
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT lease_token FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() == (None,)
+    race = False
+    preview_sync.run_once()
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT 1 FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() is None
+
+
+def test_late_build_result_does_not_replace_newer_selected_deployment(db):
+    from project_builds import BuildStatus, record_build_status
+    owner = create_user(db, "late-build-owner")
+    portfolio = create_portfolio(db, owner, "late-build-owner")
+    project = create_project(db, portfolio)
+    old = create_deployment(db, project)
+    new = create_deployment(db, project, "new", "new-image")
+    db.execute("UPDATE deployments SET created_at = now() - interval '1 minute' WHERE id = %s", (old,))
+    db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (new, project))
+    status = BuildStatus(jobId="old-job", projectId=project, portfolioId=portfolio, state="IMAGE_READY", commitSha="old", imageUri="old-image")
+    assert record_build_status(db, project, old, status, new) == new
+    assert db.execute("SELECT current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()[0] == new
+
+
+def test_preview_sync_recovers_submission_and_finishes_without_browser_polling(database, monkeypatch):
+    from fastapi import HTTPException
+    from psycopg.types.json import Jsonb
+    import preview_sync
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    request_id = uuid4()
+    with psycopg.connect(dsn) as db:
+        db.execute("DELETE FROM preview_sync_jobs")
+        portfolio = create_portfolio(db, create_user(db, "sync-build-owner"), "sync-build-owner")
+        project = create_project(db, portfolio)
+        request = {"requestId": str(request_id), "portfolioId": str(portfolio), "projectId": str(project)}
+        db.execute("INSERT INTO deployments(id, project_id, build_request, build_state) VALUES (%s, %s, %s, 'SUBMITTING')",
+                   (request_id, project, Jsonb(request)))
+        preview_sync.enqueue(db, project_id=project)
+    attempts, accepted = [], set()
+
+    def remote(method, path, body=None):
+        if method == "POST":
+            attempts.append(body["requestId"])
+            accepted.add(body["requestId"])
+            if len(attempts) == 1:
+                raise HTTPException(503)  # AWS accepted it; the response was lost.
+            return {"requestId": str(request_id), "projectId": str(project), "jobId": "job-recovered", "state": "QUEUED"}
+        return {"jobId": "job-recovered", "projectId": str(project), "portfolioId": str(portfolio),
+                "state": "IMAGE_READY", "commitSha": "completed", "imageUri": "completed-image"}
+
+    monkeypatch.setattr("project_builds.preview_request", remote)
+    for _ in range(4):
+        preview_sync.run_once()
+        with psycopg.connect(dsn) as db:
+            db.execute("UPDATE preview_sync_jobs SET next_attempt_at = now()")
+    assert attempts == [str(request_id), str(request_id)]
+    assert len(accepted) == 1
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT build_state, build_job_id FROM deployments WHERE id = %s", (request_id,)).fetchone() == ("IMAGE_READY", "job-recovered")
+        assert db.execute("SELECT current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()[0] == request_id
+        assert db.execute("SELECT 1 FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() is None

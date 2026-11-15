@@ -89,6 +89,21 @@ def require_project(db, subdomain, project_id):
     return portfolio_id
 
 
+def deployment_bindings(db, portfolio_id, project_ids):
+    # Resolve only successfully selected deployments for published projects.
+    # Portfolio rollback changes presentation; runtime selection remains the
+    # project's explicit successful Deploy/Redeploy, as in publication.py.
+    rows = db.execute("""
+        SELECT p.id, d.build_job_id FROM projects p
+        JOIN deployments d ON d.id = p.current_deployment_id AND d.project_id = p.id
+        WHERE p.portfolio_id = %s AND p.id = ANY(%s::uuid[])
+    """, (portfolio_id, list(project_ids))).fetchall()
+    bindings = {str(project): job for project, job in rows if job}
+    if set(bindings) != set(map(str, project_ids)):
+        raise HTTPException(503, headers=no_cache)
+    return bindings
+
+
 def public_status(status, portfolio_id, project_id):
     if status.projectId != project_id or (status.portfolioId != portfolio_id and
             (status.portfolioId is not None or status.state != "STOPPED")):
@@ -131,6 +146,7 @@ def visit_portfolio(subdomain: Subdomain, body: Visit, request: Request, db: Dat
         "requestId": str(uuid5(NAMESPACE_URL, f"{portfolio_id}/visit/{body.requestId}")),
         "portfolioId": str(portfolio_id),
         "projectIds": project_ids,
+        "deploymentJobIds": deployment_bindings(db, portfolio_id, project_ids),
     })
     if visit.portfolioId != portfolio_id:
         raise HTTPException(503, headers=no_cache)
@@ -152,6 +168,7 @@ def launch(subdomain: Subdomain, project_id: UUID, body: Launch, request: Reques
         "portfolioId": str(portfolio_id),
         "projectId": str(project_id),
         "visitorSessionId": body.visitorSessionId,
+        "deploymentJobId": deployment_bindings(db, portfolio_id, [project_id])[str(project_id)],
     }, expected_errors=(403, 404, 409))
     return public_status(status, portfolio_id, project_id)
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ProjectSecrets } from './ProjectSecrets';
 
 type Variable = { id: number; name: string; value: string };
 
@@ -61,7 +62,7 @@ export function ProjectVariables({ id, token }: { id: string; token: string }) {
 
   return <section className="project-deployment" aria-label="Project variables">
     <h3>Project variables</h3>
-    <p>Use this for non-secret settings like NODE_ENV. Secrets are unavailable until the private secrets service is connected.</p>
+    <p>Use this for non-secret settings like NODE_ENV. Put credentials in Project secrets below.</p>
     {rows ? <form onSubmit={save}>
       <fieldset className="record-controls" disabled={busy}>
         {rows.map((row, index) => <fieldset className="record-entry" key={row.id}>
@@ -92,5 +93,6 @@ export function ProjectVariables({ id, token }: { id: string; token: string }) {
     }}>Retry loading variables</button> : <p role="status">Loading variables…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    <ProjectSecrets id={id} token={token} />
   </section>;
 }

@@ -59,6 +59,8 @@ def publish(identity: Owner, db: Database, response: Response):
         })
 
     publish_draft(db, owner_id, portfolio_id, snapshot)
+    from preview_sync import enqueue
+    enqueue(db, portfolio_id=portfolio_id)
     response.headers.update(no_cache)
     return publication_status(identity, db, response)
 
@@ -70,6 +72,8 @@ def rollback(identity: Owner, db: Database, response: Response):
         raise HTTPException(403)
     if not rollback_publication(db, owner_id, portfolio_id):
         raise HTTPException(409, headers=no_cache)
+    from preview_sync import enqueue
+    enqueue(db, portfolio_id=portfolio_id)
     return publication_status(identity, db, response)
 
 
@@ -77,6 +81,8 @@ def rollback(identity: Owner, db: Database, response: Response):
 def unpublish(identity: Owner, db: Database):
     portfolio_id = owner_row(db, identity, lock=True)[0]
     db.execute("UPDATE portfolios SET is_published = false WHERE id = %s", (portfolio_id,))
+    from preview_sync import enqueue
+    enqueue(db, portfolio_id=portfolio_id)
     return Response(status_code=204, headers=no_cache)
 
 

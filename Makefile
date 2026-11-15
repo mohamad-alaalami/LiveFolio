@@ -22,6 +22,8 @@ test:
 	npm test
 	cd apps/api && ../../$(API_PYTHON) -m pytest
 	PYTHONPATH=apps/preview $(API_PYTHON) -m pytest apps/preview/tests
+	$(API_PYTHON) -m unittest discover -s infrastructure/platform/tests -q
+	$(API_PYTHON) infrastructure/platform/tests/check_env_manifest.py
 
 build:
 	npm run build

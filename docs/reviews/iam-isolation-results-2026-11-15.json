@@ -12,7 +12,7 @@
     "variables.tf": "956E1B14D0002F74AAB30CA4A0B7B03737106F7902155D17AA3FF754ED12F4CE",
     "secrets.tf": "2C0F621425E1A98ACC37F6B90195CB1E9DB7C72B26331C9295DD26C0E1691DAE"
   },
-  "project_secret_adapter_sha256": "a451c983ca3fd419ea448f82fe4e8f38042680c5e29e91e30de16372d7ac4406",
+  "project_secret_adapter_sha256": "79207ef445f458beb82d7ea47fca823a1a9547d33494b4e0ea429d96ebfac62b",
   "policy_source": "C:\\Users\\User\\AppData\\Local\\Temp\\livefolio-compatibility-20261115\\docs\\reviews\\iam-simulation-policies.json",
   "validations": [
     {

@@ -100,6 +100,12 @@ class ProjectSecrets:
                 raise PermissionError("project belongs to another portfolio") from None
             raise
 
+    def has_saved_secrets(self, project_id, portfolio_id):
+        metadata = self.table.get_item(Key={"entityKey": f"SECRETS#{project_id}"}, ConsistentRead=True).get("Item", {}).get("payload")
+        if metadata and metadata["portfolioId"] != portfolio_id:
+            raise PermissionError("project belongs to another portfolio")
+        return bool(metadata)
+
     def resolve(self, project_id, portfolio_id, names):
         self.bind(project_id, portfolio_id)
         item = self.table.get_item(Key={"entityKey": f"SECRETS#{project_id}"}, ConsistentRead=True).get("Item", {}).get("payload")

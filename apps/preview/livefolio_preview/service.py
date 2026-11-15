@@ -21,6 +21,7 @@ from .models import (
     RuntimeRoute,
     ActiveProjectDeployment,
     ProjectDomainState,
+    ProjectDomain,
     ProjectDomainStatus,
     VisitorHeartbeat,
     VisitorSession,
@@ -441,7 +442,16 @@ class PreviewService:
     def request_domain_retirement(self, portfolio_id: str, project_id: str) -> ProjectDomainStatus:
         with self._lock():
             domain = self.store.get_project_domain(project_id)
-            if domain is None or domain.portfolioId != portfolio_id:
+            if domain is None:
+                if not self.secrets or not self.secrets.has_saved_secrets(project_id, portfolio_id):
+                    raise LookupError("project domain not found")
+                # A developer can save secrets and delete the project before
+                # its first successful build. Retire those resources without
+                # allocating a CloudFront distribution solely for cleanup.
+                domain = ProjectDomain(projectId=project_id, portfolioId=portfolio_id,
+                    state=ProjectDomainState.DOMAIN_REQUIRED, routeToken=uuid4().hex + uuid4().hex,
+                    callerReference="lf-retire-" + uuid4().hex, distributionDomain="")
+            if domain.portfolioId != portfolio_id:
                 raise LookupError("project domain not found")
             preview = self.store.get_preview(project_id)
             if preview and preview.state in RUNNING_STATES:

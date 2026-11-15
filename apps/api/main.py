@@ -1,4 +1,6 @@
 import os
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from typing import Annotated
 
@@ -14,13 +16,28 @@ from image_assets import router as image_assets_router
 from project_editor import router as project_editor_router
 from project_builds import router as project_builds_router
 from project_variables import router as project_variables_router
+from project_secrets import router as project_secrets_router
 from public_previews import router as public_previews_router
 from publication import router as publication_router
 from record_sections import router as record_sections_router
 
 
 def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
-    app = FastAPI(title="LiveFolio API", docs_url=None, redoc_url=None, openapi_url=None)
+    @asynccontextmanager
+    async def lifespan(_app):
+        task = None
+        if os.getenv("PREVIEW_SYNC_ENABLED") == "true":
+            from preview_sync import serve
+            task = asyncio.create_task(serve())
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    app = FastAPI(title="LiveFolio API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.token_verifier = token_verifier
     install_error_handlers(app)
     app.include_router(admin_router)
@@ -32,6 +49,7 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     app.include_router(project_editor_router)
     app.include_router(project_builds_router)
     app.include_router(project_variables_router)
+    app.include_router(project_secrets_router)
     app.include_router(image_assets_router)
 
     @app.get("/health")

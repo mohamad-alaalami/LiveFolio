@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/api"))
 
 import project_builds
 import public_previews
+import project_secrets
 from authorization import CognitoTokenVerifier
 
 
@@ -67,8 +68,24 @@ sessions = {}
 launches = set()
 
 
+@app.get("/__e2e/preview-counts")
+def preview_counts():
+    return {"builds": sum(job.startswith("job-") for job in jobs),
+            "configurationRedeploys": sum(job.startswith("config-") for job in jobs)}
+
+
 def preview(method, path, payload=None, **kwargs):
     name = path.rsplit("/", 1)[-1]
+    if method == "PUT" and path.endswith("/secrets"):
+        assert payload["values"] == {"DEMO_API_KEY": "browser-secret-value"}
+        return {"projectId": path.split("/")[-2], "portfolioId": payload["portfolioId"],
+                "versionId": sha256(payload["requestId"].encode()).hexdigest(), "names": ["DEMO_API_KEY"]}
+    if method == "POST" and path.endswith("/redeploy"):
+        project = path.split("/")[-2]
+        prior = next(job for job in jobs.values() if job["projectId"] == project)
+        job_id = "config-" + uuid4().hex
+        jobs[job_id] = {**prior, **payload, "projectId": project}
+        return {"jobId": job_id, "requestId": payload["requestId"], "projectId": project, "state": "IMAGE_READY"}
     if method == "POST" and path == "/v1/deployments":
         job_id = "job-" + uuid4().hex
         jobs[job_id] = payload
@@ -81,12 +98,15 @@ def preview(method, path, payload=None, **kwargs):
         job = next(job for job in jobs.values() if job["projectId"] == name)
         return {"projectId": name, "portfolioId": job["portfolioId"], "state": "READY"}
     if path == "/v1/portfolio-visits":
+        assert set(payload["deploymentJobIds"]) == set(payload["projectIds"])
+        assert all(jobs[job]["projectId"] == project for project, job in payload["deploymentJobIds"].items())
         sid = "vs-" + sha256(payload["requestId"].encode()).hexdigest()[:32]
         sessions[sid] = payload
         return {"portfolioId": payload["portfolioId"], "visitorSessionId": sid,
                 "policy": {"heartbeatIntervalSeconds": 30, "startupTimeoutSeconds": 30}}
     if path == "/v1/previews/start":
         session = sessions[payload["visitorSessionId"]]
+        assert payload["deploymentJobId"] == session["deploymentJobIds"][payload["projectId"]]
         if payload["portfolioId"] != session["portfolioId"] or payload["projectId"] not in session["projectIds"]:
             raise HTTPException(403)
         launches.add(payload["projectId"])
@@ -102,6 +122,7 @@ def preview(method, path, payload=None, **kwargs):
 
 project_builds.preview_request = preview
 public_previews.preview_request = preview
+project_secrets.preview_request = preview
 
 
 if __name__ == "__main__":

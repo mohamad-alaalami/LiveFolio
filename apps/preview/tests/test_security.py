@@ -7,6 +7,27 @@ from livefolio_preview.ecs_runtime import EcsPreviewRuntime
 from test_ecs_runtime import EcsClient, runtime
 
 
+def test_retirement_cleans_up_secret_only_projects_without_creating_a_domain():
+    from livefolio_preview.adapters import InMemoryDeploymentStore
+    from livefolio_preview.service import PreviewService
+    from livefolio_preview.models import ProjectDomainState
+
+    table, client, iam = Table(), Secrets(), Iam()
+    manager = ProjectSecrets(client, iam, table, environment="dev", account_id="123", region="us-east-1",
+                             execution_policy='{"Version":"2012-10-17","Statement":[]}')
+    manager.save("secret-only", SecretUpdate(requestId="save-only", portfolioId="owner", values={"KEY": "test-value"}))
+    store = InMemoryDeploymentStore()
+    service = PreviewService(store=store, secrets=manager)
+    with pytest.raises(PermissionError):
+        service.request_domain_retirement("other-owner", "secret-only")
+    with pytest.raises(LookupError):
+        service.request_domain_retirement("owner", "unknown-project")
+    result = service.request_domain_retirement("owner", "secret-only")
+    assert result.state == ProjectDomainState.RETIREMENT_REQUESTED
+    assert result.retireAfter is not None
+    assert store.get_project_domain("secret-only").distributionId is None
+
+
 class Table:
     def __init__(self):
         self.items = {}

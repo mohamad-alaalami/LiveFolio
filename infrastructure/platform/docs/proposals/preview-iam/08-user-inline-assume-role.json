@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AssumeTheDeployerOnlyWithMfa",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": "arn:aws:iam::<ACCOUNT_ID>:role/livefolio/access/livefolio-dev-previews-deployer",
+      "Condition": {
+        "Bool": {
+          "aws:MultiFactorAuthPresent": "true"
+        }
+      }
+    },
+    {
+      "Sid": "ManageOwnMfaAndPassword",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateVirtualMFADevice",
+        "iam:EnableMFADevice",
+        "iam:ResyncMFADevice",
+        "iam:ListMFADevices",
+        "iam:ChangePassword",
+        "iam:GetUser"
+      ],
+      "Resource": [
+        "arn:aws:iam::<ACCOUNT_ID>:user/${aws:username}",
+        "arn:aws:iam::<ACCOUNT_ID>:mfa/${aws:username}"
+      ]
+    }
+  ]
+}
