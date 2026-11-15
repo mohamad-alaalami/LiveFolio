@@ -134,6 +134,8 @@ def main():
         case("wrong target ownership " + action, "routes", action, TARGET, False, {**TAGS, "aws:ResourceTag/Workstream": "Platform"})
     case("cleanup role cannot deregister definitions globally", "routes", "ecs:DeregisterTaskDefinition", "*", False)
     case("register preview task definition", "controller", "ecs:RegisterTaskDefinition", TASK_DEFINITION, True)
+    case("controller cannot read task definitions account-wide", "controller", "ecs:DescribeTaskDefinition", "*", False)
+    case("controller cannot read platform task definitions", "controller", "ecs:DescribeTaskDefinition", PLATFORM_DEFINITION, False)
     case("register platform task definition", "controller", "ecs:RegisterTaskDefinition", PLATFORM_DEFINITION, False)
     case("deregister platform task definition", "routes", "ecs:DeregisterTaskDefinition", PLATFORM_DEFINITION, False)
     case("run preview definition in preview cluster", "controller", "ecs:RunTask", TASK_DEFINITION, True, {"ecs:cluster": CLUSTER})

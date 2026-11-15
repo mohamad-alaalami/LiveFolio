@@ -176,4 +176,3 @@ run "reject_unconfirmed_inventory" {
   }
   expect_failures = [aws_iam_role.domain_lifecycle]
 }
-

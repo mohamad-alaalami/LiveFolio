@@ -33,6 +33,7 @@ def create_service() -> PreviewService:
         cpu=int(os.getenv("LIVEFOLIO_FARGATE_CPU", "256")),
         memory=int(os.getenv("LIVEFOLIO_FARGATE_MEMORY", "512")),
         family_prefix=_required("LIVEFOLIO_TASK_FAMILY_PREFIX"),
+        definition_table=table,
     )
     return PreviewService(
         store=DynamoDeploymentStore(table),

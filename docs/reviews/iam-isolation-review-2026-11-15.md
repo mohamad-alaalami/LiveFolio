@@ -1,16 +1,16 @@
 # IAM isolation verification — 2026-11-15
 
-Status: **137/137 IAM simulation cases passed after inventory-based protection**.
+Status: **139/139 IAM simulation cases passed after inventory-based protection and removal of task-definition reads**.
 No AWS role/policy/resource was created, attached, updated or deleted. No apply,
 commit or push was performed. All fixes described below are local definitions.
 
 ## Evidence
 
-- 137 actual AWS IAM SimulateCustomPolicy scenarios: **137 passed, 0 failed**.
-- All 29 expected-allow cases and all 108 expected-deny cases passed.
+- 139 actual AWS IAM SimulateCustomPolicy scenarios: **139 passed, 0 failed**.
+- All 29 expected-allow cases and all 110 expected-deny cases passed.
 - AWS Access Analyzer validated 12 complete policy documents with **zero errors
   and zero warnings**. This extends the earlier action-name-only validation.
-- Preview regression suite including Docker isolation and inventory checks: **62 passed**.
+- Preview regression suite including Docker isolation and inventory checks: **63 passed**.
 - Official Terraform schema validation passed after the fixes. Updated official
   read-only plan: **89 additions, 0 changes, 0 deletions**.
 - Read-only CloudFront inventory returned HTTP 200 and zero distributions.
@@ -20,6 +20,12 @@ Raw results: `docs/reviews/iam-isolation-results-2026-11-15.json`.
 Policy snapshots: `docs/reviews/iam-simulation-policies.json`.
 
 ## What was tested
+
+The first live launch exposed an unsupported scope for DescribeTaskDefinition.
+See live-launch-task-definition-fix-2026-11-15.md. The runtime now caches its own
+registered ARNs in preview state and does not receive that account-wide read
+permission. Two additional negative scenarios cover the removed action. This
+illustrates why simulation results do not replace actual service authorization.
 
 Cases include preview versus platform CloudFront mutations and tagging;
 preview versus platform ELB listeners/rules/target groups; ECS cluster and

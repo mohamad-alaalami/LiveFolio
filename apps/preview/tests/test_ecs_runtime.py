@@ -8,8 +8,7 @@ from livefolio_preview.models import RuntimeLaunchSpec
 
 class EcsClient:
     def describe_task_definition(self, **kwargs):
-        from botocore.exceptions import ClientError
-        raise ClientError({"Error": {"Code": "ClientException"}}, "DescribeTaskDefinition")
+        raise AssertionError("Runtime must not require account-wide definition reads")
 
     def list_tasks(self, **kwargs):
         return {"taskArns": []}
@@ -132,3 +131,32 @@ def test_restart_reuses_definition_and_configuration_change_creates_new_revision
     assert client.definition["family"] == "livefolio-dev-previews-project-one"
     adapter.start(spec().model_copy(update={"imageUri": "ecr/different-image"}))
     assert client.registrations == 2
+
+
+def test_definition_cache_survives_a_new_runtime_instance_without_storing_environment():
+    class Table:
+        items = {}
+
+        def get_item(self, Key, **kwargs):
+            return {"Item": self.items.get(Key["entityKey"], {})}
+
+        def put_item(self, Item):
+            self.items[Item["entityKey"]] = Item
+
+    class Counting(EcsClient):
+        registrations = 0
+
+        def register_task_definition(self, **kwargs):
+            self.registrations += 1
+            return super().register_task_definition(**kwargs)
+
+    table, client = Table(), Counting()
+    first = runtime(client)
+    first.definition_table = table
+    first.start(spec())
+    second = runtime(client)
+    second.definition_table = table
+    second.start(spec().model_copy(update={"requestId": "cold-start", "previewSessionId": "next-session"}))
+    assert client.registrations == 1
+    assert len(table.items) == 1
+    assert all(set(item) == {"entityKey", "entityType", "taskDefinitionArn"} for item in table.items.values())

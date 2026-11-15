@@ -6,7 +6,8 @@ PR mutation, AWS deployment, IAM change, budget change, or platform-state access
 was performed. Existing platform infrastructure was not imported or modified.
 
 Latest IAM review: `docs/reviews/iam-isolation-review-2026-11-15.md`.
-Full simulation is 137/137 after inventory-based CloudFront protection. Platform
+Full simulation is 139/139 after inventory-based CloudFront protection and removal
+of account-wide task-definition reads. Platform
 distribution ARNs and ownership tags must stay coordinated; live acceptance
 remains pending approved deployment. See the IAM review for this limitation.
 
@@ -57,7 +58,7 @@ remains pending approved deployment. See the IAM review for this limitation.
 
 | Check | Result |
 | --- | --- |
-| Preview suite including real local Docker proxy, contract and inventory tests | 62 passed |
+| Preview suite including real local Docker proxy, contract and inventory tests | 63 passed |
 | Latest-main backend with local PostgreSQL 17 | 45 passed, no skips |
 | HJ JavaScript tests | 23 passed |
 | HJ web and runtime-contract production builds | Passed |
@@ -67,7 +68,7 @@ remains pending approved deployment. See the IAM review for this limitation.
 | OpenTofu formatting/schema validation | Passed |
 | AWS Access Analyzer action-name checks | 65 IAM action names; zero errors |
 | Complete IAM policy validation | 12 documents; zero errors/warnings |
-| AWS IAM positive/negative simulations | 137/137 passed with protected platform ARN inventory |
+| AWS IAM positive/negative simulations | 139/139 passed with protected platform ARN inventory |
 | Read-only CloudFront quota check | Applied quota 500 |
 | Read-only preview-state-prefix check | Empty; no state/lock object created |
 

@@ -2,7 +2,6 @@ from hashlib import sha256
 from typing import Any
 import base64
 import json
-from botocore.exceptions import ClientError
 from .routing_proxy import PROXY_IMAGE, configuration, proxy_port
 
 from .models import RuntimeLaunchSpec, RuntimeTask
@@ -25,6 +24,7 @@ class EcsPreviewRuntime:
         cpu: int = 256,
         memory: int = 512,
         family_prefix: str = "livefolio-dev-previews",
+        definition_table: Any = None,
     ) -> None:
         if len(subnet_ids) < 2:
             raise ValueError("at least two public subnets are required")
@@ -41,6 +41,8 @@ class EcsPreviewRuntime:
         self.cpu = cpu
         self.memory = memory
         self.family_prefix = family_prefix
+        self.definition_table = definition_table
+        self._definitions: dict[str, str] = {}
 
     def start(self, spec: RuntimeLaunchSpec) -> RuntimeTask:
         started_by = "lf-" + sha256(spec.requestId.encode()).hexdigest()[:32]
@@ -113,18 +115,20 @@ class EcsPreviewRuntime:
                 {"key": "PreviewSessionId", "value": spec.previewSessionId},
             ],
         )
-        definition = None
-        try:
-            candidate = self.client.describe_task_definition(taskDefinition=family)["taskDefinition"]
-            application = next((item for item in candidate.get("containerDefinitions", []) if item["name"] == container_name), {})
-            if application.get("dockerLabels", {}).get("com.livefolio.configuration") == configuration_hash:
-                definition = candidate
-        except ClientError as error:
-            if error.response.get("Error", {}).get("Code") != "ClientException":
-                raise
-        if definition is None:
+        # DescribeTaskDefinition requires account-wide read permission in AWS.
+        # Retain only our registered ARN in preview state instead of granting it.
+        cache_key = f"DEFINITION#{family}#{configuration_hash}"
+        task_definition_arn = self._definitions.get(cache_key)
+        if self.definition_table is not None:
+            cached = self.definition_table.get_item(Key={"entityKey": cache_key}, ConsistentRead=True).get("Item", {})
+            task_definition_arn = cached.get("taskDefinitionArn")
+        if task_definition_arn is None:
             definition = self.client.register_task_definition(**definition_arguments)["taskDefinition"]
-        task_definition_arn = definition["taskDefinitionArn"]
+            task_definition_arn = definition["taskDefinitionArn"]
+            if self.definition_table is not None:
+                self.definition_table.put_item(Item={"entityKey": cache_key,
+                    "entityType": "TASK_DEFINITION_CACHE", "taskDefinitionArn": task_definition_arn})
+            self._definitions[cache_key] = task_definition_arn
         response = self.client.run_task(
             cluster=self.cluster_arn,
             taskDefinition=task_definition_arn,

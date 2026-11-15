@@ -3,35 +3,20 @@
   "region": "us-east-1",
   "read_only": true,
   "source_sha256": {
-    "outputs.tf": "F0EF8CEC09631E7AB7DA5CA91DFE79DC280DA7910F6CD468EED15A8C265700ED",
-    "ecs.tf": "4379AE68050FD8BFD380A5E3650C9ACA1451486AB5A549F1B89C012F1C9FB7EA",
+    "outputs.tf": "803AE47B95880BAC76B3E7A2210195B1B7DCAFEA6F19A817C62417BFB632BD2F",
+    "build.tf": "DB4F357C384C2407D8B80036C6E4C890B50FC3C6DEA96111ACC59442D2DE14F2",
     "api.tf": "2199901422F2AB1F9FF32FA5A050D9FD1916146850DE4573ED08B99BC4261425",
-    "secrets.tf": "2C0F621425E1A98ACC37F6B90195CB1E9DB7C72B26331C9295DD26C0E1691DAE",
-    "variables.tf": "0FAF92FA97757027A336D90F85547C907E97F2171D61989AF5817803C44D84C7",
-    "tests/iam_render.tftest.hcl": "49047ECE4D64BBCBE1553DB3B4CB29816FDE8BC93D04D79F45BCBDC63585DDD4",
-    "build.tf": "05A8A49EF015C24A0CB97C61BCED5CED1B529A0FFE36C5AC36EEA59324D982DA",
-    "workers.tf": "20F1ABCFD296ACCA285362E3F1966B8F04F898DF5BC5F6C6BC6AC864701FCAD8"
+    "tests/iam_render.tftest.hcl": "DA76DC3C34FEFD0964B8C98ED44D142975CE44587E452F8187C262EED23EFDCA",
+    "workers.tf": "34293251FC4792930B1C016B6268B20D024F7F2A9BC346B1B14B1E7990FF6D9D",
+    "ecs.tf": "FB68335B04D35366E047613666F60A03DE05F02E6A76A2E357D7CBEFD979DCEB",
+    "variables.tf": "956E1B14D0002F74AAB30CA4A0B7B03737106F7902155D17AA3FF754ED12F4CE",
+    "secrets.tf": "2C0F621425E1A98ACC37F6B90195CB1E9DB7C72B26331C9295DD26C0E1691DAE"
   },
   "project_secret_adapter_sha256": "a451c983ca3fd419ea448f82fe4e8f38042680c5e29e91e30de16372d7ac4406",
-  "policy_source": "C:\\Users\\User\\Desktop\\gitttt\\LiveFolio\\docs\\reviews\\iam-simulation-policies.json",
+  "policy_source": "C:\\Users\\User\\AppData\\Local\\Temp\\livefolio-compatibility-20261115\\docs\\reviews\\iam-simulation-policies.json",
   "validations": [
     {
-      "policy": "domain_lifecycle",
-      "errors": [],
-      "warnings": []
-    },
-    {
-      "policy": "project_execution_boundary",
-      "errors": [],
-      "warnings": []
-    },
-    {
-      "policy": "preview_runtime_control",
-      "errors": [],
-      "warnings": []
-    },
-    {
-      "policy": "build_result",
+      "policy": "preview_task_execution",
       "errors": [],
       "warnings": []
     },
@@ -41,17 +26,7 @@
       "warnings": []
     },
     {
-      "policy": "runtime_reconciler",
-      "errors": [],
-      "warnings": []
-    },
-    {
-      "policy": "preview_task_execution",
-      "errors": [],
-      "warnings": []
-    },
-    {
-      "policy": "codebuild",
+      "policy": "preview_runtime_control",
       "errors": [],
       "warnings": []
     },
@@ -61,12 +36,37 @@
       "warnings": []
     },
     {
-      "policy": "deployment_worker",
+      "policy": "codebuild",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "domain_lifecycle",
       "errors": [],
       "warnings": []
     },
     {
       "policy": "backend_invocation",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "runtime_reconciler",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "project_execution_boundary",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "deployment_worker",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "policy": "build_result",
       "errors": [],
       "warnings": []
     },
@@ -825,6 +825,42 @@
       "context": {},
       "boundary": false,
       "actual": "allowed",
+      "passed": true,
+      "missing_context": [],
+      "boundary_details": null
+    },
+    {
+      "name": "controller cannot read task definitions account-wide",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:DescribeTaskDefinition",
+      "resource": "*",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
+      "passed": true,
+      "missing_context": [
+        "iam:PermissionsBoundary",
+        "ecs:cluster",
+        "iam:PassedToService"
+      ],
+      "boundary_details": null
+    },
+    {
+      "name": "controller cannot read platform task definitions",
+      "policies": [
+        "control_api",
+        "preview_runtime_control"
+      ],
+      "action": "ecs:DescribeTaskDefinition",
+      "resource": "arn:aws:ecs:us-east-1:750544086628:task-definition/livefolio-dev-platform:1",
+      "expected_allowed": false,
+      "context": {},
+      "boundary": false,
+      "actual": "implicitDeny",
       "passed": true,
       "missing_context": [],
       "boundary_details": null
@@ -2604,6 +2640,6 @@
       "boundary_details": null
     }
   ],
-  "passed": 137,
-  "total": 137
+  "passed": 139,
+  "total": 139
 }
