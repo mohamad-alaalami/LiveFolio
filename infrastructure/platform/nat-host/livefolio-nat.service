@@ -1,0 +1,14 @@
+[Unit]
+Description=LiveFolio NAT forwarding rules
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/livefolio-nat-setup.sh
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

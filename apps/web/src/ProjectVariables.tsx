@@ -46,7 +46,7 @@ export function ProjectVariables({ id, token }: { id: string; token: string }) {
         body: JSON.stringify({ environmentVariables: Object.fromEntries(rows.map(row => [row.name, row.value])) }),
       });
       if (!response.ok) throw new Error();
-      setNotice('Variables saved for the next Deploy or Redeploy.');
+      setNotice('Variables saved. They are applied the next time you publish.');
     } catch {
       setError('Could not save variables. Your edits are still here.');
     } finally {

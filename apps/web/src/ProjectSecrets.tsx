@@ -51,7 +51,7 @@ export function ProjectSecrets({ id, token }: { id: string; token: string }) {
       if (!response.ok) throw new Error();
       setRows(rows.map(row => ({ name: row.name, value: '' })));
       requestId.current = undefined;
-      setNotice('Secrets saved. Use Deploy or Redeploy to apply them.');
+      setNotice('Secrets saved. They are applied the next time you publish.');
     } catch {
       setError('Could not save secrets. You can retry without entering them again.');
     } finally { setBusy(false); }

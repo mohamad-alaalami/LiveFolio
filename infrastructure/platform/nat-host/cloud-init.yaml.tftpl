@@ -1,0 +1,22 @@
+#cloud-config
+# Rendered by Terraform (nat.tf). Contains no secret.
+write_files:
+  - path: /etc/livefolio/nat.conf
+    permissions: "0644"
+    content: |
+      APP_CIDRS="${app_cidrs}"
+  - path: /usr/local/bin/livefolio-nat-setup.sh
+    permissions: "0755"
+    encoding: b64
+    content: ${nat_script}
+  - path: /etc/systemd/system/livefolio-nat.service
+    permissions: "0644"
+    encoding: b64
+    content: ${nat_unit}
+
+# The Elastic IP is attached shortly after launch, so installation is retried.
+runcmd:
+  - [bash, -c, "for i in $(seq 1 30); do dnf install -y iptables-nft && break; sleep 10; done"]
+  - systemctl daemon-reload
+  - systemctl enable --now amazon-ssm-agent
+  - systemctl enable --now livefolio-nat.service

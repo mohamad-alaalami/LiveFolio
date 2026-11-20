@@ -19,8 +19,21 @@ aws_config = Config(connect_timeout=2, read_timeout=4, retries={"total_max_attem
 log_sources = {"platform": "MONITORING_PLATFORM_LOG_GROUP", "preview": "MONITORING_PREVIEW_OPERATIONS_LOG_GROUP"}
 
 
+class ManagedClient:
+    """boto3 clients are not context managers; this gives them the `with` form the readers use."""
+
+    def __init__(self, client):
+        self.client = client
+
+    def __enter__(self):
+        return self.client
+
+    def __exit__(self, *exc):
+        self.client.close()
+
+
 def monitoring_client(service):
-    return boto3.client(service, region_name=os.environ["MONITORING_AWS_REGION"], config=aws_config)
+    return ManagedClient(boto3.client(service, region_name=os.environ["MONITORING_AWS_REGION"], config=aws_config))
 
 
 def metric_query(key, namespace, name, dimension, value, period, statistic="Average"):

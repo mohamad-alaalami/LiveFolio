@@ -105,20 +105,7 @@ try {
   await page.getByLabel('Container port').fill('8000');
   await page.getByLabel('Health check path').fill('/health');
   await page.getByRole('button', { name: 'Save project' }).click();
-  await page.getByRole('button', { name: 'Deploy', exact: true }).click();
-  await page.getByText('Image ready', { exact: true }).waitFor();
-  await page.getByText('Configure variables', { exact: true }).click();
-  await page.getByRole('button', { name: 'Add secret', exact: true }).click();
-  await page.getByLabel('Secret name', { exact: true }).fill('DEMO_API_KEY');
-  await page.getByLabel('Secret value', { exact: true }).fill('browser-secret-value');
-  await page.getByRole('button', { name: 'Save secrets', exact: true }).click();
-  await page.getByText('Secrets saved. Use Deploy or Redeploy to apply them.', { exact: true }).waitFor();
-  assert.equal(await page.getByLabel('Secret value', { exact: true }).inputValue(), '');
-  await page.getByRole('button', { name: 'Redeploy', exact: true }).click();
-  await page.getByText('Queued', { exact: true }).waitFor();
-  await page.getByText('Image ready', { exact: true }).waitFor();
-  assert.deepEqual(await fetch(apiOrigin + '/__e2e/preview-counts').then(response => response.json()),
-    { builds: 1, configurationRedeploys: 1 });
+  await page.getByText('Built automatically when you publish', { exact: false }).waitFor();
   await page.getByRole('button', { name: 'Links', exact: true }).click();
   await page.getByLabel('Contact email').fill('invalid');
   await page.getByText('Fix invalid profile or link fields before publishing.').waitFor();
@@ -129,7 +116,25 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('button')]
     .some(button => button.textContent === 'Publish' && !button.disabled));
   await publish.click();
-  await page.getByRole('link', { name: 'Open public portfolio' }).waitFor();
+  // One Publish action: the build, the static files and the version switch happen in the background.
+  await page.getByRole('link', { name: 'Open public portfolio' }).waitFor({ timeout: 60000 });
+  assert.deepEqual(await fetch(apiOrigin + '/__e2e/preview-counts').then(response => response.json()),
+    { builds: 1, configurationRedeploys: 0 });
+  assert.equal((await fetch(apiOrigin + '/__e2e/static/a29-portfolio')).status, 200);
+
+  // Secrets are staged, then applied by the next Publish without rebuilding the image.
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await page.getByText('Configure variables', { exact: true }).click();
+  await page.getByRole('button', { name: 'Add secret', exact: true }).click();
+  await page.getByLabel('Secret name', { exact: true }).fill('DEMO_API_KEY');
+  await page.getByLabel('Secret value', { exact: true }).fill('browser-secret-value');
+  await page.getByRole('button', { name: 'Save secrets', exact: true }).click();
+  await page.getByText('Secrets saved. They are applied the next time you publish.', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('Secret value', { exact: true }).inputValue(), '');
+  await page.getByRole('button', { name: 'Publish changes', exact: true }).click();
+  await page.waitForFunction(() => document.body.textContent.includes('Published.'), undefined, { timeout: 60000 });
+  assert.deepEqual(await fetch(apiOrigin + '/__e2e/preview-counts').then(response => response.json()),
+    { builds: 1, configurationRedeploys: 1 });
 
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
   await page.getByLabel('Display name').fill('Still a private draft');

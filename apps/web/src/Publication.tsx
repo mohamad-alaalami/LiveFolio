@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { progressText } from './publishedData.js';
 
 const publicationPath = '/api/portfolio/publication';
 
@@ -7,30 +8,50 @@ export function publicPortfolioUrl(subdomain: string) {
   return suffix ? `https://${subdomain}.${suffix}/` : `/p/${subdomain}`;
 }
 
+type ProjectProgress = { name: string; state: string; reused: boolean; failure?: string | null };
+type Job = {
+  id: string;
+  state: 'PENDING' | 'BUILDING' | 'PUBLISHING' | 'SUCCEEDED' | 'FAILED' | 'SUPERSEDED';
+  failure?: string | null;
+  projects: ProjectProgress[];
+};
+type Status = { published: boolean; subdomain: string; canRollback: boolean; publishing: boolean; job: Job | null };
+
 export function PublicationControls({ token, pending, blocked }: { token: string; pending: boolean; blocked?: string }) {
-  const [state, setState] = useState<{ published: boolean; subdomain: string; canRollback: boolean }>();
+  const [state, setState] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const publishing = Boolean(state?.publishing);
 
   useEffect(() => {
+    // Check once, then again every 2 seconds while a publish is running.
     const controller = new AbortController();
-    fetch(publicationPath, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-      cache: 'no-store',
-    }).then(async response => {
-      if (!response.ok) throw new Error();
-      setState(await response.json());
-    }).catch(() => {
-      if (!controller.signal.aborted) setError('Could not check publication status.');
-    });
-    return () => controller.abort();
-  }, [token, attempt]);
+    const timer = window.setTimeout(() => {
+      fetch(publicationPath, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+        cache: 'no-store',
+      }).then(async response => {
+        if (!response.ok) throw new Error();
+        const next: Status = await response.json();
+        if (controller.signal.aborted) return;
+        setState(next);
+        if (next.publishing) setAttempt(value => value + 1); // check again in 2 seconds
+        else if (next.job?.state === 'SUCCEEDED') setNotice(current => current || 'Published.');
+      }).catch(() => {
+        if (!controller.signal.aborted) setError('Could not check publication status.');
+      });
+    }, state && publishing ? 2000 : 0);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [token, attempt, publishing]);
 
   async function change(action: 'publish' | 'unpublish' | 'rollback') {
-    if (!state || busy || (action === 'publish' && (pending || blocked))) return;
+    if (!state || busy || publishing || (action === 'publish' && (pending || blocked))) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -48,9 +69,17 @@ export function PublicationControls({ token, pending, blocked }: { token: string
           : 'Publication changes are unavailable while an admin has disabled this portfolio.');
         return;
       }
+      if (response.status === 422) {
+        const body = await response.json().catch(() => undefined);
+        const problems: string[] = body?.detail?.problems ?? [];
+        setError(['Fix these before publishing:', ...problems].join(' '));
+        return;
+      }
       if (!response.ok) throw new Error();
-      setState(method === 'DELETE' ? { ...state, published: false, canRollback: false } : await response.json());
-      if (action === 'rollback') setNotice('Previous version is live.');
+      if (action === 'unpublish') setState({ ...state, published: false, canRollback: false, publishing: false });
+      else setState(await response.json());
+      if (action === 'rollback') setNotice('Previous version restored. The public page updates within a minute.');
+      if (action === 'unpublish') setNotice('Unpublished. The public page goes offline within a minute.');
     } catch {
       setError('Could not update publication. Try again.');
     } finally {
@@ -58,20 +87,24 @@ export function PublicationControls({ token, pending, blocked }: { token: string
     }
   }
 
+  const failed = state?.job?.state === 'FAILED' && !publishing;
   const publicUrl = state && publicPortfolioUrl(state.subdomain);
   return <div className="record-actions">
     {state ? <>
-      <button type="button" className="button button-primary" disabled={busy || pending || Boolean(blocked)}
-        onClick={() => change('publish')}>{state.published ? 'Publish changes' : 'Publish'}</button>
+      <button type="button" className="button button-primary" disabled={busy || publishing || pending || Boolean(blocked)}
+        onClick={() => change('publish')}>{publishing ? 'Publishing…' : state.published ? 'Publish changes' : 'Publish'}</button>
       {state.published && <>
-        {state.canRollback && <button type="button" className="button button-outline" disabled={busy}
+        {state.canRollback && <button type="button" className="button button-outline" disabled={busy || publishing}
           onClick={() => change('rollback')}>Rollback</button>}
         <a href={publicUrl} target="_blank" rel="noreferrer">Open public portfolio</a>
-        <button type="button" className="button button-outline" disabled={busy}
+        <button type="button" className="button button-outline" disabled={busy || publishing}
           onClick={() => change('unpublish')}>Unpublish</button>
       </>}
-      <p role="status">{busy ? 'Updating publication…' : blocked || (pending ? 'Save draft changes before publishing.' :
-        notice || (state.published ? 'Published' : 'Unpublished'))}</p>
+      <p role="status">{busy ? 'Updating publication…' : publishing && state.job ? progressText(state.job)
+        : blocked || (pending ? 'Save draft changes before publishing.' :
+          notice || (state.published ? 'Published' : 'Unpublished'))}</p>
+      {failed && <p role="alert">{state.job?.failure || 'Publishing failed.'}{' '}
+        {state.published ? 'Your previous version is still live.' : 'Nothing has been published.'}</p>}
     </> : error ? <button type="button" onClick={() => {
       setError('');
       setAttempt(value => value + 1);

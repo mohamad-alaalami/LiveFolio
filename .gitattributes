@@ -1,0 +1,2 @@
+# Host scripts and units run on Linux: keep LF line endings on every platform.
+infrastructure/platform/backend-host/* text eol=lf

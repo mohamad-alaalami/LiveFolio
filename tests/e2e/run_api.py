@@ -52,6 +52,7 @@ def token(subject: str):
 
 
 failed_save = False
+published_dir = None
 
 
 @app.middleware("http")
@@ -66,6 +67,15 @@ async def fail_first_draft_save(request: Request, call_next):
 jobs = {}
 sessions = {}
 launches = set()
+
+
+@app.get("/__e2e/static/{subdomain}")
+def static_site(subdomain: str):
+    """The static file the worker wrote for a portfolio (served by the CDN in AWS)."""
+    path = Path(os.environ["PUBLISHED_DIR"]) / "published" / subdomain / "site.json"
+    if not path.is_file():
+        raise HTTPException(404)
+    return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
 
 
 @app.get("/__e2e/preview-counts")
@@ -126,6 +136,11 @@ project_secrets.preview_request = preview
 
 
 if __name__ == "__main__":
+    import tempfile
+
+    # Publishing runs in the API process's worker and writes static files to a temp directory.
+    os.environ["PUBLISHED_DIR"] = tempfile.mkdtemp(prefix="livefolio-published-")
+    os.environ["PUBLISH_WORKER_ENABLED"] = "true"
     database = os.environ["TEST_DATABASE_URL"]
     schema = "a29_test_" + uuid4().hex
     os.environ["DATABASE_URL"] = psycopg.conninfo.make_conninfo(database, options=f"-c search_path={schema}")

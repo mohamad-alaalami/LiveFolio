@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePublicPreview } from './PublicProjectPreview';
 import { PortfolioTemplate, type PortfolioContent } from './PortfolioTemplate';
+import { portfolioDataUrl } from './publishedData.js';
 
 export function publishedLabel(path: string, hostname: string, suffix = '') {
   const host = hostname.toLowerCase().replace(/\.$/, '');
@@ -12,6 +13,10 @@ export function publishedLabel(path: string, hostname: string, suffix = '') {
   if (candidate === null) return null;
   // An invalid public address still opens the unavailable page, without a lookup.
   return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(candidate) ? candidate : '';
+}
+
+function staticBase(): string {
+  return import.meta.env.VITE_PUBLISHED_BASE || '';
 }
 
 export function PublicPortfolio({ label }: { label: string }) {
@@ -26,11 +31,13 @@ export function PublicPortfolio({ label }: { label: string }) {
   useEffect(() => {
     if (!label) return;
     const controller = new AbortController();
-    fetch('/api/public/portfolios/' + encodeURIComponent(label), {
+    fetch(portfolioDataUrl(label, staticBase()), {
       signal: controller.signal,
-      cache: 'no-store',
+      // Static files are cached by the CDN; the API answer is never stored.
+      cache: staticBase() ? 'default' : 'no-store',
     }).then(async response => {
-      if (response.status === 404 || response.status === 422) {
+      // A missing or unpublished static file is a private-bucket 403 or 404.
+      if (response.status === 404 || response.status === 403 || response.status === 422) {
         if (!controller.signal.aborted) setError('unavailable');
         return;
       }
@@ -44,10 +51,10 @@ export function PublicPortfolio({ label }: { label: string }) {
   }, [label, attempt]);
 
   return <main id="main" className="shell public-portfolio">
-    {content ? <PortfolioTemplate content={content} projectAction={project => project.canLaunch && (
+    {content ? <PortfolioTemplate content={content} projectAction={project => project.canLaunch ? (
       <button type="button" className="button button-primary" onClick={() => preview.open(project)}
         aria-label={`Launch ${project.name || 'project'}`}>Launch</button>
-    )} /> : unavailable ? (
+    ) : null} /> : unavailable ? (
       <h1>This portfolio is unavailable.</h1>
     ) : error ? <>
       <p role="alert">{error}</p>

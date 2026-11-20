@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { adminSection } from './adminNavigation.js';
+import { adminSection, safeReturnPath } from './adminNavigation.js';
 import { authConfig, beginAuth, finishAuth, logoutUrl } from './auth.js';
 
 const returnPathKey = 'livefolio.auth.admin-return';
@@ -20,7 +20,7 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
     if (processing.current || (!query.has('code') && !query.has('error'))) return;
     processing.current = true;
     const settings = config();
-    const returnPath = sessionStorage.getItem(returnPathKey);
+    const returnPath = safeReturnPath(sessionStorage.getItem(returnPathKey));
     sessionStorage.removeItem(returnPathKey);
     window.history.replaceState(null, '', window.location.pathname + window.location.hash);
     if (!settings) {
@@ -31,10 +31,10 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
     finishAuth(settings, query, sessionStorage, fetch)
       .then(result => {
         setSession(result);
-        if (returnPath && adminSection(returnPath)) navigate(returnPath, true);
+        if (returnPath) navigate(returnPath, true);
         else if (result.role === 'admin') navigate('/admin', true);
       }, () => {
-        if (returnPath && adminSection(returnPath)) navigate(returnPath, true);
+        if (returnPath) navigate(returnPath, true);
         setMessage('Sign-in could not be completed. Please try again.');
       })
       .finally(() => setBusy(false));
@@ -59,7 +59,8 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
     try {
       const url = await beginAuth(settings, action, sessionStorage);
       const path = window.location.pathname;
-      if (action === 'login' && adminSection(path)) sessionStorage.setItem(returnPathKey, path);
+      const returnPath = safeReturnPath(path);
+      if (action === 'login' && returnPath) sessionStorage.setItem(returnPathKey, returnPath);
       else sessionStorage.removeItem(returnPathKey);
       window.location.assign(url);
     } catch {

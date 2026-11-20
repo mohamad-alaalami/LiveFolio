@@ -113,3 +113,199 @@ variable "additional_callback_urls" {
     error_message = "Each URL must start with https:// (or http://localhost or http://127.0.0.1), end with /, and contain no wildcard, query or fragment."
   }
 }
+
+# --- Backend hosting (RDS PostgreSQL, ECR, EC2). Costs are estimated in
+# docs/backend-deployment.md.
+
+variable "db_instance_class" {
+  description = "RDS instance class. db.t4g.micro is the smallest class that supports PostgreSQL 17."
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "db_engine_version" {
+  description = "PostgreSQL major version. CI and local tests use 17 (docs/environment-manifest.md)."
+  type        = string
+  default     = "17"
+
+  validation {
+    condition     = can(regex("^[0-9]+(\\.[0-9]+)?$", var.db_engine_version))
+    error_message = "db_engine_version must look like 17 or 17.5."
+  }
+}
+
+variable "db_allocated_storage_gb" {
+  description = "Initial gp3 storage in GiB."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.db_allocated_storage_gb >= 20 && var.db_allocated_storage_gb <= 100
+    error_message = "db_allocated_storage_gb must be between 20 and 100."
+  }
+}
+
+variable "db_max_allocated_storage_gb" {
+  description = "Upper limit for automatic storage growth, a cost ceiling."
+  type        = number
+  default     = 50
+
+  validation {
+    condition     = var.db_max_allocated_storage_gb >= 20 && var.db_max_allocated_storage_gb <= 200
+    error_message = "db_max_allocated_storage_gb must be between 20 and 200."
+  }
+}
+
+variable "db_backup_retention_days" {
+  description = "Days of automated backups (point-in-time recovery). Backup storage up to the database size is not billed."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.db_backup_retention_days >= 1 && var.db_backup_retention_days <= 35
+    error_message = "db_backup_retention_days must be between 1 and 35."
+  }
+}
+
+variable "db_deletion_protection" {
+  description = "Refuse to delete the database through the API or Terraform until this is turned off."
+  type        = bool
+  default     = true
+}
+
+variable "backend_instance_type" {
+  description = "EC2 instance type for the backend. x86_64 so images built on a standard laptop run unchanged."
+  type        = string
+  default     = "t3.small"
+
+  validation {
+    condition     = can(regex("^t3\\.", var.backend_instance_type))
+    error_message = "Use a t3 (x86_64) instance type; the deploy script builds linux/amd64 images."
+  }
+}
+
+variable "backend_root_volume_gb" {
+  description = "Size of the encrypted gp3 root volume in GiB."
+  type        = number
+  default     = 20
+}
+
+variable "backend_log_retention_days" {
+  description = "Retention of the backend CloudWatch log group."
+  type        = number
+  default     = 30
+}
+
+variable "preview_api_id" {
+  description = "API Gateway ID of the preview control API, owned by the preview stack. Leave empty until it is deployed and approved: the backend role then gets no execute-api permission."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.preview_api_id == "" || can(regex("^[a-z0-9]{8,12}$", var.preview_api_id))
+    error_message = "preview_api_id must be empty or an API Gateway ID."
+  }
+}
+
+variable "preview_api_stage" {
+  description = "Stage of the preview control API."
+  type        = string
+  default     = "dev"
+}
+
+variable "preview_api_routes" {
+  description = "METHOD/path routes the backend may invoke (execute-api resource suffixes). The default is the route list in docs/contracts/preview-backend-invocation-policy.json on the preview branch (HJ, not merged). Narrow it to the routes the deployed backend actually calls."
+  type        = list(string)
+  default = [
+    "DELETE/v1/portfolios/*/visitor-sessions/*",
+    "GET/v1/deployments/*",
+    "GET/v1/previews/*",
+    "GET/v1/project-domains/*",
+    "GET/v1/runtime-policy",
+    "POST/v1/deployments",
+    "POST/v1/portfolio-visits",
+    "POST/v1/previews/start",
+    "POST/v1/previews/stop",
+    "POST/v1/project-domains/*/retire",
+    "POST/v1/projects/*/redeploy",
+    "POST/v1/projects/*/secrets/retention",
+    "PUT/v1/projects/*/secrets",
+    "PUT/v1/runtime-policy",
+    "PUT/v1/visitor-sessions/heartbeat",
+  ]
+}
+
+variable "preview_sync_enabled" {
+  description = "Value of PREVIEW_SYNC_ENABLED for the backend. Only meaningful once the preview integration code (migration 0006_preview_sync) is merged into main."
+  type        = bool
+  default     = false
+}
+
+variable "preview_cluster_name" {
+  description = "Preview ECS cluster name for MONITORING_PREVIEW_CLUSTER_NAME. Empty until the preview stack publishes it."
+  type        = string
+  default     = ""
+}
+
+variable "preview_operations_log_group" {
+  description = "Preview control-plane log group read by the admin monitoring page (MONITORING_PREVIEW_OPERATIONS_LOG_GROUP), for example /livefolio/dev/control-api. Setting it opens read-only log access to that one group: the permissions boundary gets a read-only carve-out and the backend role gets FilterLogEvents on it. Empty keeps the boundary's full denial."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.preview_operations_log_group == "" || can(regex("^/livefolio/[a-z0-9-]+/control-api$", var.preview_operations_log_group))
+    error_message = "preview_operations_log_group must be empty or /livefolio/<environment>/control-api."
+  }
+}
+
+variable "preview_task_log_group" {
+  description = "Preview container log group read by the admin project diagnostics page (MONITORING_PREVIEW_TASK_LOG_GROUP), for example /livefolio/dev/preview-tasks. Same effect as preview_operations_log_group for that one group. Empty keeps the boundary's full denial."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.preview_task_log_group == "" || can(regex("^/livefolio/[a-z0-9-]+/preview-tasks$", var.preview_task_log_group))
+    error_message = "preview_task_log_group must be empty or /livefolio/<environment>/preview-tasks."
+  }
+}
+
+variable "reserved_portfolio_subdomains" {
+  description = "RESERVED_PORTFOLIO_SUBDOMAINS: hostnames users may not claim (proposed list; final list is set with DNS, I04)."
+  type        = string
+  default     = "www,api,app,admin,auth,preview"
+}
+
+# --- Site delivery and alarms ---
+
+variable "cloudfront_price_class" {
+  description = "CloudFront price class. PriceClass_100 serves North America and Europe, the cheapest."
+  type        = string
+  default     = "PriceClass_100"
+
+  validation {
+    condition     = contains(["PriceClass_100", "PriceClass_200", "PriceClass_All"], var.cloudfront_price_class)
+    error_message = "Use PriceClass_100, PriceClass_200 or PriceClass_All."
+  }
+}
+
+variable "alarm_email" {
+  description = "Email address that receives alarm notifications. Empty creates the alarm topic with no subscriber: alarms still change state in the console but nobody is told. The subscription must be confirmed from the email."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.alarm_email == "" || can(regex("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$", var.alarm_email))
+    error_message = "alarm_email must be empty or an email address."
+  }
+}
+
+variable "nat_instance_type" {
+  description = "NAT instance type (arm64). t4g.nano is enough for one backend; the CPU-credit alarm says when it is not."
+  type        = string
+  default     = "t4g.nano"
+
+  validation {
+    condition     = can(regex("^t4g[.]", var.nat_instance_type))
+    error_message = "Use a t4g (arm64) instance type: the NAT image is built for arm64."
+  }
+}

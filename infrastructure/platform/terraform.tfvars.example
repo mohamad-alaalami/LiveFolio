@@ -3,3 +3,15 @@ aws_account_id = "000000000000"
 environment    = "dev" # dev | staging | prod
 # aws_region   = "us-east-1"  # fixed; shown for clarity only
 # owner        = "HasanDokmak"
+
+# --- Backend hosting. All optional; defaults are in variables.tf. ---
+# Preview control API (owned by the preview stack). Leave unset until it is deployed:
+# the backend role then gets no execute-api permission and the admin preview pages answer 503.
+# preview_api_id       = "abcdefghij"
+# preview_api_stage    = "dev"
+# preview_cluster_name = "livefolio-dev-previews"
+# Read-only admin access to two of the preview stack's log groups (see docs/backend-deployment.md):
+# preview_operations_log_group = "/livefolio/dev/control-api"
+# preview_task_log_group       = "/livefolio/dev/preview-tasks"
+# preview_sync_enabled = true   # only once migration 0006_preview_sync is in the deployed image
+# alarm_email          = "ops@example.com"

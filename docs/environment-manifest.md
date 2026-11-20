@@ -8,6 +8,8 @@
 > `0006_preview_sync`; it defaults false for local development. The older
 > "missing preview API" entries below describe the pre-integration baseline.
 
+> **Publishing update, 2026-11-19:** the owner has one Publish action. It builds only the live projects whose settings changed (through the preview service), writes the portfolio as static files (`published/<name>/site.json` and media) to a private S3 bucket, and switches the live version only when every step succeeded. Visitors read those files through CloudFront; the backend serves only the owner's screens and live-project control. New variables: `PUBLISH_WORKER_ENABLED`, `PUBLISHED_BUCKET`, `PUBLISHED_DIR` (local only), `PUBLISHED_DISTRIBUTION_ID` (backend) and `VITE_PUBLISHED_BASE` (frontend build, `/published` in AWS). The design, costs and deployment steps are in [infrastructure/platform/docs/backend-deployment.md](../infrastructure/platform/docs/backend-deployment.md).
+
 > **Status: review required.** Implements [P07 (#7)](https://github.com/mohamad-alaalami/LiveFolio/issues/7). Per CONTRACTS.md §7 this manifest needs approval from Hasan Haidar and Mohamad Al Aalami before automation depends on it. It was generated from the code on `main` at commit `d779f10` (through A29) and records what the code does today. It changes no contract.
 
 **Evidence levels**
@@ -101,3 +103,13 @@ python -m unittest discover -s infrastructure/platform/tests
 ```
 
 The first fails if the code reads a variable that `.env.example` lacks, if `.env.example` lists one no code reads, if a secret-like value is not an obvious placeholder, or if the Dockerfile port differs from `8000`.
+
+### Admin preview diagnostics, 2026-11-19
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `MONITORING_PREVIEW_TASK_LOG_GROUP` | `preview_diagnostics.py` | The preview container log group (`/livefolio/dev/preview-tasks`). Admin-only `GET /api/admin/monitoring/projects/{id}/logs` reads one project's streams (`project/<id>/`) from it: at most 180 minutes, 200 lines, 400 characters per line, 40,000 characters in all, 3 pages, 20 requests a minute per process. Likely secrets are masked (best effort). Nothing is copied to PostgreSQL or S3. Without it the page answers "not configured". |
+| `MONITORING_PREVIEW_OPERATIONS_LOG_GROUP` | `monitoring.py` | Set to `/livefolio/dev/control-api` in the dev deployment. Structured error records only; whether the preview service emits them is not yet verified. |
+
+The instance role gets `logs:FilterLogEvents` on exactly these two groups. The permissions boundary carries a read-only carve-out for them (see `infrastructure/platform/docs/backend-deployment.md`).
+

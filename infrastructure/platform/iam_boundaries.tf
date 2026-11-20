@@ -27,16 +27,58 @@ data "aws_iam_policy_document" "platform_boundary" {
     resources = ["*"]
   }
 
-  statement {
-    sid       = "DenyPreviewTaggedResources"
-    effect    = "Deny"
-    actions   = ["*"]
-    resources = ["*"]
+  # Everything tagged Workstream=Previews is denied, except that the log groups the admin
+  # monitoring pages read (local.preview_readable_log_groups, empty by default) may be READ.
+  # The carve-out cannot write, delete or change them, and the backend's identity policy
+  # still has to grant each read separately.
+  dynamic "statement" {
+    for_each = length(local.preview_readable_log_arns) == 0 ? [1] : []
 
-    condition {
-      test     = "StringEqualsIgnoreCase"
-      variable = "aws:ResourceTag/Workstream"
-      values   = [local.preview_workstream_tag]
+    content {
+      sid       = "DenyPreviewTaggedResources"
+      effect    = "Deny"
+      actions   = ["*"]
+      resources = ["*"]
+
+      condition {
+        test     = "StringEqualsIgnoreCase"
+        variable = "aws:ResourceTag/Workstream"
+        values   = [local.preview_workstream_tag]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = length(local.preview_readable_log_arns) == 0 ? [] : [1]
+
+    content {
+      sid           = "DenyPreviewTaggedResourcesExceptReadableLogs"
+      effect        = "Deny"
+      actions       = ["*"]
+      not_resources = local.preview_readable_log_arns
+
+      condition {
+        test     = "StringEqualsIgnoreCase"
+        variable = "aws:ResourceTag/Workstream"
+        values   = [local.preview_workstream_tag]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = length(local.preview_readable_log_arns) == 0 ? [] : [1]
+
+    content {
+      sid         = "DenyPreviewTaggedLogsExceptReads"
+      effect      = "Deny"
+      not_actions = local.preview_log_read_actions
+      resources   = local.preview_readable_log_arns
+
+      condition {
+        test     = "StringEqualsIgnoreCase"
+        variable = "aws:ResourceTag/Workstream"
+        values   = [local.preview_workstream_tag]
+      }
     }
   }
 
@@ -68,11 +110,35 @@ data "aws_iam_policy_document" "platform_boundary" {
       "arn:aws:codebuild:*:*:project/${local.preview_name_pattern}",
       "arn:aws:dynamodb:*:*:table/${local.preview_name_pattern}",
       "arn:aws:logs:*:*:log-group:${local.preview_name_pattern}",
-      "arn:aws:logs:*:*:log-group:${local.preview_log_group_pattern}",
       "arn:aws:iam::*:role/${local.preview_name_pattern}",
       "arn:aws:iam::*:policy/${local.preview_name_pattern}",
       "arn:aws:ssm:*:*:parameter${local.preview_ssm_pattern}",
     ]
+  }
+
+  # Preview log groups by name pattern. Fully denied, except that the configured readable groups
+  # allow read actions only (the same list as above; reads of other groups stay denied by the
+  # tag statement and by the identity policy, which names the groups exactly).
+  dynamic "statement" {
+    for_each = length(local.preview_readable_log_arns) == 0 ? [1] : []
+
+    content {
+      sid       = "DenyPreviewLogGroups"
+      effect    = "Deny"
+      actions   = ["*"]
+      resources = ["arn:aws:logs:*:*:log-group:${local.preview_log_group_pattern}"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = length(local.preview_readable_log_arns) == 0 ? [] : [1]
+
+    content {
+      sid         = "DenyPreviewLogGroupsExceptReads"
+      effect      = "Deny"
+      not_actions = local.preview_log_read_actions
+      resources   = ["arn:aws:logs:*:*:log-group:${local.preview_log_group_pattern}"]
+    }
   }
 
   statement {

@@ -1,5 +1,5 @@
+import { ProjectDiagnostics } from './ProjectDiagnostics';
 import { ProjectVariables } from './ProjectVariables';
-import { ProjectDeployment } from './ProjectDeployment';
 import React, { useEffect, useRef, useState } from 'react';
 import { ImageUpload, useImageAsset } from './ImageAsset';
 
@@ -176,7 +176,8 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
         <button type="button" disabled={busy} onClick={() => open(item)} aria-label={`Edit ${item.name || 'untitled project'}`}>Edit</button>
         {!selected && item.kind === 'live' && accessToken &&
           <>
-            <ProjectDeployment id={item.id} token={accessToken} />
+            <p className="project-deployment-note">Built automatically when you publish, only if its settings changed.</p>
+            <ProjectDiagnostics id={item.id} token={accessToken} />
             <details className="project-deployment">
               <summary>Configure variables</summary>
               <ProjectVariables id={item.id} token={accessToken} />
