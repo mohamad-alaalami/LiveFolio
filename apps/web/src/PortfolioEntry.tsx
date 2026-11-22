@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { PortfolioBuilder } from './PortfolioBuilder';
+import { publicPortfolioUrl } from './Publication';
+import { Icon } from './ui/Icon';
+
+const subdomainPattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 type Portfolio = { id: string; subdomain: string };
 
@@ -8,6 +12,7 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
   const [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
+  const [name, setName] = useState('');
 
   useEffect(() => {
     const request = new AbortController();
@@ -49,26 +54,59 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
     }
   }
 
+  const domain = import.meta.env.VITE_PORTFOLIO_DOMAIN;
+  const valid = subdomainPattern.test(name);
+
   return (
-    <main id="main" className={portfolio ? "portfolio-entry portfolio-entry-builder" : "shell portfolio-entry"}>
+    <main id="main" className={portfolio ? 'lf-surface lf-entry lf-entry--studio' : 'lf-surface lf-entry'}>
       {portfolio ? (
         <PortfolioBuilder key={portfolio.id} subdomain={portfolio.subdomain} accessToken={accessToken} />
       ) : portfolio === null ? (
-        <section>
-          <h1>Create your portfolio</h1>
-          <form onSubmit={create}>
-            <label htmlFor="subdomain">Portfolio address name</label>
-            <input id="subdomain" name="subdomain" pattern={"[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?"} maxLength={63} required aria-describedby="subdomain-hint" />
-            <p id="subdomain-hint">Use lowercase letters, numbers, and hyphens. Start and end with a letter or number.</p>
-            <button className="button button-primary" disabled={saving}>{saving ? 'Creating…' : 'Create portfolio'}</button>
+        <section className="lf-claim" aria-labelledby="claim-title">
+          <div className="lf-claim-copy">
+            <h1 id="claim-title" className="lf-claim-title">Create your portfolio</h1>
+            <p>Choose the address people will use to find your work. Your portfolio stays a private draft until you publish it.</p>
+          </div>
+          <form className="lf-claim-form" onSubmit={create}>
+            <label className="lf-label" htmlFor="subdomain">Portfolio address name</label>
+            <div className="lf-address-field" data-valid={valid}>
+              {!domain && <span className="lf-address-affix" aria-hidden="true">/p/</span>}
+              <input id="subdomain" name="subdomain" className="lf-address-input" pattern={"[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?"}
+                maxLength={63} required aria-describedby="subdomain-hint" autoComplete="off" autoCapitalize="none"
+                spellCheck={false} placeholder="your-name" value={name} onChange={event => setName(event.target.value)} />
+              {domain && <span className="lf-address-affix" aria-hidden="true">.{domain}</span>}
+            </div>
+            <p id="subdomain-hint" className="lf-hint">Use lowercase letters, numbers, and hyphens. Start and end with a letter or number.</p>
+            <p className="lf-claim-preview" aria-live="polite">
+              {valid ? <><Icon name="check" />Your portfolio will be at <span className="lf-code">{publicPortfolioUrl(name).replace(/^https?:\/\//, '').replace(/\/$/, '')}</span></>
+                : name ? <><Icon name="edit" />That name can’t be used as an address yet. Check the rules above.</>
+                  : null}
+            </p>
+            <button className="lf-btn lf-btn--primary lf-btn--lg" disabled={saving} aria-busy={saving}>{saving ? 'Creating…' : 'Create portfolio'}</button>
+            {message && <p role="alert" className="lf-error"><Icon name="alert" />{message}</p>}
           </form>
         </section>
       ) : message ? (
-        <button className="button button-outline" onClick={() => { setMessage(''); setAttempt(attempt + 1); }}>Try again</button>
+        <section className="lf-entry-state">
+          <div className="lf-callout" data-tone="danger">
+            <Icon name="alert" />
+            <div className="lf-callout-body">
+              <p role="alert">{message}</p>
+              <button className="lf-btn lf-btn--secondary lf-btn--sm" onClick={() => { setMessage(''); setAttempt(attempt + 1); }}>Try again</button>
+            </div>
+          </div>
+        </section>
       ) : (
-        <p role="status">Loading your portfolio…</p>
+        <section className="lf-entry-state lf-entry-loading">
+          <div className="lf-entry-skeleton" aria-hidden="true">
+            <span className="lf-skeleton" />
+            <span className="lf-skeleton" />
+            <span className="lf-skeleton" />
+          </div>
+          <p role="status" className="lf-sync-line"><span className="lf-signal-dot" data-active="true" />Loading your portfolio…</p>
+        </section>
       )}
-      {message && <p role="alert">{message}</p>}
+      {message && portfolio && <p role="alert" className="lf-error">{message}</p>}
     </main>
   );
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { portraitError } from './personalFields.js';
+import { Icon } from './ui/Icon';
 
 export function useImageAsset(path: string, accessToken?: string, loadExisting = true) {
   const [url, setUrl] = useState('');
@@ -63,25 +64,37 @@ export function useImageAsset(path: string, accessToken?: string, loadExisting =
   return { url, error, busy, update };
 }
 
-export function ImageUpload({ label, asset }: {
-  label: string; asset: ReturnType<typeof useImageAsset>;
+export function ImageUpload({ label, asset, shape = 'wide' }: {
+  label: string; asset: ReturnType<typeof useImageAsset>; shape?: 'circle' | 'wide';
 }) {
   const hint = React.useId();
 
-  return <div className="image-upload">
-    <label>{label}
-      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={asset.busy}
-        aria-describedby={hint}
-        onChange={event => {
-          const file = event.target.files?.[0];
-          event.target.value = '';
-          if (file) void asset.update(file);
-        }} />
-    </label>
-    <p id={hint}>JPEG, PNG, or WebP. Up to 5 MiB.</p>
-    {asset.busy && <p role="status">Updating image…</p>}
-    {asset.error && <p className="field-error" role="alert">{asset.error}</p>}
-    {asset.url && <button type="button" className="button button-outline" disabled={asset.busy}
-      onClick={() => asset.update()}>Remove image</button>}
+  return <div className="lf-media-slot" data-shape={shape}>
+    <div className="lf-media-preview" data-busy={asset.busy}>
+      {asset.url ? <img src={asset.url} alt="" width={shape === 'circle' ? 88 : 132} height={shape === 'circle' ? 88 : 83} /> : <Icon name={shape === 'circle' ? 'profile' : 'image'} size={24} />}
+    </div>
+    <div className="lf-media-body">
+      <div className="lf-media-actions">
+        <label className="lf-btn lf-btn--secondary lf-btn--sm lf-file">
+          <Icon name="upload" size={14} />{label}
+          <input type="file" accept="image/jpeg,image/png,image/webp" disabled={asset.busy}
+            aria-describedby={hint}
+            onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void asset.update(file);
+            }} />
+        </label>
+        {asset.url && <button type="button" className="lf-btn lf-btn--danger lf-btn--sm" disabled={asset.busy}
+          onClick={() => asset.update()}>Remove image</button>}
+      </div>
+      <p id={hint} className="lf-hint">JPEG, PNG, or WebP. Up to 5 MiB.</p>
+      <div className="lf-sync">
+        <p role="status" className="lf-sync-line">
+          {asset.busy && <><span className="lf-signal-dot" data-active="true" />Updating image…</>}
+        </p>
+      </div>
+      {asset.error && <p className="lf-error" role="alert"><Icon name="alert" />{asset.error}</p>}
+    </div>
   </div>;
 }

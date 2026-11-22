@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useEffectEvent, useState } from 'react';
+import { Icon } from './ui/Icon';
 
 type Deployment = {
   state: 'SUBMITTING' | 'QUEUED' | 'VALIDATING' | 'BUILDING' | 'IMAGE_READY' | 'FAILED' | null;
@@ -14,6 +15,15 @@ const labels = {
   FAILED: 'Build failed',
 };
 
+// Visual pipeline steps. Labels deliberately differ from the status text so the
+// status line stays the single source of truth for assistive technology.
+const steps = [
+  { state: 'QUEUED', label: 'Queue' },
+  { state: 'VALIDATING', label: 'Validate' },
+  { state: 'BUILDING', label: 'Build' },
+  { state: 'IMAGE_READY', label: 'Ready' },
+] as const;
+
 async function deploymentRequest(path: string, token: string, method: 'GET' | 'POST', signal?: AbortSignal) {
   const response = await fetch(path, {
     method, signal, cache: 'no-store', headers: { Authorization: `Bearer ${token}` },
@@ -22,7 +32,15 @@ async function deploymentRequest(path: string, token: string, method: 'GET' | 'P
   return await response.json() as Deployment;
 }
 
-export function ProjectDeployment({ id, token }: { id: string; token: string }) {
+function stepProgress(state: Deployment['state'], index: number) {
+  const current = steps.findIndex(step => step.state === state);
+  if (state === 'IMAGE_READY') return 'done';
+  if (state === 'FAILED') return 'failed';
+  if (current === -1) return 'todo';
+  return index < current ? 'done' : index === current ? 'active' : 'todo';
+}
+
+export function ProjectDeployment({ id, token, onDeployed }: { id: string; token: string; onDeployed?: () => void }) {
   const path = `/api/portfolio/projects/${id}/deployment`;
   const [deployment, setDeployment] = useState<Deployment>();
   const [error, setError] = useState('');
@@ -47,6 +65,14 @@ export function ProjectDeployment({ id, token }: { id: string; token: string }) 
     };
   }, [path, token, deployment, running, busy, error, attempt]);
 
+  // Lets the studio's guidance know a build succeeded, without re-running
+  // when the parent passes a new callback.
+  const notifyDeployed = useEffectEvent(() => onDeployed?.());
+  const deployed = Boolean(deployment?.hasDeployment);
+  useEffect(() => {
+    if (deployed) notifyDeployed();
+  }, [deployed]);
+
   async function deploy() {
     setBusy(true);
     setError('');
@@ -60,19 +86,40 @@ export function ProjectDeployment({ id, token }: { id: string; token: string }) 
     }
   }
 
-  return <div className="project-deployment">
-    <p role="status">{busy ? 'Submitting build…' : deployment?.state
-      ? labels[deployment.state] : deployment ? 'No build requested' : 'Checking deployment…'}</p>
+  const state = deployment?.state ?? null;
+  return <div className="lf-pipeline" data-state={busy ? 'SUBMITTING' : state ?? 'NONE'} data-running={running || busy}>
+    <div className="lf-pipeline-head">
+      <span className="lf-pipeline-title"><Icon name="container" />Live build</span>
+      <p role="status" className="lf-pipeline-status">{busy ? 'Submitting build…' : deployment?.state
+        ? labels[deployment.state] : deployment ? 'No build requested' : 'Checking deployment…'}</p>
+    </div>
+    <ol className="lf-pipeline-track" aria-hidden="true">
+      {steps.map((step, index) => (
+        <li key={step.state} data-progress={stepProgress(state, index)}>
+          <span className="lf-pipeline-node">
+            {stepProgress(state, index) === 'done' && <Icon name="check" size={11} />}
+          </span>
+          <span className="lf-pipeline-label">{step.label}</span>
+        </li>
+      ))}
+    </ol>
     {deployment?.state === 'FAILED' && deployment.hasDeployment &&
-      <p>The last working image is still available.</p>}
-    {error && <><p role="alert">{error}</p>
-      <button type="button" onClick={() => {
-        setDeployment(undefined);
-        setError('');
-        setAttempt(value => value + 1);
-      }}>Check status again</button></>}
-    {deployment && !running && !error && <button type="button" className="button button-outline"
-      disabled={busy} onClick={deploy}>{deployment.state === 'SUBMITTING' ? 'Retry submission'
-        : deployment.hasDeployment ? 'Redeploy' : 'Deploy'}</button>}
+      <p className="lf-hint">The last working image is still available.</p>}
+    {error && <div className="lf-callout" data-tone="danger">
+      <Icon name="alert" />
+      <div className="lf-callout-body">
+        <p role="alert">{error}</p>
+        <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={() => {
+          setDeployment(undefined);
+          setError('');
+          setAttempt(value => value + 1);
+        }}>Check status again</button>
+      </div>
+    </div>}
+    {deployment && !running && !error && <div className="lf-pipeline-actions">
+      <button type="button" className={deployment.hasDeployment ? 'lf-btn lf-btn--secondary lf-btn--sm' : 'lf-btn lf-btn--primary lf-btn--sm'}
+        disabled={busy} aria-busy={busy} onClick={deploy}>{deployment.state === 'SUBMITTING' ? 'Retry submission'
+          : deployment.hasDeployment ? 'Redeploy' : 'Deploy'}</button>
+    </div>}
   </div>;
 }

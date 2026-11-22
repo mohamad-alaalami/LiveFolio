@@ -1,0 +1,103 @@
+/* App header and footer: shared chrome for landing, studio and admin routes. */
+.lf-header {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-s-6);
+  min-height: 72px;
+  padding: var(--lf-s-3) clamp(16px, 4vw, 56px);
+  font-family: var(--lf-font-ui);
+  font-size: var(--lf-t-15);
+  line-height: 1.4;
+  color: var(--lf-text);
+  background: var(--lf-studio);
+}
+.lf-header--app {
+  min-height: var(--lf-header-h);
+  height: var(--lf-header-h);
+  padding-block: 0;
+  background: var(--lf-paper);
+  border-bottom: 1px solid var(--lf-line);
+}
+
+.lf-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--lf-ink);
+  font-family: var(--lf-font-display);
+  font-stretch: 88%;
+  font-weight: 700;
+  font-size: 1.3125rem;
+  letter-spacing: -.02em;
+  text-decoration: none;
+}
+.lf-header--app .lf-wordmark { font-size: 1.125rem; }
+.lf-header--app .lf-brand-mark { width: 24px; height: 24px; }
+.lf-wordmark--quiet { font-size: var(--lf-t-16); }
+
+.lf-site-nav { display: flex; gap: var(--lf-s-1); margin-left: auto; }
+.lf-site-nav a {
+  padding: var(--lf-s-2) var(--lf-s-3);
+  border-radius: 8px;
+  color: var(--lf-text-2);
+  font-size: var(--lf-t-14);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--lf-dur-1) var(--lf-ease), color var(--lf-dur-1) var(--lf-ease);
+}
+.lf-site-nav a:hover { color: var(--lf-text); background: rgb(37 21 52 / .06); }
+
+.lf-header-actions { display: flex; align-items: center; gap: var(--lf-s-2); margin-left: auto; }
+.lf-site-nav + .lf-header-actions { margin-left: var(--lf-s-2); }
+
+.lf-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--lf-r-pill);
+  background: var(--lf-studio);
+  color: var(--lf-text-2);
+  font-size: var(--lf-t-13);
+  font-weight: 600;
+}
+
+.lf-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--lf-s-4);
+  padding: var(--lf-s-8) clamp(16px, 4vw, 56px);
+  background: var(--lf-ink);
+  color: rgb(255 255 255 / .72);
+  font-family: var(--lf-font-ui);
+  font-size: var(--lf-t-14);
+}
+.lf-footer .lf-wordmark { color: #fff; }
+.lf-footer--app { background: transparent; color: var(--lf-text-2); border-top: 1px solid var(--lf-line); }
+.lf-footer--app .lf-wordmark { color: var(--lf-ink); }
+.lf-footer-links { display: flex; flex-wrap: wrap; gap: var(--lf-s-1); }
+.lf-footer-link {
+  padding: var(--lf-s-2) var(--lf-s-3);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.lf-footer-link:hover { color: #fff; background: rgb(255 255 255 / .08); }
+.lf-footer--app .lf-footer-link:hover { color: var(--lf-ink); background: rgb(37 21 52 / .06); }
+
+@media (max-width: 680px) {
+  .lf-site-nav { display: none; }
+  .lf-header { gap: var(--lf-s-3); }
+}
+@media (max-width: 420px) {
+  .lf-role { display: none; }
+  .lf-header .lf-btn { padding-inline: var(--lf-s-3); }
+}
