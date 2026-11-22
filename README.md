@@ -191,8 +191,11 @@ Vite proxies `/api/session` locally. The production frontend origin must route
 caching disabled. Confirm this route with Dokmak before release.
 
 The hosted screens process passwords and confirmation codes. The browser
-keeps the access token only in memory and clears the session on logout,
-expiration, or a page reload. The backend verifies the token before returning
+keeps the verified session for the current tab in `sessionStorage`, so a page
+reload keeps the user signed in and on the same page (the editor section is in
+the URL as `?section=`). The session is cleared on logout, on expiration, or
+when the tab closes, is never shared with other tabs, and a restored session
+is re-checked with `/api/session` before it is used. The backend verifies the token before returning
 the session role. With the development pool configured, verify signup, email
 confirmation, login, wrong password, reset, logout, and developer/admin roles
 with test accounts. Local automated tests use simulated Cognito responses.

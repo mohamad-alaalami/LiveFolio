@@ -6,6 +6,12 @@ export const sections = [
 
 export type Section = typeof sections[number];
 
+// The open section lives in the URL (?section=projects) so a reload returns to it.
+export function sectionFromSearch(search: string): Section {
+  const value = new URLSearchParams(search).get('section')?.toLowerCase();
+  return sections.find(item => item.toLowerCase() === value) ?? 'Profile';
+}
+
 // The studio groups sections by the story they tell rather than résumé order.
 export const sectionGroups: { label: string; items: Section[] }[] = [
   { label: 'Identity', items: ['Profile', 'About', 'Links'] },

@@ -8,7 +8,7 @@ import { useDraftAutosave } from './useDraftAutosave';
 import { usePersonalDraft } from './usePersonalDraft';
 import { fieldError, personalFields } from './personalFields.js';
 import { Icon } from './ui/Icon';
-import { sectionGroups, sectionMeta, type Section } from './studio/sections';
+import { sectionFromSearch, sectionGroups, sectionMeta, type Section } from './studio/sections';
 import { portfolioGuide } from './studio/guide';
 import { StudioGuide } from './studio/StudioGuide';
 import { PreviewCanvas, contentRevision } from './studio/PreviewCanvas';
@@ -17,7 +17,8 @@ import { PersonalSection } from './studio/PersonalSection';
 const editablePersonalFields = Object.values(personalFields).flat();
 
 export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string; accessToken?: string }) {
-  const [section, setSection] = useState<Section>('Profile');
+  const [section, setSection] = useState<Section>(() =>
+    typeof window === 'undefined' ? 'Profile' : sectionFromSearch(window.location.search));
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
@@ -76,6 +77,9 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   function navigate(next: Section) {
     setSection(next);
     setView('edit');
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', next.toLowerCase());
+    window.history.replaceState(window.history.state, '', url);
   }
 
   const address = publicPortfolioUrl(subdomain).replace(/^https?:\/\//, '').replace(/\/$/, '');

@@ -9,6 +9,14 @@ const vite = await createServer({
 after(() => vite.close());
 
 const { portfolioGuide } = await vite.ssrLoadModule('/src/studio/guide.ts');
+const { sectionFromSearch } = await vite.ssrLoadModule('/src/studio/sections.ts');
+
+test('the open editor section is read back from the URL after a reload', () => {
+  assert.equal(sectionFromSearch('?section=projects'), 'Projects');
+  assert.equal(sectionFromSearch('?section=SKILLS'), 'Skills');
+  assert.equal(sectionFromSearch('?section=unknown'), 'Profile');
+  assert.equal(sectionFromSearch(''), 'Profile');
+});
 
 const complete = {
   draft: {

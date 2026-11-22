@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { adminSection } from './adminNavigation.js';
 import { authConfig, beginAuth, finishAuth, logoutUrl } from './auth.js';
+import { clearSession, readSession, saveSession, tabStorage } from './sessionStore.js';
 
 const returnPathKey = 'livefolio.auth.admin-return';
 
 export function useAccount(navigate: (path: string, replace?: boolean) => void) {
-  const [session, setSession] = useState<Awaited<ReturnType<typeof finishAuth>> | null>(null);
+  // A session verified earlier in this tab survives a reload (see sessionStore.js).
+  const [session, setSession] = useState<Awaited<ReturnType<typeof finishAuth>> | null>(() => readSession(tabStorage()));
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const processing = useRef(false);
@@ -40,6 +42,35 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
       .finally(() => setBusy(false));
   }, []);
 
+  // Re-check a session restored after a reload: the API decides whether it is still valid.
+  useEffect(() => {
+    const restored = session;
+    if (!restored || processing.current) return;
+    const request = new AbortController();
+    fetch('/api/session', {
+      headers: { Authorization: 'Bearer ' + restored.accessToken },
+      cache: 'no-store',
+      signal: request.signal,
+    }).then(async response => {
+      const verified = response.ok ? await response.json().catch(() => null) : null;
+      if (request.signal.aborted) return;
+      const rejected = response.status === 401 || response.status === 403 || (response.ok &&
+        (verified?.subject !== restored.subject || !['developer', 'admin'].includes(verified?.role)));
+      if (rejected) {
+        setSession(null);
+        setMessage('Your session expired. Please log in again.');
+      } else if (response.ok && verified.role !== restored.role) {
+        setSession({ ...restored, role: verified.role });
+      }
+    }, () => undefined);
+    return () => request.abort();
+  }, []);
+
+  useEffect(() => {
+    if (session) saveSession(tabStorage(), session);
+    else clearSession(tabStorage());
+  }, [session]);
+
   useEffect(() => {
     if (!session) return;
     const end = window.setTimeout(() => {
@@ -69,6 +100,8 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
   }
 
   function logout() {
+    // Clear before leaving: the sign-out page redirects straight back to the app.
+    clearSession(tabStorage());
     setSession(null);
     const settings = config();
     if (settings) window.location.assign(logoutUrl(settings));
