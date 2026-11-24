@@ -1,0 +1,118 @@
+/*
+ * Surfaces and shared primitives for the redesigned experience.
+ * No bare element selectors at the top level: admin, published and
+ * Publish-control markup must render exactly as before.
+ */
+
+/* Only pages that opt in (landing, entry, studio) change the page backdrop. */
+html:has(.lf-surface) { background: var(--lf-studio); }
+html:has(.lf-surface) body { background: var(--lf-studio); }
+
+.lf-surface {
+  font-family: var(--lf-font-ui);
+  color: var(--lf-text);
+  font-size: var(--lf-t-15);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+/* Zero-specificity resets that never reach legacy (preview / Publish) markup. */
+:where(.lf-surface) :where(h1, h2, h3, h4, h5, p, ul, ol, figure, dl, dd):not(:where(.lf-legacy-context, .lf-legacy-context *)) { margin: 0; }
+:where(.lf-surface) :where(ul, ol):not(:where(.lf-legacy-context, .lf-legacy-context *)) { padding: 0; list-style: none; }
+:where(.lf-surface) :where(img, svg, video):not(:where(.lf-legacy-context *)) { display: block; }
+
+/*
+ * Restores the inherited context the legacy markup was designed against.
+ * Used around the protected Publish controls and inside the preview canvas
+ * so both render exactly as they do on their own.
+ */
+.lf-legacy-context {
+  font-family: "DM Sans Variable", system-ui, sans-serif;
+  color: #251534;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: normal;
+  text-align: start;
+  -webkit-font-smoothing: auto;
+}
+
+.lf-display {
+  font-family: var(--lf-font-display);
+  font-stretch: 86%;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  line-height: 1.05;
+}
+
+.lf-code { font-family: var(--lf-font-code); font-size: .92em; letter-spacing: 0; }
+
+.lf-link {
+  color: var(--lf-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--lf-line-3);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--lf-dur-1) var(--lf-ease);
+}
+.lf-link:hover { text-decoration-color: currentColor; }
+
+.lf-icon { flex: none; }
+
+/* Signal motion: one vocabulary for everything the system does for you. */
+.lf-signal-dot {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lf-signal-2);
+  box-shadow: 0 0 0 1px rgb(59 77 0 / .35);
+}
+.lf-signal-dot[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 1.5px solid var(--lf-signal-2);
+  animation: lf-pulse 1.6s var(--lf-ease) infinite;
+}
+
+@keyframes lf-pulse {
+  0% { opacity: .9; transform: scale(.55); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+@keyframes lf-scan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
+}
+@keyframes lf-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes lf-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes lf-shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -20% 0; }
+}
+
+/* Skeleton blocks for loading states. */
+.lf-skeleton {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--lf-studio-2) 0 40%, var(--lf-paper-2) 50%, var(--lf-studio-2) 60% 100%);
+  background-size: 300% 100%;
+  animation: lf-shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lf-surface *:not(.lf-legacy-context *), .lf-surface *::before, .lf-surface *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

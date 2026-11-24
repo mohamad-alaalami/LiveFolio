@@ -1,6 +1,7 @@
-import React, { useEffect, useState, type MouseEvent } from 'react';
+import React, { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { adminPath, adminSections } from './adminNavigation.js';
 import { publicPortfolioUrl } from './Publication';
+import { Icon, type IconName } from './ui/Icon';
 
 type Overview = {
   users: number;
@@ -56,21 +57,93 @@ export function AdminDashboard({ token, section, follow }: {
   section: Section;
   follow: (event: MouseEvent<HTMLAnchorElement>, to: string) => void;
 }) {
-  return <main id="main" className="shell admin-dashboard">
-    <h1>Admin dashboard</h1>
-    <nav className="admin-navigation" aria-label="Admin sections">
-      {adminSections.map(([key, name]) => <a key={key} href={adminPath(key)}
-        aria-current={key === section ? 'page' : undefined}
-        onClick={event => follow(event, adminPath(key))}>{name}</a>)}
-    </nav>
-    {section === 'settings' ? <PolicyEditor token={token} />
-      : section === 'monitoring' ? <AdminMonitoring token={token} />
-      : section === 'overview' ? <AdminOverview token={token} />
-      : section === 'deployments' ? <AdminDeployments token={token} />
-      : section === 'users' ? <AdminUsers token={token} />
-      : section === 'containers' ? <AdminContainers token={token} />
-      : <h2>Admin page not found.</h2>}
+  return <main id="main" className="lf-surface lf-admin">
+    <aside className="lf-admin-rail">
+      <h1 className="lf-admin-heading">Admin dashboard</h1>
+      <nav className="lf-admin-nav" aria-label="Admin sections">
+        <ul>
+          {adminSections.map(([key, name]) => <li key={key} className="lf-admin-nav-item">
+            <a className="lf-admin-nav-link" href={adminPath(key)}
+              aria-current={key === section ? 'page' : undefined}
+              onClick={event => follow(event, adminPath(key))}>{name}</a>
+            <Icon name={sectionIcons[key]} className="lf-admin-nav-icon" />
+          </li>)}
+        </ul>
+      </nav>
+    </aside>
+    <div className="lf-admin-content">
+      {section === 'settings' ? <PolicyEditor token={token} />
+        : section === 'monitoring' ? <AdminMonitoring token={token} />
+        : section === 'overview' ? <AdminOverview token={token} />
+        : section === 'deployments' ? <AdminDeployments token={token} />
+        : section === 'users' ? <AdminUsers token={token} />
+        : section === 'containers' ? <AdminContainers token={token} />
+        : <section className="lf-admin-panel">
+          <h2 className="lf-admin-title">Admin page not found.</h2>
+          <p className="lf-admin-desc">Choose a section from the list.</p>
+        </section>}
+    </div>
   </main>;
+}
+
+const sectionIcons: Record<Section, IconName> = {
+  overview: 'overview', users: 'users', deployments: 'container',
+  containers: 'server', monitoring: 'activity', settings: 'sliders',
+};
+
+type Tone = 'live' | 'active' | 'danger' | 'neutral';
+
+function buildTone(state: string | null): Tone {
+  if (state === 'IMAGE_READY') return 'live';
+  if (state === 'FAILED') return 'danger';
+  return state && state in buildLabels ? 'active' : 'neutral';
+}
+
+function PanelHead({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+  return <header className="lf-admin-head">
+    <div>
+      <h2 className="lf-admin-title">{title}</h2>
+      <p className="lf-admin-desc">{description}</p>
+    </div>
+    {action}
+  </header>;
+}
+
+function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <span className="lf-admin-status" data-tone={tone}>{children}</span>;
+}
+
+function Loading({ label }: { label: string }) {
+  return <p role="status" className="lf-admin-loading"><span className="lf-signal-dot" data-active="true" />{label}</p>;
+}
+
+function Alert({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return <div className="lf-callout" data-tone="danger">
+    <Icon name="alert" />
+    <div className="lf-callout-body"><p role="alert">{children}</p>{action}</div>
+  </div>;
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return <p role="status" className="lf-admin-notice"><Icon name="check" />{children}</p>;
+}
+
+function RefreshButton({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
+  return <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" disabled={disabled} onClick={onClick}>
+    <Icon name="retry" size={14} />{label}
+  </button>;
+}
+
+function Pager({ page, previousDisabled, nextDisabled, onPrevious, onNext }: {
+  page: number; previousDisabled: boolean; nextDisabled: boolean; onPrevious: () => void; onNext: () => void;
+}) {
+  return <div className="lf-admin-pager">
+    <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" disabled={previousDisabled} onClick={onPrevious}>
+      <Icon name="left" size={14} />Previous</button>
+    <span className="lf-admin-page">Page {page + 1}</span>
+    <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" disabled={nextDisabled} onClick={onNext}>
+      Next<Icon name="right" size={14} /></button>
+  </div>;
 }
 
 const monitoringMetrics = [
@@ -114,18 +187,16 @@ function AdminMonitoring({ token }: { token: string }) {
     return () => request.abort();
   }, [token, revision, source]);
 
-  return <section className="admin-panel">
-    <div className="admin-overview-heading">
-      <h2>Monitoring</h2>
-      <button type="button" className="button button-outline"
-        disabled={(!metrics && !metricError) || (!logs && !logError)}
-        onClick={() => setRevision(value => value + 1)}>Refresh</button>
-    </div>
-    <h3>Health and resources</h3>
-    {metricError ? <p role="alert">{metricError}</p> : !metrics ? <p role="status">Loading metrics…</p>
-      : metrics.state !== 'available' ? <p role="status">{metrics.state === 'not_configured'
+  return <section className="lf-admin-panel">
+    <PanelHead title="Monitoring" description="Health, resource use, and recent errors from CloudWatch."
+      action={<RefreshButton label="Refresh" disabled={(!metrics && !metricError) || (!logs && !logError)}
+        onClick={() => setRevision(value => value + 1)} />} />
+    <section className="lf-admin-block">
+    <h3 className="lf-admin-subtitle">Health and resources</h3>
+    {metricError ? <Alert>{metricError}</Alert> : !metrics ? <Loading label="Loading metrics…" />
+      : metrics.state !== 'available' ? <p role="status" className="lf-admin-empty">{metrics.state === 'not_configured'
         ? 'CloudWatch metrics are not configured.' : 'CloudWatch metrics are unavailable.'}</p>
-      : <dl className="admin-counts admin-monitoring-metrics">
+      : <dl className="lf-admin-stats">
         {monitoringMetrics.filter(([key]) => key in metrics.metrics).map(([key, label, unit]) => {
           const sample = metrics.metrics[key];
           return <div key={key}>
@@ -136,9 +207,11 @@ function AdminMonitoring({ token }: { token: string }) {
           </div>;
         })}
       </dl>}
-    <section className="admin-activity">
-      <h3>CloudWatch errors</h3>
-      <label>Log source<select value={source} onChange={event => {
+    </section>
+    <section className="lf-admin-block">
+      <div className="lf-admin-block-head">
+      <h3 className="lf-admin-subtitle">CloudWatch errors</h3>
+      <label className="lf-admin-inline-field"><span className="lf-label">Log source</span><select className="lf-select" value={source} onChange={event => {
         setLogs(undefined);
         setLogError('');
         setSource(event.target.value);
@@ -146,19 +219,27 @@ function AdminMonitoring({ token }: { token: string }) {
         <option value="platform">Platform API</option>
         <option value="preview">Preview operations</option>
       </select></label>
-      {logError ? <p role="alert">{logError}</p> : !logs ? <p role="status">Loading error events…</p>
-        : logs.state !== 'available' ? <p role="status">{logs.state === 'not_configured'
+      </div>
+      {logError ? <Alert>{logError}</Alert> : !logs ? <Loading label="Loading error events…" />
+        : logs.state !== 'available' ? <p role="status" className="lf-admin-empty">{logs.state === 'not_configured'
           ? 'This log source is not configured.' : 'This log source is unavailable.'}</p>
         : <>
-          {logs.truncated && <p>Results are limited to the most recent records scanned.</p>}
-          {logs.events.length === 0 ? <p>No matching error events found in the last hour.</p> : <ul>
-            {logs.events.map(event => <li key={event.id}>
-              <strong>{event.event === 'livefolio_request_error' ? 'API request error' : 'Preview operation error'}</strong>
-              {' · HTTP '}{event.status}
-              <time dateTime={new Date(event.timestamp).toISOString()}>{new Date(event.timestamp).toLocaleString()}</time>
-              {event.route && <p>Route <code>{event.route}</code></p>}
-              <p>Request ID <code>{event.requestId}</code></p>
-              <p>CloudWatch stream <code>{event.stream}</code></p>
+          {logs.truncated && <p className="lf-hint">Results are limited to the most recent records scanned.</p>}
+          {logs.events.length === 0 ? <p className="lf-admin-empty">No matching error events found in the last hour.</p> : <ul className="lf-admin-list">
+            {logs.events.map(event => <li key={event.id} className="lf-admin-row">
+              <span className="lf-admin-dot" data-tone="danger" aria-hidden="true" />
+              <div className="lf-admin-row-main">
+                <p className="lf-admin-row-title">{event.event === 'livefolio_request_error' ? 'API request error' : 'Preview operation error'}</p>
+                <dl className="lf-admin-facts">
+                  {event.route && <div><dt>Route</dt><dd><code>{event.route}</code></dd></div>}
+                  <div><dt>Request ID</dt><dd><code>{event.requestId}</code></dd></div>
+                  <div><dt>CloudWatch stream</dt><dd><code>{event.stream}</code></dd></div>
+                </dl>
+              </div>
+              <div className="lf-admin-row-side">
+                <Status tone="danger">HTTP {event.status}</Status>
+                <time dateTime={new Date(event.timestamp).toISOString()}>{new Date(event.timestamp).toLocaleString()}</time>
+              </div>
             </li>)}
           </ul>}
         </>}
@@ -271,32 +352,35 @@ function AdminOverview({ token }: { token: string }) {
     return () => request.abort();
   }, [token, revision]);
 
-  return <section className="admin-panel">
-    <div className="admin-overview-heading">
-      <h2>Overview</h2>
-      <button type="button" className="button button-outline" disabled={loading}
-        onClick={() => setRevision(value => value + 1)}>{error ? 'Retry' : 'Refresh'}</button>
-    </div>
-    {loading ? <p role="status">Loading overview…</p>
-      : error ? <p role="alert">{error}</p>
+  return <section className="lf-admin-panel">
+    <PanelHead title="Overview" description="Platform activity at a glance."
+      action={<RefreshButton label={error ? 'Retry' : 'Refresh'} disabled={loading}
+        onClick={() => setRevision(value => value + 1)} />} />
+    {loading ? <Loading label="Loading overview…" />
+      : error ? <Alert>{error}</Alert>
       : summary && <AdminSummary summary={summary} />}
   </section>;
 }
 
 export function AdminSummary({ summary }: { summary: Overview }) {
   return <>
-    <dl className="admin-counts">
-      {summaryCounts.map(([key, label]) => <div key={key}>
+    <dl className="lf-admin-stats">
+      {summaryCounts.map(([key, label]) => <div key={key} data-unavailable={summary[key] === null || undefined}>
         <dt>{label}</dt><dd>{summary[key]?.toLocaleString() ?? 'Unavailable'}</dd>
       </div>)}
     </dl>
-    <section className="admin-activity">
-      <h3>Recent deployment activity</h3>
-      {summary.recentActivity.length === 0 ? <p>No deployments yet.</p> : <ul>
-        {summary.recentActivity.map(item => <li key={item.id}>
-          <strong>{item.project || 'Untitled project'}</strong>
-          <span> · {item.portfolio} · {buildLabels[item.state ?? ''] ?? 'Status unavailable'}</span>
-          <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
+    <section className="lf-admin-block">
+      <h3 className="lf-admin-subtitle">Recent deployment activity</h3>
+      {summary.recentActivity.length === 0 ? <p className="lf-admin-empty">No deployments yet.</p> : <ul className="lf-admin-list">
+        {summary.recentActivity.map(item => <li key={item.id} className="lf-admin-row">
+          <span className="lf-admin-dot" data-tone={buildTone(item.state)} aria-hidden="true" />
+          <div className="lf-admin-row-main">
+            <p className="lf-admin-row-title">{item.project || 'Untitled project'}</p>
+            <p className="lf-admin-row-meta">{item.portfolio} · {buildLabels[item.state ?? ''] ?? 'Status unavailable'}</p>
+          </div>
+          <div className="lf-admin-row-side">
+            <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
+          </div>
         </li>)}
       </ul>}
     </section>
@@ -367,18 +451,21 @@ function AdminUsers({ token }: { token: string }) {
     }
   }
 
-  return <section className="admin-panel">
-    <h2>Users and portfolios</h2>
-    <form className="admin-user-filters" onSubmit={event => {
+  return <section className="lf-admin-panel">
+    <PanelHead title="Users and portfolios"
+      description="Find accounts and control whether their published portfolios are visible." />
+    <form className="lf-admin-filters" onSubmit={event => {
       event.preventDefault();
       setNotice('');
       load({ q: query.trim(), page: 0 });
     }}>
-      <label>Search users or portfolios
-        <input type="search" maxLength={128} value={query} onChange={event => setQuery(event.target.value)} />
+      <label className="lf-field"><span className="lf-label">Search users or portfolios</span>
+        <span className="lf-affix"><Icon name="search" />
+          <input className="lf-input" type="search" maxLength={128} value={query} autoComplete="off" spellCheck={false}
+            placeholder="Address or user ID…" onChange={event => setQuery(event.target.value)} /></span>
       </label>
-      <label>Portfolio status
-        <select value={filters.status} disabled={busy} onChange={event => {
+      <label className="lf-field"><span className="lf-label">Portfolio status</span>
+        <select className="lf-select" value={filters.status} disabled={busy} onChange={event => {
           setNotice('');
           load({ q: query.trim(), status: event.target.value, page: 0 });
         }}>
@@ -389,44 +476,44 @@ function AdminUsers({ token }: { token: string }) {
           <option value="no-portfolio">No portfolio</option>
         </select>
       </label>
-      <button type="submit" disabled={busy} className="button button-outline">Search</button>
+      <button type="submit" disabled={busy} className="lf-btn lf-btn--secondary">Search</button>
     </form>
-    {notice && <p role="status">{notice}</p>}
-    {error && <p role="alert">{error}</p>}
-    {!result ? error ? <button type="button" onClick={() => load()}>Retry</button>
-      : <p role="status">Loading users…</p> : <>
-      {result.items.length === 0 ? <p>No users match these filters.</p> : <ul className="admin-user-list">
-        {result.items.map(({ id, subject, portfolio }) => <li key={id}>
-          <strong>{portfolio?.subdomain || 'No portfolio'}</strong>
-          <p>User ID <code>{subject}</code></p>
-          {portfolio && <>
-            <p>{portfolio.disabled ? 'Disabled' : portfolio.published ? 'Published' : 'Unpublished'}</p>
-            <a href={publicPortfolioUrl(portfolio.subdomain)} target="_blank" rel="noreferrer">
+    {notice && <Notice>{notice}</Notice>}
+    {error && <Alert>{error}</Alert>}
+    {!result ? error ? <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm lf-admin-start" onClick={() => load()}>Retry</button>
+      : <Loading label="Loading users…" /> : <>
+      {result.items.length === 0 ? <p className="lf-admin-empty">No users match these filters.</p> : <ul className="lf-admin-list">
+        {result.items.map(({ id, subject, portfolio }) => <li key={id} className="lf-admin-row">
+          <span className="lf-admin-avatar" aria-hidden="true">{(portfolio?.subdomain || '?').charAt(0).toUpperCase()}</span>
+          <div className="lf-admin-row-main">
+            <p className="lf-admin-row-title">{portfolio?.subdomain || 'No portfolio'}</p>
+            <p className="lf-admin-row-meta">User ID <code>{subject}</code></p>
+            {portfolio && <a className="lf-admin-link" href={publicPortfolioUrl(portfolio.subdomain)} target="_blank" rel="noreferrer">
               {publicPortfolioUrl(portfolio.subdomain)}
-            </a>
-            {(portfolio.disabled || portfolio.published) && <div className="record-actions">
+            </a>}
+          </div>
+          {portfolio && <div className="lf-admin-row-side">
+            <Status tone={portfolio.disabled ? 'danger' : portfolio.published ? 'live' : 'neutral'}>
+              {portfolio.disabled ? 'Disabled' : portfolio.published ? 'Published' : 'Unpublished'}
+            </Status>
+            {(portfolio.disabled || portfolio.published) && <div className="lf-admin-actions">
               {confirmation === portfolio.id ? <>
-                <button type="button" className="button button-primary" disabled={busy}
-                  onClick={() => void change(portfolio)}>
+                <button type="button" className={portfolio.disabled ? 'lf-btn lf-btn--primary lf-btn--sm' : 'lf-btn lf-btn--danger-solid lf-btn--sm'}
+                  disabled={busy} onClick={() => void change(portfolio)}>
                   Confirm {portfolio.disabled ? 'restore' : 'disable'} {portfolio.subdomain}
                 </button>
-                <button type="button" className="button button-outline" disabled={busy}
+                <button type="button" className="lf-btn lf-btn--ghost lf-btn--sm" disabled={busy}
                   onClick={() => setConfirmation(undefined)}>Cancel</button>
-              </> : <button type="button" className="button button-outline" disabled={busy}
+              </> : <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" disabled={busy}
                 onClick={() => { setError(''); setConfirmation(portfolio.id); }}>
                 {portfolio.disabled ? 'Restore' : 'Disable'} {portfolio.subdomain}
               </button>}
             </div>}
-          </>}
+          </div>}
         </li>)}
       </ul>}
-      <div className="record-actions">
-        <button type="button" disabled={busy || filters.page === 0}
-          onClick={() => load({ page: filters.page - 1 })}>Previous</button>
-        <span>Page {filters.page + 1}</span>
-        <button type="button" disabled={busy || !result.hasMore}
-          onClick={() => load({ page: filters.page + 1 })}>Next</button>
-      </div>
+      <Pager page={filters.page} previousDisabled={busy || filters.page === 0} nextDisabled={busy || !result.hasMore}
+        onPrevious={() => load({ page: filters.page - 1 })} onNext={() => load({ page: filters.page + 1 })} />
     </>}
   </section>;
 }
@@ -465,21 +552,26 @@ function AdminDeployments({ token }: { token: string }) {
     return () => controller.abort();
   }, [token, page, revision]);
 
-  return <section className="admin-panel">
-    <h2>Deployments</h2>
-    {error ? <><p role="alert">{error}</p><button type="button" onClick={() => setRevision(value => value + 1)}>Reload history</button></>
-      : !history ? <p role="status">Loading deployment history…</p>
-      : history.items.length === 0 ? <p>No deployments on this page.</p>
-      : <ul className="admin-user-list">
-        {history.items.map(entry => <li key={entry.id}>
-          <strong>{entry.name || 'Untitled project'}</strong> · {entry.portfolio}
-          <p>{buildLabels[entry.state ?? ''] ?? 'Status unavailable'}{entry.current && ' · Current image'}
-            {entry.statusUnavailable && ' · Live status unavailable'}</p>
-          <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
-          <div className="record-actions">
-            <button type="button" className="button button-outline" aria-expanded={selected === entry.id}
+  return <section className="lf-admin-panel">
+    <PanelHead title="Deployments" description="Build history for live projects. Open a build to check its status or retry it."
+      action={<RefreshButton label="Refresh history" disabled={!history} onClick={() => setRevision(value => value + 1)} />} />
+    {error ? <Alert action={<button type="button" className="lf-btn lf-btn--secondary lf-btn--sm"
+      onClick={() => setRevision(value => value + 1)}>Reload history</button>}>{error}</Alert>
+      : !history ? <Loading label="Loading deployment history…" />
+      : history.items.length === 0 ? <p className="lf-admin-empty">No deployments on this page.</p>
+      : <ul className="lf-admin-list">
+        {history.items.map(entry => <li key={entry.id} className="lf-admin-row">
+          <span className="lf-admin-dot" data-tone={buildTone(entry.state)} aria-hidden="true" />
+          <div className="lf-admin-row-main">
+            <p className="lf-admin-row-title">{entry.name || 'Untitled project'}</p>
+            <p className="lf-admin-row-meta">{entry.portfolio} · {buildLabels[entry.state ?? ''] ?? 'Status unavailable'}
+              {entry.current && ' · Current image'}{entry.statusUnavailable && ' · Live status unavailable'}</p>
+          </div>
+          <div className="lf-admin-row-side">
+            <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
+            <button type="button" className="lf-btn lf-btn--ghost lf-btn--sm lf-admin-toggle" aria-expanded={selected === entry.id}
               onClick={() => setSelected(selected === entry.id ? undefined : entry.id)}>
-              {selected === entry.id ? 'Hide details' : 'View details'}
+              {selected === entry.id ? 'Hide details' : 'View details'}<Icon name="down" size={14} />
             </button>
           </div>
           {selected === entry.id && <DeploymentStatus key={entry.id} token={token} id={entry.id} onChange={retryId => {
@@ -489,18 +581,9 @@ function AdminDeployments({ token }: { token: string }) {
           }} />}
         </li>)}
       </ul>}
-    <div className="record-actions">
-      <button type="button" disabled={page === 0 || !history} onClick={() => {
-        setSelected(undefined);
-        setPage(value => value - 1);
-      }}>Previous</button>
-      <span>Page {page + 1}</span>
-      <button type="button" disabled={!history?.hasMore} onClick={() => {
-        setSelected(undefined);
-        setPage(value => value + 1);
-      }}>Next</button>
-      <button type="button" disabled={!history} onClick={() => setRevision(value => value + 1)}>Refresh history</button>
-    </div>
+    <Pager page={page} previousDisabled={page === 0 || !history} nextDisabled={!history?.hasMore}
+      onPrevious={() => { setSelected(undefined); setPage(value => value - 1); }}
+      onNext={() => { setSelected(undefined); setPage(value => value + 1); }} />
   </section>;
 }
 
@@ -536,24 +619,31 @@ function DeploymentStatus({ token, id, onChange }: { token: string; id: string; 
     }
   }
 
-  return <div className="admin-controls">
-    {error && <p role="alert">{error}</p>}
+  return <div className="lf-admin-detail">
+    {error && <Alert>{error}</Alert>}
     {details ? <>
-      <p role="status">{buildLabels[details.state ?? ''] ?? 'Status unavailable'}{details.current && ' · Current image'}</p>
-      {details.commit && <p>Commit <code>{details.commit.slice(0, 12)}</code></p>}
-      {details.retryOf && <p>Retry of <code>{details.retryOf}</code></p>}
-      {details.state === 'FAILED' && <p>{details.failureReason || 'The build failed.'}</p>}
-      {details.statusUnavailable && <p>Live status unavailable. Showing the last recorded status.</p>}
-      {details.canRetry && (confirmRetry ? <>
-        <button type="button" disabled={busy} onClick={() => void retry()}>Confirm retry</button>{' '}
-        <button type="button" disabled={busy} onClick={() => setConfirmRetry(false)}>Cancel</button>
-      </> : <button type="button" onClick={() => setConfirmRetry(true)}>Retry build</button>)}
-    </> : !error && <p role="status">Checking deployment status…</p>}
-    {busy && <p role="status">Submitting retry…</p>}
-    {(details || error) && <button type="button" disabled={busy} onClick={() => {
-      setConfirmRetry(false);
-      setRevision(value => value + 1);
-    }}>Refresh status</button>}
+      <p role="status" className="lf-admin-detail-status">
+        <Status tone={buildTone(details.state)}>{buildLabels[details.state ?? ''] ?? 'Status unavailable'}</Status>
+        {details.current && 'Current image'}
+      </p>
+      {(details.commit || details.retryOf) && <dl className="lf-admin-facts">
+        {details.commit && <div><dt>Commit</dt><dd><code>{details.commit.slice(0, 12)}</code></dd></div>}
+        {details.retryOf && <div><dt>Retry of</dt><dd><code>{details.retryOf}</code></dd></div>}
+      </dl>}
+      {details.state === 'FAILED' && <p className="lf-admin-failure">{details.failureReason || 'The build failed.'}</p>}
+      {details.statusUnavailable && <p className="lf-hint">Live status unavailable. Showing the last recorded status.</p>}
+    </> : !error && <Loading label="Checking deployment status…" />}
+    {busy && <Loading label="Submitting retry…" />}
+    {(details || error) && <div className="lf-admin-actions">
+      {details?.canRetry && (confirmRetry ? <>
+        <button type="button" className="lf-btn lf-btn--primary lf-btn--sm" disabled={busy} onClick={() => void retry()}>Confirm retry</button>
+        <button type="button" className="lf-btn lf-btn--ghost lf-btn--sm" disabled={busy} onClick={() => setConfirmRetry(false)}>Cancel</button>
+      </> : <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={() => setConfirmRetry(true)}>Retry build</button>)}
+      <button type="button" className="lf-btn lf-btn--ghost lf-btn--sm" disabled={busy} onClick={() => {
+        setConfirmRetry(false);
+        setRevision(value => value + 1);
+      }}>Refresh status</button>
+    </div>}
   </div>;
 }
 
@@ -630,39 +720,39 @@ function AdminContainers({ token }: { token: string }) {
     }
   }
 
-  return <section className="admin-panel">
-    <div className="admin-overview-heading">
-      <h2>Containers</h2>
-      <button type="button" className="button button-outline" disabled={busy || (!data && !loadError)}
-        onClick={refresh}>{loadError ? 'Retry' : 'Refresh'}</button>
-    </div>
-    {notice && <p role="status">{notice}</p>}
-    {stopError && <p role="alert">{stopError}</p>}
-    {loadError ? <p role="alert">Could not check live preview status. Try again.</p>
-      : !data ? <p role="status">Checking live previews…</p> : <>
-      {data.items.length ? <ul className="admin-user-list">
-        {data.items.map(item => <li key={item.projectId}>
-          <strong>{item.project || 'Untitled project'}</strong> · {item.portfolio}
-          <p>Owner <code>{item.owner}</code></p>
-          <p>{containerLabels[item.state]} · Runtime {formatRuntime(item.runtimeSeconds)}</p>
-          {item.previewSessionId && item.state !== 'STOPPING' && <div className="record-actions">
-            {selected === item.projectId ? <>
-              <button type="button" className="button button-primary" disabled={busy}
-                onClick={() => void stop(item)}>Confirm stop for all viewers</button>
-              <button type="button" className="button button-outline" disabled={busy}
-                onClick={() => setSelected(undefined)}>Cancel</button>
-            </> : <button type="button" className="button button-outline" disabled={busy}
-              onClick={() => { setStopError(''); setSelected(item.projectId); }}>Stop preview</button>}
-          </div>}
+  return <section className="lf-admin-panel">
+    <PanelHead title="Containers" description="Live previews running right now. Stopping one ends it for everyone viewing it."
+      action={<RefreshButton label={loadError ? 'Retry' : 'Refresh'} disabled={busy || (!data && !loadError)} onClick={refresh} />} />
+    {notice && <Notice>{notice}</Notice>}
+    {stopError && <Alert>{stopError}</Alert>}
+    {loadError ? <Alert>Could not check live preview status. Try again.</Alert>
+      : !data ? <Loading label="Checking live previews…" /> : <>
+      {data.items.length ? <ul className="lf-admin-list">
+        {data.items.map(item => <li key={item.projectId} className="lf-admin-row">
+          <span className="lf-admin-dot" aria-hidden="true"
+            data-tone={item.state === 'READY' ? 'live' : item.state === 'STOPPING' ? 'neutral' : 'active'} />
+          <div className="lf-admin-row-main">
+            <p className="lf-admin-row-title">{item.project || 'Untitled project'}</p>
+            <p className="lf-admin-row-meta">{item.portfolio}</p>
+            <p className="lf-admin-row-meta">Owner <code>{item.owner}</code></p>
+          </div>
+          <div className="lf-admin-row-side">
+            <p className="lf-admin-row-meta">{containerLabels[item.state]} · Runtime {formatRuntime(item.runtimeSeconds)}</p>
+            {item.previewSessionId && item.state !== 'STOPPING' && <div className="lf-admin-actions">
+              {selected === item.projectId ? <>
+                <button type="button" className="lf-btn lf-btn--danger-solid lf-btn--sm" disabled={busy}
+                  onClick={() => void stop(item)}>Confirm stop for all viewers</button>
+                <button type="button" className="lf-btn lf-btn--ghost lf-btn--sm" disabled={busy}
+                  onClick={() => setSelected(undefined)}>Cancel</button>
+              </> : <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" disabled={busy}
+                onClick={() => { setStopError(''); setSelected(item.projectId); }}>Stop preview</button>}
+            </div>}
+          </div>
         </li>)}
-      </ul> : <p>No active previews on this page.</p>}
-      <div className="record-actions">
-        <button type="button" disabled={busy || page === 0}
-          onClick={() => { setSelected(undefined); setPage(value => value - 1); }}>Previous</button>
-        <span>Page {page + 1}</span>
-        <button type="button" disabled={busy || !data.hasMore}
-          onClick={() => { setSelected(undefined); setPage(value => value + 1); }}>Next</button>
-      </div>
+      </ul> : <p className="lf-admin-empty">No active previews on this page.</p>}
+      <Pager page={page} previousDisabled={busy || page === 0} nextDisabled={busy || !data.hasMore}
+        onPrevious={() => { setSelected(undefined); setPage(value => value - 1); }}
+        onNext={() => { setSelected(undefined); setPage(value => value + 1); }} />
     </>}
   </section>;
 }
@@ -730,12 +820,15 @@ function PolicyEditor({ token }: { token: string }) {
     }
   }
 
-  return <section className="admin-panel admin-preview-settings">
-    <h2>Preview settings</h2>
-    {loading ? <p role="status">Loading preview settings…</p> : draft ? (
-      <form onSubmit={event => { event.preventDefault(); void save(draft); }}>
-        <fieldset disabled={saving} className="record-controls">
-          <label>Activation mode<select value={draft.activationMode}
+  return <section className="lf-admin-panel">
+    <PanelHead title="Preview settings"
+      description="How live previews start when people visit published portfolios. Changes apply to new visits without republishing." />
+    {loading ? <Loading label="Loading preview settings…" /> : draft ? (
+      <form className="lf-admin-form" onSubmit={event => { event.preventDefault(); void save(draft); }}>
+        <fieldset disabled={saving} className="lf-admin-fieldset">
+          <legend className="lf-visually-hidden">Preview policy</legend>
+          <div className="lf-admin-form-grid">
+          <label className="lf-field lf-span-2"><span className="lf-label">Activation mode</span><select className="lf-select" value={draft.activationMode}
             onChange={event => change({
               ...draft,
               activationMode: event.target.value as Policy['activationMode'],
@@ -748,8 +841,8 @@ function PolicyEditor({ token }: { token: string }) {
             <option value="MANUAL">Launch on demand</option>
             <option value="DISABLED">Disable previews</option>
           </select></label>
-          <label>Projects to prewarm (N)
-            <input type="number" required min={0} max={100} step={1}
+          <label className="lf-field"><span className="lf-label">Projects to prewarm (N)</span>
+            <input className="lf-input" type="number" inputMode="numeric" required min={0} max={100} step={1}
               disabled={draft.activationMode !== 'PREWARM_FIRST_N'}
               value={Number.isNaN(draft.prewarmProjectCount) ? '' : draft.prewarmProjectCount}
               onChange={event => change({ ...draft, prewarmProjectCount: event.target.valueAsNumber })} />
@@ -757,23 +850,27 @@ function PolicyEditor({ token }: { token: string }) {
           {([
             ['maxRunningContainersPerPortfolio', 'Soft container limit per portfolio', 1, 100],
             ['idleTimeoutMinutes', 'Idle timeout in minutes', 5, 10],
-          ] as const).map(([key, label, min, max]) => <label key={key}>{label}
-            <input type="number" required min={min} max={max} step={1} value={Number.isNaN(draft[key]) ? '' : draft[key]}
+          ] as const).map(([key, label, min, max]) => <label key={key} className="lf-field"><span className="lf-label">{label}</span>
+            <input className="lf-input" type="number" inputMode="numeric" required min={min} max={max} step={1}
+              value={Number.isNaN(draft[key]) ? '' : draft[key]}
               onChange={event => change({ ...draft, [key]: event.target.valueAsNumber })} />
           </label>)}
-          <p>Automatic starts per visit: {Number.isFinite(prewarmCount(draft)) ? `up to ${prewarmCount(draft)}` : 'Unavailable'}</p>
-          <p>Active previews may exceed the soft limit: {draft.allowActiveOverflow ? 'Yes' : 'No'}</p>
-          <p>Hard maximum runtime: Pending runtime support</p>
-          <div className="record-actions">
-            <button className="button button-primary" disabled={!changed}>{saving ? 'Saving…' : 'Save settings'}</button>
-            <button className="button button-outline" type="button" disabled={!changed}
+          </div>
+          <dl className="lf-admin-facts lf-admin-policy-summary">
+            <div><dt>Automatic starts per visit</dt><dd>{Number.isFinite(prewarmCount(draft)) ? `up to ${prewarmCount(draft)}` : 'Unavailable'}</dd></div>
+            <div><dt>Active previews may exceed the soft limit</dt><dd>{draft.allowActiveOverflow ? 'Yes' : 'No'}</dd></div>
+            <div><dt>Hard maximum runtime</dt><dd>Pending runtime support</dd></div>
+          </dl>
+          <div className="lf-admin-actions">
+            <button className="lf-btn lf-btn--primary" disabled={!changed} aria-busy={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
+            <button className="lf-btn lf-btn--ghost" type="button" disabled={!changed}
               onClick={() => { if (saved) change(saved); }}>Discard changes</button>
           </div>
         </fieldset>
       </form>
-    ) : <button type="button" className="button button-outline"
+    ) : <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm lf-admin-start"
       onClick={() => setAttempt(value => value + 1)}>Retry loading settings</button>}
-    {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    {error && <Alert>{error}</Alert>}
+    {notice && <Notice>{notice}</Notice>}
   </section>;
 }

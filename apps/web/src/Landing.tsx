@@ -3,6 +3,9 @@ import { adminSection } from './adminNavigation.js';
 import { AdminDashboard } from './AdminDashboard';
 import { PortfolioEntry } from './PortfolioEntry';
 import { useAccount } from './useAccount';
+import { BrandMark, Icon } from './ui/Icon';
+
+const domain = import.meta.env.VITE_PORTFOLIO_DOMAIN || 'livefolio.com';
 
 const examples = [
   {
@@ -13,8 +16,10 @@ const examples = [
     summary: 'I build tools that make complex work feel simple.',
     project: 'Orbit',
     detail: 'A shared workspace for planning and tracking product releases.',
-    stack: 'React · FastAPI · PostgreSQL',
-    theme: 'lavender',
+    stack: ['React', 'FastAPI', 'PostgreSQL'],
+    live: true,
+    theme: 'plum',
+    caption: 'Maya leads with a live project visitors can launch from the page.',
   },
   {
     id: 'alex',
@@ -24,44 +29,111 @@ const examples = [
     summary: 'I build simple interfaces for exploring data.',
     project: 'Fieldnote',
     detail: 'A visual notebook for collecting and mapping field observations.',
-    stack: 'TypeScript · Python · MapLibre',
+    stack: ['TypeScript', 'Python', 'MapLibre'],
+    live: false,
     theme: 'mint',
+    caption: 'Alex opens with a visual project and a demo video.',
   },
 ] as const;
 
-const benefits = [
-  { icon: '▤', title: 'Build your portfolio', detail: 'Bring your experience, skills, and projects together in a clean layout.' },
-  { icon: '▷', title: 'Show projects in action', detail: 'Give visitors a way to try supported projects right from your portfolio.' },
-  { icon: '↗', title: 'Share one link', detail: 'Publish a standalone page you can share with recruiters and collaborators.' },
+const steps = [
+  {
+    title: 'Shape your story',
+    detail: 'Add your profile, projects, experience, and skills. The preview redraws as you type, and every change saves to a private draft.',
+    artifact: <><span className="lf-signal-dot" data-active="true" />All changes saved</>,
+  },
+  {
+    title: 'Bring projects to life',
+    detail: 'Point a live project at a public GitHub repository with a Dockerfile. LiveFolio builds it when you choose Deploy.',
+    artifact: <><Icon name="container" size={14} /><span className="lf-code">github.com/you/app</span></>,
+  },
+  {
+    title: 'Share one link',
+    detail: 'Publish to your own address. Visitors read your story and launch live projects right in the browser.',
+    artifact: <><Icon name="globe" size={14} /><span className="lf-code">you.{domain}</span></>,
+  },
 ];
 
-function PortfolioPreview({ example }: { example: typeof examples[number] }) {
+function OrbitArt() {
   return (
-    <div className={`portfolio-window ${example.theme}`}>
-      <div className="window-chrome">
-        <span className="window-dots" aria-hidden="true"><i /><i /><i /></span>
-        <span>Portfolio example</span>
+    <span className="lf-orbit" aria-hidden="true">
+      <span className="lf-orbit-ring lf-orbit-ring--a" />
+      <span className="lf-orbit-ring lf-orbit-ring--b" />
+      <span className="lf-orbit-core" />
+    </span>
+  );
+}
+
+function HeroStudio() {
+  return (
+    <div className="lf-hero-stage" role="img"
+      aria-label="A LiveFolio portfolio in the studio: a live project finishes building and starts running.">
+      <div className="lf-hs-window">
+        <div className="lf-hs-bar"><Icon name="lock" size={11} /><span>maya.{domain}</span></div>
+        <div className="lf-hs-page">
+          <div className="lf-hs-profile">
+            <span className="lf-hs-avatar">MC</span>
+            <span><strong>Maya Chen</strong><span>Full-stack developer</span></span>
+          </div>
+          <p className="lf-hs-about">I build tools that make complex work feel simple.</p>
+          <div className="lf-hs-project">
+            <div className="lf-hs-art">
+              <OrbitArt />
+              <span className="lf-hs-running"><span className="lf-signal-dot" data-active="true" />Running</span>
+            </div>
+            <div className="lf-hs-project-copy">
+              <span><strong>Orbit</strong><span>Release planning for product teams</span></span>
+              <span className="lf-hs-launch"><Icon name="play" size={11} />Launch</span>
+            </div>
+          </div>
+        </div>
       </div>
-      <div className="portfolio-content">
-        <div className="profile">
-          <span className="avatar" aria-hidden="true">{example.initials}</span>
-          <div><strong>{example.name}</strong><span>{example.role}</span></div>
-        </div>
-        <p>{example.summary}</p>
-        <div className="sample-project">
-          <div className="project-art" aria-hidden="true">
-            <span className="art-orbit art-orbit-first" />
-            <span className="art-orbit art-orbit-second" />
-            <span className="art-core" />
-          </div>
-          <div className="project-copy">
-            <strong>{example.project}</strong>
-            <p>{example.detail}</p>
-            <small>{example.stack}</small>
-          </div>
-        </div>
+      <div className="lf-hs-pipeline">
+        <p className="lf-hs-pipeline-title"><Icon name="container" size={14} />Live build</p>
+        <ol>
+          {['Queue', 'Validate', 'Build', 'Ready'].map(step => <li key={step}><span /><em>{step}</em></li>)}
+        </ol>
+      </div>
+      <div className="lf-hs-guide">
+        <p className="lf-hs-guide-title"><span className="lf-signal-dot" />Next steps</p>
+        <p>Add a demo video to Orbit</p>
       </div>
     </div>
+  );
+}
+
+function ExamplePortfolio({ example }: { example: typeof examples[number] }) {
+  return (
+    <figure className="lf-example" data-theme={example.theme}>
+      <div className="lf-example-window">
+        <div className="lf-example-bar"><Icon name="lock" size={11} /><span>{example.id}.{domain}</span></div>
+        <div className="lf-example-page">
+          <div className="lf-example-profile">
+            <span className="lf-example-avatar" aria-hidden="true">{example.initials}</span>
+            <span><strong>{example.name}</strong><span>{example.role}</span></span>
+          </div>
+          <p className="lf-example-summary">{example.summary}</p>
+          <div className="lf-example-project">
+            <div className="lf-example-art">{example.theme === 'mint'
+              ? <span className="lf-contour" aria-hidden="true"><i /><i /><i /><i /><span className="lf-contour-pin" /></span>
+              : <OrbitArt />}</div>
+            <div className="lf-example-project-copy">
+              <p className="lf-example-project-title">
+                <strong>{example.project}</strong>
+                {example.live
+                  ? <span className="lf-badge" data-tone="signal"><Icon name="play" size={10} />Launch</span>
+                  : <span className="lf-badge"><Icon name="video" size={12} />Demo</span>}
+              </p>
+              <p>{example.detail}</p>
+              <ul className="lf-example-stack" aria-label="Built with">
+                {example.stack.map(item => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>{example.caption}</figcaption>
+    </figure>
   );
 }
 
@@ -90,31 +162,32 @@ export function App() {
   }
 
   const { session, message, busy, start, logout } = useAccount(navigate);
+  const landing = !session && !section;
 
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
-      <header className={section ? "site-header admin-site-header" : "site-header"}>
-        <a className="wordmark" href="/" onClick={event => follow(event, "/")} aria-label="LiveFolio home">
-          <span className="brand-mark" aria-hidden="true">▱</span>
+      <header className={landing ? 'lf-header' : 'lf-header lf-header--app'}>
+        <a className="lf-wordmark" href="/" onClick={event => follow(event, '/')} aria-label="LiveFolio home" translate="no">
+          <BrandMark />
           LiveFolio
         </a>
-        {!session && !section && <nav className="site-nav" aria-label="Main navigation">
+        {landing && <nav className="lf-site-nav" aria-label="Main navigation">
           <a href="#how-it-works">How it works</a>
           <a href="#examples">Examples</a>
         </nav>}
-        <div className="header-actions">
+        <div className="lf-header-actions">
           {session ? (
             <>
-              {session.role === 'admin' && <a className="button button-outline admin-entry" href={section ? '/' : '/admin'}
+              {session.role === 'admin' && <a className="lf-btn lf-btn--secondary lf-btn--sm" href={section ? '/' : '/admin'}
                 onClick={event => follow(event, section ? '/' : '/admin')}>{section ? 'My portfolio' : 'Admin dashboard'}</a>}
-              <span>{session.role === 'admin' ? 'Admin' : 'Developer'}</span>
-              <button className="button button-outline" onClick={logout}>Log out</button>
+              <span className="lf-role"><Icon name="profile" size={14} />{session.role === 'admin' ? 'Admin' : 'Developer'}</span>
+              <button className="lf-btn lf-btn--ghost lf-btn--sm" onClick={logout}><Icon name="logout" size={14} />Log out</button>
             </>
           ) : !section && (
             <>
-              <button className="button button-outline" disabled={busy} onClick={() => start('login')}>Log in</button>
-              <button className="button button-primary" disabled={busy} onClick={() => start('signup')}>Start now</button>
+              <button className="lf-btn lf-btn--ghost" disabled={busy} onClick={() => start('login')}>Log in</button>
+              <button className="lf-btn lf-btn--primary" disabled={busy} onClick={() => start('signup')}>Start now</button>
             </>
           )}
         </div>
@@ -122,55 +195,77 @@ export function App() {
 
       {section ? (
         session?.role === 'admin' ? <AdminDashboard key={session.subject} token={session.accessToken} section={section} follow={follow} />
-          : <main id="main" className="shell admin-dashboard">
-            <h1>Admin dashboard</h1>
-            {session ? <p role="alert">This page requires an admin account.</p> : <>
-              <p role="status">{busy ? 'Connecting to Cognito…' : message || 'Sign in with an admin account to continue.'}</p>
-              <button className="button button-primary" disabled={busy} onClick={() => start('login')}>Admin sign-in</button>
-            </>}
+          : <main id="main" className="lf-surface lf-admin-gate">
+            <div className="lf-gate-card">
+              <span className="lf-gate-icon" aria-hidden="true"><Icon name="lock" size={20} /></span>
+              <h1 className="lf-gate-title">Admin dashboard</h1>
+              {session ? <>
+                <p role="alert" className="lf-gate-text">This page requires an admin account.</p>
+                <a className="lf-btn lf-btn--secondary" href="/" onClick={event => follow(event, '/')}>Go to my portfolio</a>
+              </> : <>
+                <p role="status" className="lf-gate-text">{busy ? 'Connecting to Cognito…' : message || 'Sign in with an admin account to continue.'}</p>
+                <button className="lf-btn lf-btn--primary lf-btn--lg" disabled={busy} aria-busy={busy} onClick={() => start('login')}>Admin sign-in</button>
+              </>}
+            </div>
           </main>
-      ) : session ? <PortfolioEntry key={session.subject} accessToken={session.accessToken} /> : <main id="main">
-        {(message || busy) && <p className="account-status shell" role="status">{busy ? 'Connecting to Cognito…' : message}</p>}
-        <section className="hero shell" aria-labelledby="hero-title">
-          <div className="hero-copy">
-            <h1 id="hero-title">Build a portfolio that brings your work to life.</h1>
-            <p>Show what you’ve built, let visitors try your projects, and share it all with one link.</p>
-            <div className="hero-actions">
-              {!session && <button className="button button-primary" disabled={busy} onClick={() => start('signup')}>Create your portfolio <span aria-hidden="true">↗</span></button>}
-              <a className="text-link" href="#examples">See examples <span aria-hidden="true">↓</span></a>
+      ) : session ? <PortfolioEntry key={session.subject} accessToken={session.accessToken} /> : <main id="main" className="lf-surface lf-landing">
+        {(message || busy) && <p className="lf-account-status" role="status">
+          {busy ? <><span className="lf-signal-dot" data-active="true" />Connecting to Cognito…</> : <><Icon name="alert" />{message}</>}
+        </p>}
+        <section className="lf-hero" aria-labelledby="hero-title">
+          <div className="lf-hero-copy">
+            <h1 id="hero-title" className="lf-hero-title">Build a portfolio that brings your work to life.<span className="lf-caret" aria-hidden="true" /></h1>
+            <p className="lf-hero-lede">LiveFolio is a portfolio studio for developers. Shape your story, deploy live projects from GitHub, and share it all with one link.</p>
+            <div className="lf-hero-actions">
+              <button className="lf-btn lf-btn--primary lf-btn--lg" disabled={busy} onClick={() => start('signup')}>Create your portfolio</button>
+              <a className="lf-link" href="#examples">See examples</a>
             </div>
           </div>
-          <PortfolioPreview example={examples[0]} />
+          <HeroStudio />
         </section>
 
-        <section id="how-it-works" className="benefits shell" aria-labelledby="benefits-title">
-          <h2 id="benefits-title" className="visually-hidden">How it works</h2>
-          {benefits.map(({ icon, title, detail }) => (
-            <article key={title}>
-              <span className="benefit-icon" aria-hidden="true">{icon}</span>
-              <h3>{title}</h3>
-              <p>{detail}</p>
-            </article>
-          ))}
-        </section>
-
-        <section id="examples" className="examples" aria-labelledby="examples-title">
-          <div className="shell">
-            <h2 id="examples-title">See what you can build.</h2>
-            <div className="example-grid">
-              {examples.map((example) => <PortfolioPreview key={example.id} example={example} />)}
-            </div>
+        <section id="how-it-works" className="lf-steps" aria-labelledby="benefits-title">
+          <div className="lf-section-head">
+            <h2 id="benefits-title" className="lf-section-title">How it works</h2>
+            <p>From first draft to a page where people can run what you built.</p>
           </div>
+          <ol className="lf-step-list">
+            {steps.map(({ title, detail, artifact }, index) => (
+              <li key={title} className="lf-step">
+                <span className="lf-step-index" aria-hidden="true">{index + 1}</span>
+                <h3>{title}</h3>
+                <p>{detail}</p>
+                <p className="lf-step-artifact" aria-hidden="true">{artifact}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section id="examples" className="lf-examples" aria-labelledby="examples-title">
+          <div className="lf-section-head">
+            <h2 id="examples-title" className="lf-section-title">See what you can build.</h2>
+            <p>Two portfolios, two ways to lead with the work.</p>
+          </div>
+          <div className="lf-example-grid">
+            {examples.map((example) => <ExamplePortfolio key={example.id} example={example} />)}
+          </div>
+        </section>
+
+        <section className="lf-closing" aria-labelledby="closing-title">
+          <h2 id="closing-title" className="lf-closing-title">Your work, at your own address.</h2>
+          <p className="lf-closing-address lf-code" aria-hidden="true"><span>your-name</span>.{domain}</p>
+          <button className="lf-btn lf-btn--on-dark lf-btn--lg" disabled={busy} onClick={() => start('signup')}>Create your portfolio</button>
         </section>
       </main>}
 
-      <footer className="site-footer">
-        <a className="wordmark" href="/" onClick={event => follow(event, "/")}>LiveFolio</a>
-        {!session && !section && <a className="text-link reset-link" href="/admin" onClick={event => follow(event, '/admin')}>Admin sign-in</a>}
-        {!session && !section && <button className="text-link reset-link" disabled={busy} onClick={() => start('reset')}>Reset password</button>}
-        <a className="text-link" href="#main">Back to top ↑</a>
-      </footer>
-
+      {(landing || section) && <footer className={landing ? 'lf-footer' : 'lf-footer lf-footer--app'}>
+        <a className="lf-wordmark lf-wordmark--quiet" href="/" onClick={event => follow(event, '/')}><BrandMark size={22} />LiveFolio</a>
+        <div className="lf-footer-links">
+          {landing && <a className="lf-footer-link" href="/admin" onClick={event => follow(event, '/admin')}>Admin sign-in</a>}
+          {landing && <button className="lf-footer-link" disabled={busy} onClick={() => start('reset')}>Reset password</button>}
+          <a className="lf-footer-link" href="#main">Back to top</a>
+        </div>
+      </footer>}
     </>
   );
 }

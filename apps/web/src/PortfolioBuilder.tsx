@@ -1,32 +1,35 @@
 import React, { useState } from 'react';
 import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry, type Records } from './RecordSections';
 import { ProjectsEditor, DraftProjectMedia, useProjects, type Project } from './ProjectsEditor';
-import { PublicationControls } from './Publication';
+import { PublicationControls, publicPortfolioUrl } from './Publication';
 import { PortfolioTemplate } from './PortfolioTemplate';
-import { ImageUpload, useImageAsset } from './ImageAsset';
+import { useImageAsset } from './ImageAsset';
 import { useDraftAutosave } from './useDraftAutosave';
 import { usePersonalDraft } from './usePersonalDraft';
 import { fieldError, personalFields } from './personalFields.js';
+import { Icon } from './ui/Icon';
+import { sectionFromSearch, sectionGroups, sectionMeta, type Section } from './studio/sections';
+import { portfolioGuide } from './studio/guide';
+import { StudioGuide } from './studio/StudioGuide';
+import { PreviewCanvas, contentRevision } from './studio/PreviewCanvas';
+import { PersonalSection } from './studio/PersonalSection';
 
 const editablePersonalFields = Object.values(personalFields).flat();
 
-const sections = [
-  'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template',
-] as const;
-
 export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string; accessToken?: string }) {
-  const [section, setSection] = useState<typeof sections[number]>('Profile');
+  const [section, setSection] = useState<Section>(() =>
+    typeof window === 'undefined' ? 'Profile' : sectionFromSearch(window.location.search));
+  const [view, setView] = useState<'edit' | 'preview'>('edit');
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
-  const { projects, error: projectsError, change, changeVideo, updateImageFlag, retry: retryProjects } = useProjects(accessToken);
+  const { projects, error: projectsError, change, changeVideo, updateImageFlag, markDeployed, retry: retryProjects } = useProjects(accessToken);
   const personal = usePersonalDraft(accessToken);
   const { fields, draft } = personal;
   const invalidPersonalFields = editablePersonalFields.some(field => fieldError(field, fields[field.key] ?? ''));
   const autosave = useDraftAutosave(personal.pending, personal.save);
   const portrait = useImageAsset('/api/portfolio/portrait', accessToken);
-  const activeFields = section === 'Profile' || section === 'About' || section === 'Links'
-    ? personalFields[section] : null;
+  const personalSection = section === 'Profile' || section === 'About' || section === 'Links' ? section : null;
 
   const [recordEdits, setRecordEdits] = useState<Partial<Records>>({});
   const [projectEdit, setProjectEdit] = useState<Project>();
@@ -45,6 +48,17 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     Object.values(draft).some(Boolean) || portrait.url || displayedProjects?.some(project => project.name?.trim())
     || Object.values(displayedRecords).some(entries => entries.some(entry => entry.name.trim()))
   );
+  const unsaved = Boolean(personal.pending) || Object.keys(recordEdits).length > 0 || Boolean(projectEdit);
+
+  const guide = portfolioGuide({
+    draft, hasPortrait: Boolean(portrait.url), skills: displayedRecords.skills, projects: displayedProjects,
+  });
+  const counts: Partial<Record<Section, number>> = {
+    Projects: displayedProjects?.filter(project => project.name?.trim()).length,
+    Skills: displayedRecords.skills?.filter(entry => entry.name.trim()).length,
+    Experience: displayedRecords.experience?.filter(entry => entry.name.trim()).length,
+    Education: displayedRecords.education?.filter(entry => entry.name.trim()).length,
+  };
 
   function previewRecords(section: RecordSection, entries: Entry[]) {
     setRecordEdits(previous => ({ ...previous, [section]: entries }));
@@ -60,98 +74,146 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     });
   }
 
+  function navigate(next: Section) {
+    setSection(next);
+    setView('edit');
+    const url = new URL(window.location.href);
+    url.searchParams.set('section', next.toLowerCase());
+    window.history.replaceState(window.history.state, '', url);
+  }
+
+  const address = publicPortfolioUrl(subdomain).replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const draftState = personal.status === 'loading' ? 'Loading draft'
+    : personal.status === 'error' ? 'Draft unavailable'
+      : autosave.status === 'saving' ? 'Saving…'
+        : unsaved ? 'Unsaved changes' : 'All changes saved';
+
   return (
-    <div className="builder">
-      <header className="builder-heading">
-        <h1>Edit your portfolio</h1>
-        <p>{subdomain}</p>
-        {accessToken && <PublicationControls token={accessToken}
-          blocked={invalidPersonalFields ? 'Fix invalid profile or link fields before publishing.' : undefined}
-          pending={personal.status !== 'ready' || Boolean(personal.pending) ||
-            Object.keys(recordEdits).length > 0 || Boolean(projectEdit)} />}
-        <a className="text-link builder-jump" href="#portfolio-preview">Jump to preview ↓</a>
+    <div className="lf-studio" data-view={view}>
+      <header className="lf-studio-bar">
+        <div className="lf-studio-identity">
+          <h1 className="lf-studio-title">Edit your portfolio</h1>
+          <p className="lf-studio-address"><Icon name="globe" size={14} /><span className="lf-code" translate="no">{address}</span></p>
+          <p className="lf-draft-state" data-state={personal.status !== 'ready' ? personal.status
+            : autosave.status === 'saving' ? 'saving' : unsaved ? 'unsaved' : 'saved'}>
+            <span className="lf-signal-dot" data-active={autosave.status === 'saving' || personal.status === 'loading'} />
+            {draftState}
+          </p>
+        </div>
+        {accessToken && <div className="lf-publish-slot lf-legacy-context">
+          {/* Publish controls are owned by the publishing workstream: rendered as-is. */}
+          <PublicationControls token={accessToken}
+            blocked={invalidPersonalFields ? 'Fix invalid profile or link fields before publishing.' : undefined}
+            pending={personal.status !== 'ready' || Boolean(personal.pending) ||
+              Object.keys(recordEdits).length > 0 || Boolean(projectEdit)} />
+        </div>}
       </header>
-      <div className="builder-workspace">
-        <div className="builder-controls" id="portfolio-editor">
-          <nav aria-label="Editor sections" className="builder-sections">
-            {sections.map((item) => (
-              <button key={item} type="button" aria-pressed={section === item}
-                onClick={() => setSection(item)}>{item}</button>
-            ))}
-          </nav>
-          <section className="builder-fields" aria-labelledby="section-heading">
-            <h2 id="section-heading">{section}</h2>
-            {activeFields ? (
-              <>
-                {activeFields.map((field) => {
-                  const id = `builder-${field.key}`;
-                  const value = fields[field.key] ?? '';
-                  const error = fieldError(field, value);
-                  const props = {
-                    id, value, disabled: personal.status !== "ready", 'aria-invalid': Boolean(error),
-                    'aria-describedby': error ? `${id}-error` : undefined,
-                    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-                      const next = event.target.value;
-                      personal.edit(field.key, next, !fieldError(field, next));
-                    },
-                  };
-                  return (
-                    <div key={field.key}>
-                      <label htmlFor={id}>{field.label}</label>
-                      {'multiline' in field ? <textarea {...props} rows={5} />
-                        : <input {...props} type={'type' in field ? field.type : 'text'} />}
-                      {error && <p id={`${id}-error`} className="field-error" role="alert">{error}</p>}
-                    </div>
-                  );
-                })}
-                {section === 'Profile' && <ImageUpload label="Upload portrait" asset={portrait} />}
-                {personal.status === 'loading' && <p role="status">Loading your draft…</p>}
-                {personal.status === 'error' && <>
-                  <p role="alert">Could not load your draft.</p>
-                  <button type="button" onClick={personal.reload}>Retry loading</button>
-                </>}
-                {autosave.status === 'saving' && <p role="status">Saving draft…</p>}
-                {autosave.status === 'saved' && <p role="status">Draft saved.</p>}
-                {autosave.status === 'error' && <>
-                  <p role="alert">Could not save your draft. Your edits are still here.</p>
-                  <button type="button" onClick={autosave.retry}>Retry save</button>
-                </>}
-              </>
-            ) : recordSection ? (
-              records ? null
-                : recordsError ? <><p role="alert">{recordsError}</p><button type="button" className="button button-outline" onClick={retry}>Try again</button></>
-                  : <p role="status">Loading saved entries…</p>
-            ) : section === 'Projects' ? (
-              projects ? null : projectsError
-                ? <><p role="alert">Could not load your projects.</p><button type="button" className="button button-outline" onClick={retryProjects}>Try again</button></>
-                : <p role="status">Loading projects…</p>
-            ) : (
-              <p>{section === 'Template' ? 'The preview uses the default template.' : `No ${section.toLowerCase()} added yet.`}</p>
-            )}
-            {projects && <div hidden={section !== 'Projects'}><ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken} updateImageFlag={updateImageFlag} onPreview={setProjectEdit} /></div>}
-            {records && Object.values(recordLabels).map((key) => (
-              <div key={key} hidden={recordSection !== key}>
-                <RecordEditor section={key} saved={records[key]} save={saveRecords} onPreview={previewRecords} />
+
+      <div className="lf-view-switch lf-segmented" role="group" aria-label="Studio view">
+        <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}><Icon name="edit" size={14} />Edit</button>
+        <button type="button" aria-pressed={view === 'preview'} onClick={() => setView('preview')}><Icon name="monitor" size={14} />Preview</button>
+      </div>
+
+      <div className="lf-workspace">
+        <div className="lf-rail">
+          <nav aria-label="Editor sections" className="lf-nav">
+            {sectionGroups.map(group => (
+              <div key={group.label} className="lf-nav-group">
+                <p className="lf-nav-group-label" aria-hidden="true">{group.label}</p>
+                <ul>
+                  {group.items.map(item => (
+                    <li key={item} className="lf-nav-item">
+                      <button type="button" className="lf-nav-button" aria-controls="portfolio-editor"
+                        aria-pressed={section === item} onClick={() => navigate(item)}>{item}</button>
+                      <Icon name={sectionMeta[item].icon} className="lf-nav-icon" />
+                      {counts[item] ? <span className="lf-nav-meta" aria-hidden="true">{counts[item]}</span> : null}
+                    </li>
+                  ))}
+                </ul>
               </div>
             ))}
-          </section>
+          </nav>
+          <StudioGuide guide={guide} ready={personal.status === 'ready' && Boolean(records && projects)} onNavigate={navigate} />
         </div>
-        <section id="portfolio-preview" className="builder-preview" aria-labelledby="preview-heading" tabIndex={-1}>
-          <div className="builder-preview-header">
-            <h2 id="preview-heading">Portfolio preview</h2>
-            <a className="text-link builder-jump" href="#portfolio-editor">Back to editor ↑</a>
+
+        <section className="lf-inspector" id="portfolio-editor" aria-labelledby="section-heading">
+          <header className="lf-inspector-head">
+            <h2 id="section-heading" className="lf-inspector-title">{section}</h2>
+            <p className="lf-inspector-description">{sectionMeta[section].description}</p>
+          </header>
+          <div className="lf-inspector-body" key={section}>
+            {personalSection ? (
+              <PersonalSection section={personalSection} personal={personal} autosave={autosave} portrait={portrait} />
+            ) : recordSection ? (
+              records ? null : recordsError
+                ? <ErrorState message={recordsError} onRetry={retry} />
+                : <LoadingState label="Loading saved entries…" />
+            ) : section === 'Projects' ? (
+              projects ? null : projectsError
+                ? <ErrorState message="Could not load your projects." onRetry={retryProjects} />
+                : <LoadingState label="Loading projects…" />
+            ) : <TemplateSection />}
           </div>
-          <div className="builder-preview-page">
-            {!hasPreviewContent && <p className="builder-preview-empty">Add a name and bio to start your preview.</p>}
-            <PortfolioTemplate content={previewContent}
-              portrait={portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" /> : undefined}
-              projectMedia={(id) => {
-                const project = projects?.find(item => item.id === id);
-                return project ? <DraftProjectMedia project={project} accessToken={accessToken} /> : undefined;
-              }} />
-          </div>
+          {projects && <div className="lf-inspector-body lf-inspector-persistent" hidden={section !== 'Projects'}>
+            <ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken}
+              updateImageFlag={updateImageFlag} markDeployed={markDeployed} onPreview={setProjectEdit} />
+          </div>}
+          {records && Object.values(recordLabels).map((key) => (
+            <div key={key} className="lf-inspector-body lf-inspector-persistent" hidden={recordSection !== key}>
+              <RecordEditor section={key} saved={records[key]} save={saveRecords} onPreview={previewRecords} />
+            </div>
+          ))}
         </section>
+
+        <PreviewCanvas address={address} empty={!hasPreviewContent} revision={contentRevision(previewContent)}>
+          <PortfolioTemplate content={previewContent}
+            portrait={portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" /> : undefined}
+            projectMedia={(id) => {
+              const project = projects?.find(item => item.id === id);
+              return project ? <DraftProjectMedia project={project} accessToken={accessToken} /> : undefined;
+            }} />
+        </PreviewCanvas>
       </div>
     </div>
   );
+}
+
+function LoadingState({ label }: { label: string }) {
+  return <div className="lf-loading">
+    <span className="lf-skeleton" style={{ height: 18, width: '40%' }} />
+    <span className="lf-skeleton" style={{ height: 96 }} />
+    <span className="lf-skeleton" style={{ height: 96 }} />
+    <p role="status" className="lf-sync-line lf-hint"><span className="lf-signal-dot" data-active="true" />{label}</p>
+  </div>;
+}
+
+function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return <div className="lf-callout" data-tone="danger">
+    <Icon name="alert" />
+    <div className="lf-callout-body">
+      <p role="alert">{message}</p>
+      <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={onRetry}>Try again</button>
+    </div>
+  </div>;
+}
+
+function TemplateSection() {
+  return <div className="lf-template-card" aria-current="true">
+    <div className="lf-template-thumb" aria-hidden="true">
+      <span className="lf-tt-avatar" />
+      <span className="lf-tt-name" />
+      <span className="lf-tt-line" />
+      <span className="lf-tt-block" />
+      <span className="lf-tt-block" />
+      <span className="lf-tt-chips"><i /><i /><i /></span>
+    </div>
+    <div className="lf-template-body">
+      <div className="lf-template-title-row">
+        <h3 className="lf-template-name">Default template</h3>
+        <span className="lf-badge" data-tone="ink">In use</span>
+      </div>
+      <p>The preview uses the default template.</p>
+      <p className="lf-hint">Your profile leads, followed by projects, experience, education, and skills. Empty sections are left out of the published page.</p>
+    </div>
+  </div>;
 }
