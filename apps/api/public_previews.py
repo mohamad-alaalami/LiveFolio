@@ -19,6 +19,19 @@ SessionId = Annotated[str, Field(pattern=r"^vs-[0-9a-f]{32}$")]
 cloudfront_host = re.compile(r"[a-z0-9]+\.cloudfront\.net")
 
 
+@router.get("/configuration")
+def configuration(subdomain: Subdomain, db: Database, response: Response):
+    response.headers.update(no_cache)
+    portfolio_id, snapshot = published_portfolio(db, subdomain)
+    projects = published_live_projects(db, portfolio_id, snapshot)
+    from admin import RuntimePolicy
+    policy = private_response(RuntimePolicy, "GET", "/v1/runtime-policy")
+    count = (policy.maxRunningContainersPerPortfolio if policy.activationMode == "PREWARM_ALL"
+             else min(policy.prewarmProjectCount, policy.maxRunningContainersPerPortfolio)
+             if policy.activationMode == "PREWARM_FIRST_N" else 0)
+    return {"activationMode": policy.activationMode, "autoStartProjectIds": projects[:count]}
+
+
 class Visit(BaseModel):
     model_config = ConfigDict(extra="forbid")
     requestId: UUID

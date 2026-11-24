@@ -17,7 +17,7 @@ async function request<T>(path: string, method: string, body?: object): Promise<
   return response.status === 204 ? undefined as T : response.json();
 }
 
-export function usePublicPreview(label: string, portfolioName: string, enabled: boolean) {
+export function usePublicPreview(label: string, portfolioName: string, enabled: boolean, inline = false) {
   const base = '/api/public/portfolios/' + encodeURIComponent(label) + '/preview';
   const visitId = useRef<string>(undefined);
   const pending = useRef<Promise<Session | null>>(undefined);
@@ -30,7 +30,7 @@ export function usePublicPreview(label: string, portfolioName: string, enabled: 
     if (pending.current && !refresh) return pending.current;
     visitId.current ??= crypto.randomUUID();
     pending.current = request<Session | null>(base + '/visit', 'POST', { requestId: visitId.current })
-      .catch(() => null);
+      .catch(error => { pending.current = undefined; throw error; });
     return pending.current;
   }
 
@@ -39,7 +39,7 @@ export function usePublicPreview(label: string, portfolioName: string, enabled: 
     function prewarm() {
       if (document.visibilityState === 'visible') {
         document.removeEventListener('visibilitychange', prewarm);
-        void visit();
+        void visit().catch(() => undefined);
       }
     }
     document.addEventListener('visibilitychange', prewarm);
@@ -53,7 +53,7 @@ export function usePublicPreview(label: string, portfolioName: string, enabled: 
     const requestId = crypto.randomUUID();
     let session = await (pending.current ?? visit());
     if (!session) session = await visit(true);
-    if (!session) return { status: { state: 'UNAVAILABLE' }, session };
+    if (!session) return { status: { state: 'DOMAIN_PENDING' }, session };
     const start = (active: Session) => request<RuntimeStatus>(projectPath + '/launch', 'POST', {
       requestId, visitorSessionId: active.visitorSessionId,
     });
@@ -85,7 +85,7 @@ export function usePublicPreview(label: string, portfolioName: string, enabled: 
   return {
     open: setProject,
     dialog: project && <PublicProjectPreview
-      key={project.id} project={project} portfolioName={portfolioName} onClose={close}
+      key={project.id} project={project} portfolioName={portfolioName} onClose={close} inline={inline}
       launch={() => {
         launchRequest.current = launch(project.id);
         return launchRequest.current;
@@ -99,13 +99,30 @@ export function usePublicPreview(label: string, portfolioName: string, enabled: 
   };
 }
 
-function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbeat, check }: {
+export function InlineProjectPreview({ label, portfolioName, project, autoStart, disabled }: {
+  label: string; portfolioName: string; project: Project; autoStart: boolean; disabled: boolean;
+}) {
+  const preview = usePublicPreview(label, portfolioName, !disabled, true);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (autoStart && !opened.current) {
+      opened.current = true;
+      preview.open(project);
+    }
+  }, [autoStart, project.id]);
+  if (disabled) return <p>Live previews are disabled by the administrator.</p>;
+  return preview.dialog || <button type="button" className="button button-primary"
+    onClick={() => preview.open(project)}>Launch {project.name || 'project'}</button>;
+}
+
+function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbeat, check, inline = false }: {
   project: Project;
   portfolioName: string;
   launch: () => Promise<{ status: RuntimeStatus; session: Session | null }>;
   onClose: () => void;
   heartbeat: (session: Session) => Promise<void>;
   check: () => Promise<RuntimeStatus>;
+  inline?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const operation = useRef({ launch, heartbeat, check });
@@ -116,7 +133,7 @@ function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbe
 
   useEffect(() => {
     const element = dialog.current;
-    element?.showModal();
+    if (!inline) element?.showModal();
     return () => element?.close();
   }, []);
 
@@ -174,8 +191,14 @@ function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbe
       renew = setTimeout(() => { void keepAlive(active).catch(failed); }, active.heartbeatIntervalSeconds * 1000);
     }
 
-    actions.launch().then(({ session: active, status }) => {
+    const setupDeadline = Date.now() + 10 * 60 * 1000;
+    function begin() { actions.launch().then(({ session: active, status }) => {
       if (!current) return;
+      if (status.state === 'DOMAIN_PENDING') {
+        setState(Date.now() >= setupDeadline ? { state: 'TIMEOUT' } : status);
+        if (Date.now() < setupDeadline) poll = setTimeout(begin, 5000);
+        return;
+      }
       if (active) {
         scheduleHeartbeat(active);
         void update(active, status, Date.now() + active.startupTimeoutSeconds * 1000);
@@ -184,7 +207,8 @@ function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbe
       }
     }).catch(failed).finally(() => {
       if (current) setSubmitting(false);
-    });
+    }); }
+    begin();
 
     return () => {
       current = false;
@@ -207,13 +231,14 @@ function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbe
   }
 
   return <ProjectPreviewView
-    dialog={dialog} project={project} portfolioName={portfolioName} state={state} collapsed={collapsed}
+    dialog={inline ? undefined : dialog} inline={inline} project={project} portfolioName={portfolioName} state={state} collapsed={collapsed}
     onToggle={() => setCollapsed(value => !value)} onClose={dismiss} onRetry={retry}
   />;
 }
 
-export function ProjectPreviewView({ dialog, project, portfolioName, state, collapsed, onToggle, onClose, onRetry }: {
+export function ProjectPreviewView({ dialog, inline = false, project, portfolioName, state, collapsed, onToggle, onClose, onRetry }: {
   dialog?: RefObject<HTMLDialogElement | null>;
+  inline?: boolean;
   project: Project;
   portfolioName: string;
   state: RuntimeStatus;
@@ -224,24 +249,25 @@ export function ProjectPreviewView({ dialog, project, portfolioName, state, coll
 }) {
   const headerId = useId();
   const projectName = project.name?.trim() || 'Project preview';
-  const starting = state.state === 'STARTING' || state.state === 'HEALTH_CHECKING';
+  const starting = ['STARTING', 'HEALTH_CHECKING', 'DOMAIN_PENDING'].includes(state.state);
   const url = state.state === 'READY' ? state.url : undefined;
   const retracted = Boolean(url && collapsed);
   const message = url ? 'Ready' : ({
     STARTING: 'Starting…',
     HEALTH_CHECKING: 'Checking project health…',
-    DOMAIN_PENDING: 'This project’s preview address is still being set up.',
+    DOMAIN_PENDING: 'Setting up this project’s preview address. This can take a few minutes. It will open automatically.',
     TIMEOUT: 'The project took too long to start.',
     STOPPED: 'The preview has stopped.',
     STOPPING: 'The preview is stopping.',
   }[state.state] ?? 'Could not launch this project.');
 
-  return <dialog ref={dialog} className={`public-project-dialog${retracted ? ' preview-header-retracted' : ''}`}
+  const Container = inline ? 'section' : 'dialog';
+  return <Container ref={dialog as any} className={`${inline ? 'public-project-inline' : 'public-project-dialog'}${retracted ? ' preview-header-retracted' : ''}`}
     aria-label={`${projectName} · ${portfolioName}`}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     <header className="public-project-header">
       <div id={headerId} className="public-project-header-content" hidden={retracted}>
-        <button type="button" className="button button-outline" onClick={onClose}>Back to portfolio</button>
+        <button type="button" className="button button-outline" onClick={onClose}>{inline ? 'Close preview' : 'Back to portfolio'}</button>
         <div className="public-project-identity">
           <strong>{projectName}</strong>
           <span>{portfolioName}</span>
@@ -258,5 +284,5 @@ export function ProjectPreviewView({ dialog, project, portfolioName, state, coll
       : !starting && <button type="button" className="button button-primary preview-retry" onClick={onRetry}>
         Try launch again
       </button>}
-  </dialog>;
+  </Container>;
 }
