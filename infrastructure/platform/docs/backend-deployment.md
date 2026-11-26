@@ -205,3 +205,16 @@ Also found and fixed while deploying: an invalid character in a security group r
 **Not exercised:** idle shutdown timing of a Fargate task (Hijazi's component), automatic NAT or host recovery, a real failure of the NAT instance.
 
 **Cost with these settings:** about $42 to $44 a month (NAT $10.42: instance $6.13, disk $0.64, Elastic IP $3.65; backend instance and disk $16.78; RDS $13.98; alarms, logs, ECR, secrets about $2 to $3; CloudFront and S3 inside free allowances at low traffic). Test accounts used for the run were deleted; the test portfolios remain in the database.
+
+## 2026-11-27 release note
+
+Release `6d1f858` adds the owner dashboard, inline full-screen previews, and a one-time static portfolio refresh. The approved administrator is the Cognito subject configured as `COGNITO_ADMIN_SUBJECT`; both the `admins` group and that exact subject must match.
+
+The `COGNITO_ADMIN_SUBJECT` SSM parameter was created through the AWS CLI before rolling the backend because this workstation could not reach the Terraform provider registry. It exists in AWS but is not yet in Terraform state. Before the next platform `terraform apply`, initialize Terraform with a verified provider, then import the parameter and review the plan:
+
+```powershell
+terraform import 'aws_ssm_parameter.backend_environment["COGNITO_ADMIN_SUBJECT"]' '/livefolio/dev/platform/backend/env/COGNITO_ADMIN_SUBJECT'
+terraform plan
+```
+
+The release set the backend image tag through SSM and uploaded the frontend to the existing S3 bucket, followed by a CloudFront invalidation. No network or preview infrastructure resources were changed.
