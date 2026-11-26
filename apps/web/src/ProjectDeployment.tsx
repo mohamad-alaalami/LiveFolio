@@ -40,13 +40,15 @@ function stepProgress(state: Deployment['state'], index: number) {
   return index < current ? 'done' : index === current ? 'active' : 'todo';
 }
 
-export function ProjectDeployment({ id, token, onDeployed }: { id: string; token: string; onDeployed?: () => void }) {
+export function ProjectDeployment({ id, token, onDeployed, statusOnly = false }: {
+  id: string; token: string; onDeployed?: () => void; statusOnly?: boolean;
+}) {
   const path = `/api/portfolio/projects/${id}/deployment`;
   const [deployment, setDeployment] = useState<Deployment>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const running = deployment?.state === 'QUEUED' || deployment?.state === 'VALIDATING' ||
+  const running = deployment?.state === 'SUBMITTING' || deployment?.state === 'QUEUED' || deployment?.state === 'VALIDATING' ||
     deployment?.state === 'BUILDING';
 
   useEffect(() => {
@@ -116,9 +118,9 @@ export function ProjectDeployment({ id, token, onDeployed }: { id: string; token
         }}>Check status again</button>
       </div>
     </div>}
-    {deployment && !running && !error && <div className="lf-pipeline-actions">
+    {deployment && !running && !error && (!statusOnly || state === 'FAILED') && <div className="lf-pipeline-actions">
       <button type="button" className={deployment.hasDeployment ? 'lf-btn lf-btn--secondary lf-btn--sm' : 'lf-btn lf-btn--primary lf-btn--sm'}
-        disabled={busy} aria-busy={busy} onClick={deploy}>{deployment.state === 'SUBMITTING' ? 'Retry submission'
+        disabled={busy} aria-busy={busy} onClick={deploy}>{statusOnly ? 'Retry build' : deployment.state === 'SUBMITTING' ? 'Retry submission'
           : deployment.hasDeployment ? 'Redeploy' : 'Deploy'}</button>
     </div>}
   </div>;

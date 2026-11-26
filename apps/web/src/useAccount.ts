@@ -40,10 +40,10 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
     finishAuth(settings, query, sessionStorage, fetch)
       .then(result => {
         setSession(result);
-        if (returnPath && adminSection(returnPath)) navigate(returnPath, true);
+        if (returnPath && (adminSection(returnPath) || returnPath === '/dashboard')) navigate(returnPath, true);
         else if (result.role === 'admin') navigate('/admin', true);
       }, () => {
-        if (returnPath && adminSection(returnPath)) navigate(returnPath, true);
+        if (returnPath && (adminSection(returnPath) || returnPath === '/dashboard')) navigate(returnPath, true);
         setMessage('Sign-in could not be completed. Please try again.');
       })
       .finally(() => setBusy(false));
@@ -97,7 +97,7 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
     try {
       const url = await beginAuth(settings, action, sessionStorage);
       const path = window.location.pathname;
-      if (action === 'login' && adminSection(path)) sessionStorage.setItem(returnPathKey, path);
+      if (action === 'login' && (adminSection(path) || path === '/dashboard')) sessionStorage.setItem(returnPathKey, path);
       else sessionStorage.removeItem(returnPathKey);
       window.location.assign(url);
     } catch {

@@ -1,5 +1,6 @@
 import re
 from typing import Annotated
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, HttpUrl, StringConstraints, TypeAdapter, field_validator
@@ -22,6 +23,7 @@ class PersonalDraft(BaseModel):
     website: Link = ""
     github: Link = ""
     linkedin: Link = ""
+    template: Literal["classic", "split", "spotlight"] = "classic"
 
     @field_validator("email")
     @classmethod

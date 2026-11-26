@@ -34,13 +34,7 @@ export function PreviewCanvas({ address, empty, revision, children }: {
             <span className="lf-device-address" translate="no">{address}</span>
             <span key={revision} className="lf-device-refresh" aria-hidden="true" />
           </div>
-          <div className="lf-device-viewport lf-legacy-context">
-            {empty && (
-              <p className="lf-canvas-empty">
-                <span className="lf-signal-dot" data-active="true" />
-                Add a name and bio to start your preview.
-              </p>
-            )}
+          <div className="lf-device-viewport lf-legacy-context" data-empty={empty}>
             <div className="lf-canvas-page">{children}</div>
           </div>
         </div>

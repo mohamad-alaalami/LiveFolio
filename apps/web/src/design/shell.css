@@ -50,18 +50,53 @@
 .lf-header-actions { display: flex; align-items: center; gap: var(--lf-s-2); margin-left: auto; }
 .lf-site-nav + .lf-header-actions { margin-left: var(--lf-s-2); }
 
-.lf-role {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
-  border-radius: var(--lf-r-pill);
-  background: var(--lf-studio);
-  color: var(--lf-text-2);
-  font-size: var(--lf-t-13);
-  font-weight: 600;
+.lf-account-menu { position: relative; }
+.lf-account-trigger {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--lf-line);
+  border-radius: 50%;
+  background: var(--lf-paper);
+  color: var(--lf-ink);
+  cursor: pointer;
 }
+.lf-account-trigger:hover, .lf-account-trigger[aria-expanded="true"] { background: var(--lf-studio); }
+.lf-account-popover {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 2px;
+  width: 220px;
+  padding: 8px;
+  border: 1px solid var(--lf-line);
+  border-radius: var(--lf-r-panel);
+  background: var(--lf-paper);
+  box-shadow: 0 16px 40px rgb(37 21 52 / .16);
+}
+.lf-account-role { padding: 7px 10px 9px; color: var(--lf-text-3); font-size: var(--lf-t-12); font-weight: 650; }
+.lf-account-popover a, .lf-account-popover button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lf-text);
+  font: inherit;
+  font-size: var(--lf-t-14);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.lf-account-popover a:hover, .lf-account-popover button:hover { background: var(--lf-studio); }
+.lf-account-popover .lf-account-logout { margin-top: 5px; border-top: 1px solid var(--lf-line); border-radius: 0 0 8px 8px; }
 
 .lf-footer {
   display: flex;
@@ -98,6 +133,5 @@
   .lf-header { gap: var(--lf-s-3); }
 }
 @media (max-width: 420px) {
-  .lf-role { display: none; }
   .lf-header .lf-btn { padding-inline: var(--lf-s-3); }
 }

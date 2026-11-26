@@ -19,7 +19,7 @@
   text-wrap: balance;
   color: var(--lf-ink);
 }
-.lf-claim-copy p { max-width: 34ch; margin-top: var(--lf-s-6); color: var(--lf-text-2); font-size: var(--lf-t-18); }
+.lf-claim-copy > p { max-width: 34ch; margin-top: var(--lf-s-6); color: var(--lf-text-2); font-size: var(--lf-t-18); }
 
 .lf-claim-form {
   display: grid;
@@ -30,6 +30,14 @@
   box-shadow: var(--lf-shadow-object);
 }
 .lf-claim-form .lf-btn { justify-self: start; margin-top: var(--lf-s-2); }
+.lf-claim-template-heading, .lf-claim-address-heading { font-family: var(--lf-font-display); font-size: var(--lf-t-20); }
+.lf-claim-address-heading { margin-top: var(--lf-s-7); padding-top: var(--lf-s-6); border-top: 1px solid var(--lf-line); }
+.lf-claim-preview-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--lf-s-3); margin-top: var(--lf-s-8); }
+.lf-claim-preview-controls h2 { font-family: var(--lf-font-display); font-size: var(--lf-t-20); }
+.lf-claim-template-preview { container-type: inline-size; min-height: 420px; margin-top: var(--lf-s-3); padding: 24px; border: 1px solid var(--lf-line); border-radius: 12px; background: #fff; box-shadow: var(--lf-shadow-object); }
+.lf-claim-template-preview .portfolio-template { color: var(--lf-text); }
+.lf-claim-template-preview h3 { font-family: var(--lf-font-display); font-size: clamp(1.5rem, 3vw, 2.5rem); line-height: 1.05; overflow-wrap: anywhere; }
+.lf-claim-template-preview p { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .lf-address-field {
   display: flex;

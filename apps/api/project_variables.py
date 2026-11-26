@@ -35,6 +35,14 @@ def get_variables(project_id: UUID, identity: Owner, db: Database, response: Res
 
 @router.put(path, status_code=204, response_class=Response)
 def save_variables(project_id: UUID, body: ProjectVariables, identity: Owner, db: Database):
+    row = db.execute("""
+        SELECT details FROM projects WHERE id = %s AND portfolio_id = %s
+        AND kind = 'live' AND NOT retired FOR UPDATE
+    """, (project_id, owner_portfolio(db, identity))).fetchone()
+    if row is None:
+        raise HTTPException(404)
+    if set(body.environmentVariables).intersection(row[0].get("secretNames", [])):
+        raise HTTPException(422)
     updated = db.execute("""
         UPDATE projects SET details = jsonb_set(details, '{environmentVariables}', %s)
         WHERE id = %s AND portfolio_id = %s AND kind = 'live' AND NOT retired

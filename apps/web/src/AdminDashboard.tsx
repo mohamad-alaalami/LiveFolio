@@ -74,7 +74,7 @@ export function AdminDashboard({ token, section, follow }: {
     <div className="lf-admin-content">
       {section === 'settings' ? <PolicyEditor token={token} />
         : section === 'monitoring' ? <AdminMonitoring token={token} />
-        : section === 'overview' ? <AdminOverview token={token} />
+        : section === 'overview' ? <AdminOverview token={token} follow={follow} />
         : section === 'deployments' ? <AdminDeployments token={token} />
         : section === 'users' ? <AdminUsers token={token} />
         : section === 'containers' ? <AdminContainers token={token} />
@@ -251,7 +251,9 @@ function monitoringError(error: { message: string; requestId?: string }) {
   return error.requestId ? `${error.message} Request ID ${error.requestId}.` : error.message;
 }
 
-function AdminOverview({ token }: { token: string }) {
+function AdminOverview({ token, follow }: {
+  token: string; follow: (event: MouseEvent<HTMLAnchorElement>, to: string) => void;
+}) {
   const [summary, setSummary] = useState<Overview>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -280,6 +282,84 @@ function AdminOverview({ token }: { token: string }) {
     {loading ? <Loading label="Loading overview…" />
       : error ? <Alert>{error}</Alert>
       : summary && <AdminSummary summary={summary} />}
+    <div className="lf-admin-overview-panels">
+      <OverviewPolicy token={token} revision={revision} follow={follow} />
+      <OverviewResources token={token} revision={revision} follow={follow} />
+    </div>
+  </section>;
+}
+
+function OverviewPolicy({ token, revision, follow }: {
+  token: string; revision: number; follow: (event: MouseEvent<HTMLAnchorElement>, to: string) => void;
+}) {
+  const [policy, setPolicy] = useState<Policy>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const request = new AbortController();
+    setPolicy(undefined);
+    setError('');
+    adminRequest<Policy>(token, '/runtime-policy', { signal: request.signal })
+      .then(result => { if (!request.signal.aborted) setPolicy(result); })
+      .catch(() => { if (!request.signal.aborted) setError('Preview settings are unavailable.'); });
+    return () => request.abort();
+  }, [token, revision]);
+  const mode = {
+    PREWARM_ALL: 'Prewarm in display order', PREWARM_FIRST_N: 'Prewarm first N',
+    MANUAL: 'Launch on demand', DISABLED: 'Previews disabled',
+  }[policy?.activationMode ?? 'DISABLED'];
+  return <section className="lf-admin-block lf-admin-overview-card">
+    <div className="lf-admin-block-head"><h3 className="lf-admin-subtitle">Preview configuration</h3>
+      <a href="/admin/settings" onClick={event => follow(event, '/admin/settings')}>Edit settings</a></div>
+    {error ? <p role="status" className="lf-admin-empty">{error}</p> : !policy ? <Loading label="Loading preview settings…" />
+      : <dl className="lf-admin-facts">
+        <div><dt>Start mode</dt><dd>{mode}</dd></div>
+        <div><dt>Projects to prewarm</dt><dd>{policy.activationMode === 'PREWARM_FIRST_N' ? policy.prewarmProjectCount : '—'}</dd></div>
+        <div><dt>Soft container limit per portfolio</dt><dd>{policy.maxRunningContainersPerPortfolio}</dd></div>
+        <div><dt>Stop after no active viewers</dt><dd>{policy.idleTimeoutMinutes} minutes</dd></div>
+        <div><dt>Protect active previews beyond limit</dt><dd>{policy.allowActiveOverflow ? 'Yes' : 'No'}</dd></div>
+        <div><dt>When capacity is full</dt><dd>{policy.replacementPolicy === 'INACTIVE_LRU'
+          ? 'Stop the least recently used inactive preview' : policy.replacementPolicy}</dd></div>
+        <div><dt>Viewer heartbeat</dt><dd>Every {policy.heartbeatIntervalSeconds} seconds</dd></div>
+        <div><dt>Viewer session expires</dt><dd>After {policy.sessionExpirationSeconds} seconds</dd></div>
+        <div><dt>Startup timeout</dt><dd>{policy.startupTimeoutSeconds} seconds</dd></div>
+      </dl>}
+  </section>;
+}
+
+function OverviewResources({ token, revision, follow }: {
+  token: string; revision: number; follow: (event: MouseEvent<HTMLAnchorElement>, to: string) => void;
+}) {
+  const [report, setReport] = useState<MetricReport>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const request = new AbortController();
+    setReport(undefined);
+    setError('');
+    adminRequest<MetricReport>(token, '/monitoring/metrics', { signal: request.signal })
+      .then(result => { if (!request.signal.aborted) setReport(result); })
+      .catch(() => { if (!request.signal.aborted) setError('CloudWatch metrics are unavailable.'); });
+    return () => request.abort();
+  }, [token, revision]);
+  const items = [
+    ['preview_memory', 'Preview RAM used', ' MiB'],
+    ['preview_cpu', 'Preview CPU used', ' CPU units'],
+    ['preview_tasks', 'Preview tasks', ''],
+    ['platform_cpu', 'Platform EC2 CPU', '%'],
+  ] as const;
+  return <section className="lf-admin-block lf-admin-overview-card">
+    <div className="lf-admin-block-head"><h3 className="lf-admin-subtitle">Resource use</h3>
+      <a href="/admin/monitoring" onClick={event => follow(event, '/admin/monitoring')}>Open monitoring</a></div>
+    {error ? <p role="status" className="lf-admin-empty">{error}</p> : !report ? <Loading label="Loading CloudWatch metrics…" />
+      : report.state !== 'available' ? <p role="status" className="lf-admin-empty">{report.state === 'not_configured'
+        ? 'CloudWatch metrics are not configured on the backend.' : 'CloudWatch metrics are unavailable.'}</p>
+        : <><dl className="lf-admin-stats">
+          {items.filter(([key]) => key in report.metrics).map(([key, label, unit]) => {
+            const sample = report.metrics[key];
+            return <div key={key} data-unavailable={!sample || undefined}><dt>{label}</dt><dd>{sample
+              ? sample.value.toLocaleString(undefined, { maximumFractionDigits: 2 }) + unit : 'No recent data'}</dd>
+              {sample && <time dateTime={sample.timestamp}>{new Date(sample.timestamp).toLocaleString()}</time>}</div>;
+          })}
+        </dl><p className="lf-hint">Preview readings appear after a container runs. CloudWatch can take a few minutes to report them.</p></>}
   </section>;
 }
 
@@ -780,6 +860,11 @@ function PolicyEditor({ token }: { token: string }) {
           <dl className="lf-admin-facts lf-admin-policy-summary">
             <div><dt>Automatic starts per visit</dt><dd>{Number.isFinite(prewarmCount(draft)) ? `up to ${prewarmCount(draft)}` : 'Unavailable'}</dd></div>
             <div><dt>Active previews may exceed the soft limit</dt><dd>{draft.allowActiveOverflow ? 'Yes' : 'No'}</dd></div>
+            <div><dt>When capacity is full</dt><dd>{draft.replacementPolicy === 'INACTIVE_LRU'
+              ? 'Stop the least recently used inactive preview' : draft.replacementPolicy}</dd></div>
+            <div><dt>Viewer heartbeat</dt><dd>Every {draft.heartbeatIntervalSeconds} seconds</dd></div>
+            <div><dt>Viewer session expires</dt><dd>After {draft.sessionExpirationSeconds} seconds</dd></div>
+            <div><dt>Startup timeout</dt><dd>{draft.startupTimeoutSeconds} seconds</dd></div>
             <div><dt>Hard maximum runtime</dt><dd>Pending runtime support</dd></div>
           </dl>
           <div className="lf-admin-actions">

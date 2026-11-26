@@ -77,7 +77,10 @@ class ProjectInput(BaseModel):
 
 def project_json(row):
     return {
-        **{key: value for key, value in row[3].items() if key not in {"videoKey", "videoUrl", "imageKey", "environmentVariables"}},
+        **{key: value for key, value in row[3].items() if key not in {
+            "videoKey", "videoUrl", "imageKey", "environmentVariables",
+            "secretNames", "secretRevision", "secretVersionId",
+        }},
         "id": row[0], "kind": row[1], "repositoryUrl": row[2],
         "hasVideo": bool(row[3].get("videoKey")),
         "hasImage": bool(row[3].get("imageKey")),
@@ -152,6 +155,8 @@ def remove_project(project_id: UUID, identity: Owner, db: Database, response: Re
     """, (project_id, owner_portfolio(db, identity)))
     if result.rowcount == 0:
         raise HTTPException(404)
+    from preview_sync import enqueue
+    enqueue(db, project_id=project_id)
     response.headers["Cache-Control"] = "no-store"
 
 def project_video_key(db: Database, portfolio_id: UUID, project_id: UUID):

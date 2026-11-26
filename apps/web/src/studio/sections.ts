@@ -1,7 +1,7 @@
 import type { IconName } from '../ui/Icon';
 
 export const sections = [
-  'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template',
+  'Template', 'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links',
 ] as const;
 
 export type Section = typeof sections[number];
@@ -9,15 +9,15 @@ export type Section = typeof sections[number];
 // The open section lives in the URL (?section=projects) so a reload returns to it.
 export function sectionFromSearch(search: string): Section {
   const value = new URLSearchParams(search).get('section')?.toLowerCase();
-  return sections.find(item => item.toLowerCase() === value) ?? 'Profile';
+  return sections.find(item => item.toLowerCase() === value) ?? 'Template';
 }
 
 // The studio groups sections by the story they tell rather than résumé order.
 export const sectionGroups: { label: string; items: Section[] }[] = [
+  { label: 'Design', items: ['Template'] },
   { label: 'Identity', items: ['Profile', 'About', 'Links'] },
   { label: 'Work', items: ['Projects', 'Skills'] },
   { label: 'Journey', items: ['Experience', 'Education'] },
-  { label: 'Design', items: ['Template'] },
 ];
 
 export const sectionMeta: Record<Section, { icon: IconName; description: string }> = {

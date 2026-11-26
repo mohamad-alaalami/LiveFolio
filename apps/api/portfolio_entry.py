@@ -1,11 +1,12 @@
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 from psycopg import Connection, errors
+from psycopg.types.json import Jsonb
 
 from authorization import Identity, authenticated_identity
 
@@ -24,6 +25,7 @@ class CreatePortfolio(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     subdomain: Subdomain
+    template: Literal["classic", "split", "spotlight"] = "classic"
 
 
 def portfolio_db():
@@ -84,8 +86,8 @@ def create_portfolio(body: CreatePortfolio, identity: Owner, db: Database, respo
         raise HTTPException(409)
     try:
         row = db.execute(
-            "INSERT INTO portfolios (owner_id, subdomain) VALUES (%s, %s) RETURNING id, subdomain",
-            (owner_id, body.subdomain),
+            "INSERT INTO portfolios (owner_id, subdomain, draft) VALUES (%s, %s, %s) RETURNING id, subdomain",
+            (owner_id, body.subdomain, Jsonb({"template": body.template})),
         ).fetchone()
     except errors.UniqueViolation:
         raise HTTPException(409) from None

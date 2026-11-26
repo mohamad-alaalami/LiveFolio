@@ -8,6 +8,11 @@
   grid-template-columns: 248px minmax(0, 1fr);
   min-height: calc(100dvh - var(--lf-header-h));
 }
+.lf-owner-dashboard { max-width: 1060px; margin: 0 auto; padding: var(--lf-s-10) clamp(16px, 4vw, 56px) var(--lf-s-16); min-height: calc(100dvh - var(--lf-header-h)); }
+.lf-owner-chart { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; height: 190px; padding: 0; margin: 0; list-style: none; }
+.lf-owner-chart li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; color: var(--lf-text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.lf-owner-chart li time { writing-mode: vertical-rl; }
+.lf-owner-bar { width: min(100%, 32px); min-height: 3px; border-radius: 4px 4px 0 0; background: var(--lf-signal); }
 
 .lf-admin-rail {
   position: sticky;
@@ -94,6 +99,9 @@
   background: var(--lf-paper);
 }
 .lf-admin-block-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: var(--lf-s-3); }
+.lf-admin-overview-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: var(--lf-s-4); }
+.lf-admin-overview-card { align-content: start; }
+.lf-admin-overview-card .lf-admin-block-head a { font-size: var(--lf-t-13); font-weight: 700; }
 .lf-admin-subtitle { font-size: var(--lf-t-16); font-weight: 700; }
 .lf-admin-inline-field { display: flex; align-items: center; gap: var(--lf-s-2); }
 .lf-admin-inline-field .lf-select { width: auto; min-height: 36px; padding-block: 6px; font-size: var(--lf-t-14); }

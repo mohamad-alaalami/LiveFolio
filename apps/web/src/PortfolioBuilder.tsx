@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry, type Records } from './RecordSections';
 import { ProjectsEditor, DraftProjectMedia, useProjects, type Project } from './ProjectsEditor';
 import { PublicationControls, publicPortfolioUrl } from './Publication';
 import { PortfolioTemplate } from './PortfolioTemplate';
+import { templateSample } from './templateSample';
 import { useImageAsset } from './ImageAsset';
 import { useDraftAutosave } from './useDraftAutosave';
 import { usePersonalDraft } from './usePersonalDraft';
@@ -15,15 +16,22 @@ import { PreviewCanvas, contentRevision } from './studio/PreviewCanvas';
 import { PersonalSection } from './studio/PersonalSection';
 
 const editablePersonalFields = Object.values(personalFields).flat();
+const minEditorWidth = 260;
+const minPreviewWidth = 320;
+const dividerWidth = 8;
 
 export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string; accessToken?: string }) {
   const [section, setSection] = useState<Section>(() =>
-    typeof window === 'undefined' ? 'Profile' : sectionFromSearch(window.location.search));
+    typeof window === 'undefined' ? 'Template' : sectionFromSearch(window.location.search));
   const [view, setView] = useState<'edit' | 'preview'>('edit');
+  const [showExample, setShowExample] = useState(false);
+  const [editorWidth, setEditorWidth] = useState(360);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const draggingDivider = useRef(false);
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
-  const { projects, error: projectsError, change, changeVideo, updateImageFlag, markDeployed, retry: retryProjects } = useProjects(accessToken);
+  const { projects, error: projectsError, change, changeVideo, markDeployed, retry: retryProjects } = useProjects(accessToken);
   const personal = usePersonalDraft(accessToken);
   const { fields, draft } = personal;
   const invalidPersonalFields = editablePersonalFields.some(field => fieldError(field, fields[field.key] ?? ''));
@@ -40,14 +48,17 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     : projects;
   const previewContent = {
     ...draft, ...displayedRecords,
-    projects: displayedProjects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage }) => ({
-      id, name, description, repositoryUrl, screenshotUrl: hasImage ? undefined : screenshotUrl,
+    projects: displayedProjects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage, kind }) => ({
+      id, name, description, repositoryUrl, kind, screenshotUrl: hasImage ? undefined : screenshotUrl,
     })),
   };
   const hasPreviewContent = Boolean(
-    Object.values(draft).some(Boolean) || portrait.url || displayedProjects?.some(project => project.name?.trim())
+    Object.entries(draft).some(([key, value]) => key !== 'template' && Boolean(value)) || portrait.url || displayedProjects?.some(project => project.name?.trim())
     || Object.values(displayedRecords).some(entries => entries.some(entry => entry.name.trim()))
   );
+  const exampleActive = section === 'Template' && showExample;
+  const selectedTemplate = draft.template === 'split' || draft.template === 'spotlight' ? draft.template : 'classic';
+  const displayedContent = exampleActive ? { ...templateSample, template: selectedTemplate } : previewContent;
   const unsaved = Boolean(personal.pending) || Object.keys(recordEdits).length > 0 || Boolean(projectEdit);
 
   const guide = portfolioGuide({
@@ -75,6 +86,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   }
 
   function navigate(next: Section) {
+    if (next !== 'Template') setShowExample(false);
     setSection(next);
     setView('edit');
     const url = new URL(window.location.href);
@@ -82,65 +94,107 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     window.history.replaceState(window.history.state, '', url);
   }
 
+  function toggleExample() {
+    const next = !showExample;
+    setShowExample(next);
+    if (next && window.matchMedia('(max-width: 699px)').matches) setView('preview');
+  }
+
+  function editorWidthLimit() {
+    const availableWidth = workspaceRef.current?.clientWidth ?? (typeof window === 'undefined' ? 1200 : window.innerWidth);
+    return Math.max(minEditorWidth, availableWidth - minPreviewWidth - dividerWidth);
+  }
+
+  function resizeEditor(width: number) {
+    setEditorWidth(Math.min(editorWidthLimit(), Math.max(minEditorWidth, width)));
+  }
+
+  function startResize(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    draggingDivider.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveResize(event: React.PointerEvent<HTMLDivElement>) {
+    if (!draggingDivider.current || !workspaceRef.current) return;
+    resizeEditor(event.clientX - workspaceRef.current.getBoundingClientRect().left);
+  }
+
+  function stopResize(event: React.PointerEvent<HTMLDivElement>) {
+    draggingDivider.current = false;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+
+  function resizeWithKeyboard(event: React.KeyboardEvent<HTMLDivElement>) {
+    const currentWidth = Math.min(editorWidth, editorWidthLimit());
+    const next = event.key === 'ArrowLeft' ? currentWidth - 24
+      : event.key === 'ArrowRight' ? currentWidth + 24
+        : event.key === 'Home' ? minEditorWidth
+          : event.key === 'End' ? editorWidthLimit() : null;
+    if (next === null) return;
+    event.preventDefault();
+    resizeEditor(next);
+  }
+
   const address = publicPortfolioUrl(subdomain).replace(/^https?:\/\//, '').replace(/\/$/, '');
   const draftState = personal.status === 'loading' ? 'Loading draft'
     : personal.status === 'error' ? 'Draft unavailable'
       : autosave.status === 'saving' ? 'Saving…'
         : unsaved ? 'Unsaved changes' : 'All changes saved';
+  const draftStatus = <p className="lf-draft-state" data-state={personal.status !== 'ready' ? personal.status
+    : autosave.status === 'saving' ? 'saving' : unsaved ? 'unsaved' : 'saved'}>
+    <span className="lf-signal-dot" data-active={autosave.status === 'saving' || personal.status === 'loading'} />
+    {draftState}
+  </p>;
+  const publishControls = accessToken && <div className="lf-publish-slot lf-legacy-context">
+    <PublicationControls token={accessToken}
+      onProjectDeployed={markDeployed}
+      blocked={invalidPersonalFields ? 'Fix invalid profile or link fields before publishing.' : undefined}
+      pending={personal.status !== 'ready' || Boolean(personal.pending) ||
+        Object.keys(recordEdits).length > 0 || Boolean(projectEdit)} />
+  </div>;
 
   return (
-    <div className="lf-studio" data-view={view}>
+    <div className="lf-studio" data-view={view} data-section={section}>
       <header className="lf-studio-bar">
-        <div className="lf-studio-identity">
-          <h1 className="lf-studio-title">Edit your portfolio</h1>
-          <p className="lf-studio-address"><Icon name="globe" size={14} /><span className="lf-code" translate="no">{address}</span></p>
-          <p className="lf-draft-state" data-state={personal.status !== 'ready' ? personal.status
-            : autosave.status === 'saving' ? 'saving' : unsaved ? 'unsaved' : 'saved'}>
-            <span className="lf-signal-dot" data-active={autosave.status === 'saving' || personal.status === 'loading'} />
-            {draftState}
-          </p>
-        </div>
-        {accessToken && <div className="lf-publish-slot lf-legacy-context">
-          {/* Publish controls are owned by the publishing workstream: rendered as-is. */}
-          <PublicationControls token={accessToken}
-            blocked={invalidPersonalFields ? 'Fix invalid profile or link fields before publishing.' : undefined}
-            pending={personal.status !== 'ready' || Boolean(personal.pending) ||
-              Object.keys(recordEdits).length > 0 || Boolean(projectEdit)} />
-        </div>}
+        <h1 className="lf-studio-title">Edit your portfolio</h1>
       </header>
+
+      <div className="lf-top-navigation">
+        <nav aria-label="Editor sections" className="lf-nav">
+          {sectionGroups.map(group => (
+            <div key={group.label} className="lf-nav-group">
+              <p className="lf-nav-group-label" aria-hidden="true">{group.label}</p>
+              <ul>
+                {group.items.map(item => (
+                  <li key={item} className="lf-nav-item">
+                    <button type="button" className="lf-nav-button" aria-controls="portfolio-editor"
+                      aria-pressed={section === item} onClick={() => navigate(item)}>{item}</button>
+                    <Icon name={sectionMeta[item].icon} className="lf-nav-icon" />
+                    {counts[item] ? <span className="lf-nav-meta" aria-hidden="true">{counts[item]}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+        <div className="lf-top-actions">{draftStatus}{publishControls}</div>
+      </div>
 
       <div className="lf-view-switch lf-segmented" role="group" aria-label="Studio view">
         <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}><Icon name="edit" size={14} />Edit</button>
         <button type="button" aria-pressed={view === 'preview'} onClick={() => setView('preview')}><Icon name="monitor" size={14} />Preview</button>
       </div>
 
-      <div className="lf-workspace">
-        <div className="lf-rail">
-          <nav aria-label="Editor sections" className="lf-nav">
-            {sectionGroups.map(group => (
-              <div key={group.label} className="lf-nav-group">
-                <p className="lf-nav-group-label" aria-hidden="true">{group.label}</p>
-                <ul>
-                  {group.items.map(item => (
-                    <li key={item} className="lf-nav-item">
-                      <button type="button" className="lf-nav-button" aria-controls="portfolio-editor"
-                        aria-pressed={section === item} onClick={() => navigate(item)}>{item}</button>
-                      <Icon name={sectionMeta[item].icon} className="lf-nav-icon" />
-                      {counts[item] ? <span className="lf-nav-meta" aria-hidden="true">{counts[item]}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-          <StudioGuide guide={guide} ready={personal.status === 'ready' && Boolean(records && projects)} onNavigate={navigate} />
-        </div>
-
+      <div className="lf-workspace" ref={workspaceRef}
+        style={{ '--lf-editor-width': `${editorWidth}px` } as React.CSSProperties}>
         <section className="lf-inspector" id="portfolio-editor" aria-labelledby="section-heading">
           <header className="lf-inspector-head">
             <h2 id="section-heading" className="lf-inspector-title">{section}</h2>
             <p className="lf-inspector-description">{sectionMeta[section].description}</p>
           </header>
+          {section !== 'Template' && <StudioGuide guide={guide} ready={personal.status === 'ready' && Boolean(records && projects)} onNavigate={navigate} />}
           <div className="lf-inspector-body" key={section}>
             {personalSection ? (
               <PersonalSection section={personalSection} personal={personal} autosave={autosave} portrait={portrait} />
@@ -152,11 +206,12 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
               projects ? null : projectsError
                 ? <ErrorState message="Could not load your projects." onRetry={retryProjects} />
                 : <LoadingState label="Loading projects…" />
-            ) : <TemplateSection />}
+            ) : <TemplateSection selected={selectedTemplate} onSelect={value => personal.edit('template', value, true)}
+              exampleEnabled={showExample} onToggleExample={toggleExample} />}
           </div>
           {projects && <div className="lf-inspector-body lf-inspector-persistent" hidden={section !== 'Projects'}>
             <ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken}
-              updateImageFlag={updateImageFlag} markDeployed={markDeployed} onPreview={setProjectEdit} />
+              onPreview={setProjectEdit} />
           </div>}
           {records && Object.values(recordLabels).map((key) => (
             <div key={key} className="lf-inspector-body lf-inspector-persistent" hidden={recordSection !== key}>
@@ -165,13 +220,22 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
           ))}
         </section>
 
-        <PreviewCanvas address={address} empty={!hasPreviewContent} revision={contentRevision(previewContent)}>
-          <PortfolioTemplate content={previewContent}
-            portrait={portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" /> : undefined}
+        <div className="lf-resize-divider" role="separator" tabIndex={0}
+          aria-label="Resize editor and preview" aria-orientation="vertical"
+          aria-valuemin={minEditorWidth} aria-valuemax={Math.round(editorWidthLimit())}
+          aria-valuenow={Math.round(Math.min(editorWidth, editorWidthLimit()))}
+          onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={stopResize}
+          onPointerCancel={stopResize} onKeyDown={resizeWithKeyboard} onDoubleClick={() => resizeEditor(360)} />
+
+        <PreviewCanvas address={address} empty={!exampleActive && !hasPreviewContent}
+          revision={contentRevision(displayedContent)}>
+          {(exampleActive || hasPreviewContent) && <PortfolioTemplate content={displayedContent}
+            portrait={!exampleActive && portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" /> : undefined}
             projectMedia={(id) => {
+              if (exampleActive) return undefined;
               const project = projects?.find(item => item.id === id);
               return project ? <DraftProjectMedia project={project} accessToken={accessToken} /> : undefined;
-            }} />
+            }} />}
         </PreviewCanvas>
       </div>
     </div>
@@ -197,23 +261,39 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
   </div>;
 }
 
-function TemplateSection() {
-  return <div className="lf-template-card" aria-current="true">
-    <div className="lf-template-thumb" aria-hidden="true">
-      <span className="lf-tt-avatar" />
-      <span className="lf-tt-name" />
-      <span className="lf-tt-line" />
-      <span className="lf-tt-block" />
-      <span className="lf-tt-block" />
-      <span className="lf-tt-chips"><i /><i /><i /></span>
-    </div>
-    <div className="lf-template-body">
-      <div className="lf-template-title-row">
-        <h3 className="lf-template-name">Default template</h3>
-        <span className="lf-badge" data-tone="ink">In use</span>
-      </div>
-      <p>The preview uses the default template.</p>
-      <p className="lf-hint">Your profile leads, followed by projects, experience, education, and skills. Empty sections are left out of the published page.</p>
-    </div>
+const templateChoices = [
+  { id: 'classic', name: 'Classic', description: 'Identity across the top, then projects, experience, education and skills.' },
+  { id: 'split', name: 'Split', description: 'Identity in a left column, with your work and experience on the right.' },
+  { id: 'spotlight', name: 'Spotlight', description: 'A bold identity banner and prominent project cards above your experience.' },
+] as const;
+
+export function TemplateSection({ selected, onSelect, exampleEnabled = false, onToggleExample }: {
+  selected: string;
+  onSelect: (value: 'classic' | 'split' | 'spotlight') => void;
+  exampleEnabled?: boolean;
+  onToggleExample?: () => void;
+}) {
+  return <div className="lf-template-picker">
+    <p className="lf-hint">Choose a layout. Your details stay the same when you switch templates.</p>
+    {onToggleExample &&
+      <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm lf-template-example-toggle"
+        aria-pressed={exampleEnabled} onClick={onToggleExample}>
+        {exampleEnabled ? 'Hide filled example' : 'Show filled example'}
+      </button>
+    }
+    {templateChoices.map(choice => <button key={choice.id} type="button"
+      className="lf-template-choice" data-template={choice.id} aria-pressed={selected === choice.id}
+      onClick={() => onSelect(choice.id)}>
+      <span className="lf-template-diagram" aria-hidden="true">
+        <span className="lf-diagram-identity">Identity</span>
+        <span className="lf-diagram-projects">Projects</span>
+        <span className="lf-diagram-experience">Experience</span>
+        <span className="lf-diagram-other">Education · Skills</span>
+      </span>
+      <span className="lf-template-choice-copy"><strong>{choice.name}</strong>
+        <span>{choice.description}</span>
+        <span className="lf-template-choice-status">{selected === choice.id ? 'Selected' : 'Select template'}</span>
+      </span>
+    </button>)}
   </div>;
 }

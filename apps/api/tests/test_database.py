@@ -484,12 +484,16 @@ def test_personal_draft_autosave_does_not_modify_published_snapshot(database, mo
         assert draft.headers["Cache-Control"] == "no-store"
         assert "portraitKey" not in draft.json()
         assert client.get(path, headers=other).json()["about"] == ""
+        assert client.patch(path, headers=owner, json={"template": "split"}).status_code == 204
+        assert client.get(path, headers=owner).json()["template"] == "split"
+        assert client.patch(path, headers=owner, json={"template": "unknown"}).status_code == 422
         with psycopg.connect(dsn) as conn:
             stored, published = conn.execute("""
                 SELECT draft, published_1 FROM portfolios WHERE subdomain = 'draft-owner'
             """).fetchone()
             assert stored["portraitKey"] == "private-key"
             assert stored["skills"] == [{"name": "Python"}]
+            assert stored["template"] == "split"
             assert published == {"about": "old"}
 
 
@@ -561,7 +565,7 @@ def test_publication_copies_only_saved_data_and_preserves_reservation(database, 
         assert client.delete(action).status_code == 401
         assert client.post(action, headers=other).status_code == 404
         assert client.post("/api/portfolio", headers=owner, json={"subdomain": "invalid.host"}).status_code == 422
-        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "publish-owner"}).status_code == 201
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "publish-owner", "template": "spotlight"}).status_code == 201
         assert client.get(public).status_code == 404
         assert client.patch(draft, headers=owner, json={"name": "Original"}).status_code == 204
         project = client.post("/api/portfolio/projects", headers=owner,
@@ -572,13 +576,14 @@ def test_publication_copies_only_saved_data_and_preserves_reservation(database, 
         published = client.get(public)
         assert published.headers["Cache-Control"] == "no-store"
         assert published.json()["name"] == "Original"
-        assert published.json()["projects"] == [{"id": project["id"], "name": "First project",
+        assert published.json()["template"] == "spotlight"
+        assert published.json()["projects"] == [{"id": project["id"], "kind": "regular", "name": "First project",
                                                  "repositoryUrl": None, "description": "", "screenshotUrl": None}]
         assert client.delete(action, headers=owner).status_code == 204
         assert client.get(public).status_code == 404
         assert client.post("/api/portfolio", headers=other, json={"subdomain": "publish-owner"}).status_code == 409
         assert client.post(action, headers=owner).status_code == 200
-        assert client.get(public).json() == {"name": "New draft", "projects": []}
+        assert client.get(public).json() == {"name": "New draft", "template": "spotlight", "projects": []}
         with psycopg.connect(dsn) as conn:
             conn.execute("UPDATE portfolios SET is_disabled = true WHERE subdomain = 'publish-owner'")
         assert client.get(public).status_code == 404
@@ -827,6 +832,7 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         if path == "/v1/portfolio-visits":
             assert payload["portfolioId"] == portfolio_id
             assert payload["projectIds"] == sorted([live, another])
+            assert payload["deploymentJobIds"] == {project: "job-test-" + project for project in payload["projectIds"]}
             session = visits.setdefault(payload["requestId"], {"id": "vs-" + uuid4().hex, "allowed": payload["projectIds"]})
             # The preview service owns prewarm policy and reuses an already-running task.
             active_tasks.add(payload["projectIds"][0])
@@ -841,6 +847,7 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         if path == "/v1/previews/start":
             assert method == "POST"
             assert payload["portfolioId"] == portfolio_id
+            assert payload["deploymentJobId"] == "job-test-" + payload["projectId"]
             allowed = next((session["allowed"] for session in visits.values()
                             if session["id"] == payload["visitorSessionId"]), [])
             if payload["projectId"] not in allowed:
@@ -874,9 +881,9 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         def deploy(project_id):
             with psycopg.connect(dsn) as conn:
                 deployment_id = conn.execute("""
-                    INSERT INTO deployments(project_id, commit_sha, image_ref)
-                    VALUES (%s, 'abc', 'image') RETURNING id
-                """, (project_id,)).fetchone()[0]
+                    INSERT INTO deployments(project_id, commit_sha, image_ref, build_job_id)
+                    VALUES (%s, 'abc', 'image', %s) RETURNING id
+                """, (project_id, "job-test-" + project_id)).fetchone()[0]
                 conn.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s",
                              (deployment_id, project_id))
 
@@ -896,6 +903,20 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         deploy(draft_id)
         project_info = client.get(public).json()["projects"]
         assert {p["id"] for p in project_info if p.get("canLaunch")} == {live, pending, another}
+        views_path = f"{public}/views"
+        view_id = str(uuid4())
+        assert client.post(views_path, json={"requestId": view_id},
+                           headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+        assert client.post(views_path, json={"requestId": view_id}).status_code == 204
+        assert client.post(views_path, json={"requestId": view_id}).status_code == 204
+        assert client.post(views_path, json={"requestId": str(uuid4())}).status_code == 204
+        assert client.get("/api/portfolio/dashboard").status_code == 401
+        assert client.get("/api/portfolio/dashboard", headers=foreign).json()["totalViews"] == 0
+        activity = client.get("/api/portfolio/dashboard", headers=owner)
+        assert activity.headers["Cache-Control"] == "no-store"
+        assert activity.json()["totalViews"] == 2
+        assert activity.json()["viewsLast30Days"] == 2
+        assert sum(day["views"] for day in activity.json()["dailyViews"]) == 2
         assert client.post(visit_path, json={**visit_body, "projectIds": [foreign_id]}).status_code == 422
         assert client.post(visit_path, json=visit_body, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
         assert not visits
@@ -919,16 +940,21 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         assert client.post(action(pending), json=launch_body).json() == {"state": "DOMAIN_PENDING"}
         assert client.post(action(launch_project), json={**launch_body, "visitorSessionId": "vs-" + "0" * 32}).status_code == 403
         assert client.post(action(launch_project), json=launch_body).json() == {"state": "STARTING"}
+        assert client.post(action(launch_project), json=launch_body).json() == {"state": "STARTING"}
+        activity = client.get("/api/portfolio/dashboard", headers=owner).json()
+        assert activity["totalPreviewLaunches"] == 1
+        assert client.get("/api/portfolio/dashboard", headers=foreign).json()["totalPreviewLaunches"] == 0
         beat = f"{public}/preview/heartbeat"
         assert client.put(beat, json={"visitorSessionId": sid, "activeProjectId": foreign_id}).status_code == 404
         assert client.put(beat, json={"visitorSessionId": sid, "activeProjectId": launch_project}).status_code == 204
         assert heartbeats[-1]["activeProjectId"] == launch_project
-        assert len(starts) == 1
+        assert len(starts) == 2
         assert active_tasks == {launch_project}
         on_demand = max(live, another)
         assert on_demand not in active_tasks
         launch_project = on_demand
         assert client.post(action(on_demand), json={**launch_body, "requestId": str(uuid4())}).json() == {"state": "STARTING"}
+        assert client.get("/api/portfolio/dashboard", headers=owner).json()["totalPreviewLaunches"] == 2
         assert active_tasks == {live, another}
         state = "READY"
         assert client.get(action(launch_project, "status")).json() == {"state": "READY", "url": preview_url + "/"}
@@ -936,6 +962,8 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         assert client.get(action(launch_project, "status")).status_code == 503
         state = "FAILED"
         assert client.get(action(launch_project, "status")).json() == {"state": "FAILED"}
+        assert client.post(action(launch_project), json={**launch_body, "requestId": str(uuid4())}).json() == {"state": "FAILED"}
+        assert client.get("/api/portfolio/dashboard", headers=owner).json()["totalPreviewLaunches"] == 2
         assert client.delete(publication, headers=owner).status_code == 204
         assert client.get(action(launch_project, "status")).status_code == 404
         assert client.post(action(launch_project), json=launch_body).status_code == 404
@@ -1301,3 +1329,196 @@ def test_admin_containers_lists_live_tasks_and_stops_only_selected_session(datab
             assert client.post(stop, headers=admin, json={"previewSessionId": "preview-a"}).json()["state"] == "STOPPED"
         assert len(stops) == 1
         assert [entry["projectId"] for entry in client.get(base, headers=admin).json()["items"]] == [str(other)]
+
+
+def test_project_secret_staging_and_configuration_redeploy(database, monkeypatch):
+    from fastapi.testclient import TestClient
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    calls, jobs = [], {}
+
+    class Verifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    def preview(method, path, payload=None):
+        calls.append((method, path, payload))
+        if path.endswith("/secrets"):
+            assert payload["values"] == {"API_KEY": "sensitive-verification-value"}
+            return {"projectId": project, "portfolioId": portfolio, "versionId": "a" * 64, "names": ["API_KEY"]}
+        if method == "POST":
+            job = "job-integration-one" if path == "/v1/deployments" else "config-integration-one"
+            jobs[job] = payload
+            assert not any(key.startswith("_") for key in payload)
+            return {"requestId": payload["requestId"], "projectId": project, "jobId": job,
+                    "state": "QUEUED" if job.startswith("job-") else "IMAGE_READY"}
+        job = path.rsplit("/", 1)[-1]
+        return {"jobId": job, "projectId": project, "portfolioId": portfolio,
+                "state": "IMAGE_READY", "commitSha": "pinned-commit", "imageUri": "pinned-image"}
+
+    monkeypatch.setattr("project_secrets.preview_request", preview)
+    monkeypatch.setattr("project_builds.preview_request", preview)
+    with TestClient(create_app(Verifier())) as client:
+        owner = {"Authorization": "Bearer integration-secret-owner"}
+        foreign = {"Authorization": "Bearer integration-secret-other"}
+        portfolio = client.post("/api/portfolio", headers=owner, json={"subdomain": "integration-secret-owner"}).json()["id"]
+        client.post("/api/portfolio", headers=foreign, json={"subdomain": "integration-secret-other"})
+        project = client.post("/api/portfolio/projects", headers=owner, json={
+            "kind": "live", "name": "Secret app", "repositoryUrl": "https://github.com/example/app",
+            "source": {"revision": "main", "dockerfilePath": "Dockerfile", "containerPort": 8000, "healthCheckPath": "/health"},
+        }).json()["id"]
+        base = f"/api/portfolio/projects/{project}"
+        assert client.post(base + "/deployment", headers=owner).status_code == 202
+        assert client.get(base + "/deployment", headers=owner).json()["hasDeployment"]
+        with psycopg.connect(dsn) as db:
+            previous = db.execute("SELECT current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()[0]
+        body = {"requestId": str(uuid4()), "values": {"API_KEY": "sensitive-verification-value"}}
+        assert client.put(base + "/secrets", json=body).status_code == 401
+        assert client.put(base + "/secrets", headers=foreign, json=body).status_code == 404
+        assert client.put(base + "/secrets", headers=owner, json=body).status_code == 204
+        response = client.get(base + "/secrets", headers=owner)
+        assert response.json() == {"names": ["API_KEY"]}
+        assert "sensitive-verification-value" not in response.text
+        listed = client.get("/api/portfolio/projects", headers=owner).text
+        assert "secretNames" not in listed and "secretVersionId" not in listed and "secretRevision" not in listed
+        assert client.put(base + "/variables", headers=owner, json={"environmentVariables": {"API_KEY": "ordinary"}}).status_code == 422
+        with psycopg.connect(dsn) as db:
+            details, selected = db.execute("SELECT details, current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()
+            assert "sensitive-verification-value" not in str(details)
+            assert selected == previous
+        assert client.post(base + "/deployment", headers=owner).status_code == 202
+        assert client.get(base + "/deployment", headers=owner).json()["state"] == "IMAGE_READY"
+        assert len([call for call in calls if call[:2] == ("POST", "/v1/deployments")]) == 1
+        assert any(call[1] == f"/v1/projects/{project}/redeploy" and call[2]["secretNames"] == ["API_KEY"] for call in calls)
+        assert client.put(base + "/secrets", headers=owner, json={"requestId": str(uuid4()), "values": {}}).status_code == 204
+        assert client.get(base + "/secrets", headers=owner).json() == {"names": []}
+        with psycopg.connect(dsn) as db:
+            details = db.execute("SELECT details FROM projects WHERE id = %s", (project,)).fetchone()[0]
+            assert "secretVersionId" not in details
+
+
+def test_environment_values_migrate_to_project_secret_and_deploy_as_names(database, monkeypatch):
+    from fastapi.testclient import TestClient
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    calls = []
+
+    class Verifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    def stage(method, path, payload):
+        calls.append((path, payload))
+        return {"projectId": project, "portfolioId": portfolio, "versionId": "b" * 64,
+                "names": sorted(payload["values"])}
+
+    def build(method, path, payload):
+        calls.append((path, payload))
+        return {"requestId": payload["requestId"], "projectId": project,
+                "jobId": "job-environment", "state": "QUEUED"}
+
+    monkeypatch.setattr("project_secrets.preview_request", stage)
+    monkeypatch.setattr("project_builds.preview_request", build)
+    with TestClient(create_app(Verifier())) as client:
+        owner = {"Authorization": "Bearer environment-owner"}
+        foreign = {"Authorization": "Bearer environment-foreign"}
+        portfolio = client.post("/api/portfolio", headers=owner,
+                                json={"subdomain": "environment-owner"}).json()["id"]
+        client.post("/api/portfolio", headers=foreign, json={"subdomain": "environment-foreign"})
+        project = client.post("/api/portfolio/projects", headers=owner, json={
+            "kind": "live", "name": "Environment app", "repositoryUrl": "https://github.com/example/app",
+            "source": {"revision": "main", "dockerfilePath": "Dockerfile",
+                       "containerPort": 8000, "healthCheckPath": "/health"},
+        }).json()["id"]
+        base = f"/api/portfolio/projects/{project}"
+        legacy = {"environmentVariables": {"NODE_ENV": "production"}}
+        assert client.put(base + "/variables", headers=owner, json=legacy).status_code == 204
+        assert client.get(base + "/environment", headers=foreign).status_code == 404
+        assert client.get(base + "/environment", headers=owner).json() == {
+            "names": [], "legacyVariables": legacy["environmentVariables"]}
+        assert client.put(base + "/environment", headers=owner, json={
+            "requestId": str(uuid4()), "values": {"NODE_ENV": ""}}).status_code == 422
+        assert not calls
+        values = {"NODE_ENV": "production", "DATABASE_URL": "postgresql://example"}
+        body = {"requestId": str(uuid4()), "values": values}
+        assert client.put(base + "/environment", headers=owner, json=body).status_code == 204
+        assert calls[0][0] == f"/v1/projects/{project}/secrets"
+        assert calls[0][1]["values"] == values
+        response = client.get(base + "/environment", headers=owner)
+        assert response.headers["Cache-Control"] == "no-store"
+        assert response.json() == {"names": sorted(values), "legacyVariables": {}}
+        with psycopg.connect(dsn) as db:
+            details = db.execute("SELECT details FROM projects WHERE id = %s", (project,)).fetchone()[0]
+            assert "environmentVariables" not in details
+            assert all(value not in str(details) for value in values.values())
+        assert client.post(base + "/deployment", headers=owner).status_code == 202
+        assert calls[1][0] == "/v1/deployments"
+        assert calls[1][1]["environmentVariables"] == {}
+        assert calls[1][1]["secretNames"] == sorted(values)
+
+
+def test_publish_queues_each_live_build_without_requiring_environment_values(database, monkeypatch):
+    from uuid import UUID
+    from fastapi.testclient import TestClient
+    from authorization import Identity
+    from main import create_app
+    from preview_sync import process_project
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+
+    class Verifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    owner = {"Authorization": "Bearer publish-build-owner"}
+    with TestClient(create_app(Verifier())) as client:
+        assert client.post("/api/portfolio", headers=owner,
+                           json={"subdomain": "publish-build-owner"}).status_code == 201
+        projects = "/api/portfolio/projects"
+        source = {"revision": "main", "dockerfilePath": "Dockerfile",
+                  "containerPort": 8000, "healthCheckPath": "/health"}
+        live = client.post(projects, headers=owner, json={
+            "kind": "live", "name": "Live", "repositoryUrl": "https://github.com/example/app",
+            "source": source,
+        }).json()["id"]
+        regular = client.post(projects, headers=owner,
+                              json={"kind": "regular", "name": "Recorded"}).json()["id"]
+        published = client.post("/api/portfolio/publication", headers=owner)
+        assert published.status_code == 200
+        assert published.json()["liveProjects"] == [{"id": live, "name": "Live"}]
+        public_build = f"/api/public/portfolios/publish-build-owner/projects/{live}/build"
+        assert client.get(public_build).json() == {"state": "SUBMITTING"}
+        assert client.get(f"/api/public/portfolios/publish-build-owner/projects/{regular}/build").status_code == 404
+        with psycopg.connect(dsn) as db:
+            rows = db.execute("SELECT build_request, build_state FROM deployments WHERE project_id = %s", (live,)).fetchall()
+            assert len(rows) == 1 and rows[0][1] == "SUBMITTING"
+            assert rows[0][0]["environmentVariables"] == {}
+            assert rows[0][0]["secretNames"] == []
+        assert client.post("/api/portfolio/publication", headers=owner).status_code == 200
+        with psycopg.connect(dsn) as db:
+            assert db.execute("SELECT count(*) FROM deployments WHERE project_id = %s", (live,)).fetchone()[0] == 1
+        assert client.put(f"{projects}/{live}", headers=owner, json={
+            "kind": "live", "name": "Live", "repositoryUrl": "https://github.com/example/app",
+            "source": source | {"revision": "next"},
+        }).status_code == 200
+        assert client.post("/api/portfolio/publication", headers=owner).status_code == 200
+        with psycopg.connect(dsn) as db:
+            jobs = db.execute("SELECT build_request FROM deployments WHERE project_id = %s ORDER BY created_at", (live,)).fetchall()
+            assert len(jobs) == 1
+            first = db.execute("SELECT id FROM deployments WHERE project_id = %s", (live,)).fetchone()[0]
+            db.execute("UPDATE deployments SET build_state = 'IMAGE_READY', commit_sha = 'abc', image_ref = 'image' WHERE id = %s", (first,))
+            db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (first, live))
+            process_project(db, UUID(live))
+            jobs = db.execute("SELECT build_request FROM deployments WHERE project_id = %s ORDER BY created_at", (live,)).fetchall()
+            assert len(jobs) == 2
+            assert jobs[-1][0]["revision"] == "next"

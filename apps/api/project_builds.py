@@ -59,6 +59,69 @@ def result(row, working):
     return {"state": row[3] if row else None, "hasDeployment": bool(working)}
 
 
+BUILD_CONFIG_KEYS = ("repositoryUrl", "revision", "dockerfilePath", "containerPort",
+                     "healthCheckPath", "environmentVariables", "secretNames", "_secretRevision")
+
+
+def published_build_config(repo, details):
+    try:
+        source = LiveSource.model_validate(details.get("source"))
+        project = ProjectInput(name=details.get("name"), kind="live", repositoryUrl=repo, source=source)
+    except ValidationError:
+        raise HTTPException(422) from None
+    return {
+        "repositoryUrl": str(project.repositoryUrl), **source.model_dump(),
+        "environmentVariables": details.get("environmentVariables", {}),
+        "secretNames": details.get("secretNames", []),
+        "_secretRevision": details.get("secretRevision"),
+    }
+
+
+def same_build_config(request, desired):
+    return all((request or {}).get(key) == desired.get(key) for key in BUILD_CONFIG_KEYS)
+
+
+def queue_published_build(db, portfolio_id, project_id, repo, details, working):
+    """Queue a changed live project during Publish; worker submits it asynchronously."""
+    desired = published_build_config(repo, details)
+    job = latest(db, project_id)
+    if job and job[3] in Pending:
+        # The schema permits one pending build per project. The reconciler
+        # checks published configuration again after this build finishes.
+        return False
+    if job and job[3] == "FAILED" and same_build_config(job[1], desired):
+        # A failed build needs an explicit retry or a changed configuration.
+        return False
+    if working:
+        selected = db.execute("SELECT build_request FROM deployments WHERE id = %s", (working,)).fetchone()
+        if selected and same_build_config(selected[0], desired):
+            return False
+
+    request_id = uuid4()
+    payload = {
+        "version": 1, "requestId": str(request_id),
+        "portfolioDeploymentId": str(request_id),
+        "portfolioId": str(portfolio_id), "projectId": str(project_id),
+        **{key: value for key, value in desired.items() if value is not None},
+    }
+    if working:
+        selected = db.execute("SELECT build_request FROM deployments WHERE id = %s", (working,)).fetchone()
+        prior = selected[0] if selected else {}
+        unchanged_image = all((prior or {}).get(key) == payload.get(key) for key in (
+            "repositoryUrl", "revision", "dockerfilePath", "containerPort",
+            "healthCheckPath", "environmentVariables",
+        ))
+        if unchanged_image and not same_build_config(prior, desired):
+            payload["_configurationOnly"] = True
+    db.execute("""
+        INSERT INTO deployments (id, project_id, build_request, build_state)
+        VALUES (%s, %s, %s, 'SUBMITTING')
+    """, (request_id, project_id, Jsonb(payload)))
+    from preview_sync import enqueue
+    enqueue(db, project_id=project_id)
+    return True
+
+
 @router.post(build_path, status_code=202)
 def deploy(project_id: UUID, identity: Owner, db: Database, response: Response):
     response.headers["Cache-Control"] = "no-store"
@@ -80,12 +143,24 @@ def deploy(project_id: UUID, identity: Owner, db: Database, response: Response):
             "portfolioDeploymentId": str(request_id),
             "portfolioId": str(portfolio_id), "projectId": str(project_id),
             "repositoryUrl": str(project.repositoryUrl), **source.model_dump(),
-            "environmentVariables": details.get("environmentVariables", {}), "secretNames": [],
+            "environmentVariables": details.get("environmentVariables", {}),
+            "secretNames": details.get("secretNames", []),
         }
+        if details.get("secretRevision"):
+            payload["_secretRevision"] = details["secretRevision"]
+        if working:
+            prior = db.execute("SELECT build_request FROM deployments WHERE id = %s", (working,)).fetchone()[0] or {}
+            unchanged = all(prior.get(key) == payload.get(key) for key in (
+                "repositoryUrl", "revision", "dockerfilePath", "containerPort", "healthCheckPath", "environmentVariables"
+            ))
+            if unchanged and prior.get("_secretRevision") != payload.get("_secretRevision"):
+                payload["_configurationOnly"] = True
         db.execute("""
             INSERT INTO deployments (id, project_id, build_request, build_state)
             VALUES (%s, %s, %s, 'SUBMITTING')
         """, (request_id, project_id, Jsonb(payload)))
+        from preview_sync import enqueue
+        enqueue(db, project_id=project_id)
         # A lost response must be retried with the same request ID and payload.
         db.commit()
         _, _, _, working = lock_project(db, portfolio_id, project_id)
@@ -98,7 +173,14 @@ def submit_build(db, project_id, job, working):
         return result(job, working)
 
     try:
-        accepted = Accepted.model_validate(preview_request("POST", "/v1/deployments", job[1]))
+        payload = job[1]
+        if payload.get("_configurationOnly"):
+            endpoint = f"/v1/projects/{project_id}/redeploy"
+            request = {key: payload[key] for key in ("requestId", "portfolioId", "secretNames")}
+        else:
+            endpoint = "/v1/deployments"
+            request = {key: value for key, value in payload.items() if not key.startswith("_")}
+        accepted = Accepted.model_validate(preview_request("POST", endpoint, request))
     except ValidationError:
         raise HTTPException(503) from None
     if accepted.projectId != project_id or accepted.requestId != job[0]:
@@ -140,9 +222,17 @@ def record_build_status(db, project_id, deployment_id, status, working):
             raise HTTPException(503)
         db.execute("UPDATE deployments SET commit_sha = %s, image_ref = %s WHERE id = %s",
                    (status.commitSha, status.imageUri, deployment_id))
-        db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (deployment_id, project_id))
-        working = deployment_id
+        db.execute("""
+            UPDATE projects SET current_deployment_id = %s WHERE id = %s
+            AND (current_deployment_id IS NULL OR
+                (SELECT created_at FROM deployments WHERE id = current_deployment_id)
+                <= (SELECT created_at FROM deployments WHERE id = %s))
+        """, (deployment_id, project_id, deployment_id))
+        working = db.execute("SELECT current_deployment_id FROM projects WHERE id = %s", (project_id,)).fetchone()[0]
     db.execute("UPDATE deployments SET build_state = %s WHERE id = %s", (status.state, deployment_id))
+    if status.state not in Pending:
+        from preview_sync import enqueue
+        enqueue(db, project_id=project_id)
     return working
 
 
@@ -253,6 +343,8 @@ def retry_deployment(deployment_id: UUID, admin: Admin, db: Database, response: 
                                  retry_actor_issuer, retry_actor_subject)
         VALUES (%s, %s, %s, 'SUBMITTING', %s, %s, %s)
     """, (retry_id, project_id, Jsonb(payload), deployment_id, admin.issuer, admin.subject))
+    from preview_sync import enqueue
+    enqueue(db, project_id=project_id)
     db.commit()
     _, _, _, working = lock_project(db, portfolio_id, project_id)
     job = latest(db, project_id)

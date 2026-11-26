@@ -22,7 +22,7 @@ def key():
 
 @pytest.fixture
 def verifier(key, monkeypatch):
-    verifier = CognitoTokenVerifier(ISSUER, "web-client", "test-admins")
+    verifier = CognitoTokenVerifier(ISSUER, "web-client", "test-admins", "developer")
     jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
     jwk.update(kid="test-key", alg="RS256")
     monkeypatch.setattr(verifier.keys, "fetch_data", lambda: {"keys": [jwk]})
@@ -78,6 +78,8 @@ def test_valid_developer_and_admin(verifier, token):
     assert denied.status_code == 403
     assert denied.json()["error"]["code"] == "forbidden"
     assert client.get("/test/admin", headers=administrator).status_code == 200
+    old_admin_token = auth_header(token(sub="former-admin", **{"cognito:groups": ["test-admins"]}))
+    assert client.get("/test/admin", headers=old_admin_token).status_code == 403
 
 
 @pytest.mark.parametrize("claims", [

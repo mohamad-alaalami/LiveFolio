@@ -256,7 +256,7 @@
  * using container units so the preview matches what visitors see at the
  * frame's width. Keep in sync if the published page's layout changes.
  */
-.lf-device-viewport { container-type: inline-size; min-height: 520px; padding-block: 1px; background: var(--lf-published-backdrop); }
+.lf-device-viewport { container-type: inline-size; min-height: 520px; padding-block: 1px; background: #fff; }
 .lf-canvas-page {
   width: min(1120px, calc(100cqi - 72px));
   max-width: 850px;
@@ -265,27 +265,15 @@
   border-radius: 14px;
   background: white;
 }
+.lf-device-viewport[data-empty="true"] { padding: 0; }
+.lf-device-viewport[data-empty="true"] .lf-canvas-page {
+  width: 100%; max-width: none; min-height: 520px; margin: 0; padding: 0; border-radius: 0;
+}
 @container (max-width: 780px) {
   .lf-canvas-page { width: min(560px, calc(100cqi - 40px)); }
 }
 .lf-canvas-page h3 { margin: 10px 0 0; font-size: clamp(2rem, 6cqi, 3.8rem); overflow-wrap: anywhere; }
 .lf-canvas-page p { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-.lf-canvas-empty {
-  display: flex;
-  align-items: center;
-  gap: var(--lf-s-2);
-  width: fit-content;
-  max-width: calc(100% - 32px);
-  margin: 24px auto 0;
-  padding: 8px 16px 8px 12px;
-  border-radius: var(--lf-r-pill);
-  background: var(--lf-ink);
-  color: #fff;
-  font-family: var(--lf-font-ui);
-  font-size: var(--lf-t-14);
-  font-weight: 550;
-}
 
 /* ---------- Tablet: nav becomes a tab strip, guide collapses ---------- */
 @media (max-width: 1199px) {
@@ -385,4 +373,223 @@
   .lf-inspector-body { padding: 0 var(--lf-s-4) var(--lf-s-8); }
   .lf-inspector-title { font-size: var(--lf-t-30); }
   .lf-studio-title { font-size: var(--lf-t-18); }
+}
+
+/* Template selection gives the preview the remaining width. */
+.lf-studio[data-section="Template"] .lf-studio-bar { min-height: 54px; }
+.lf-studio[data-section="Template"] .lf-guide { display: none; }
+.lf-template-publish { display: grid; gap: var(--lf-s-3); margin-top: auto; padding: var(--lf-s-5) var(--lf-s-8) var(--lf-s-8); border-top: 1px solid var(--lf-line); }
+.lf-template-publish .lf-publish-slot { justify-content: flex-start; }
+
+@media (min-width: 700px) {
+  .lf-studio[data-section="Template"] { height: calc(100dvh - var(--lf-header-h)); min-height: 600px; }
+  .lf-studio[data-section="Template"] .lf-view-switch { display: none; }
+  .lf-studio[data-section="Template"] .lf-workspace {
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "nav nav" "inspector canvas";
+  }
+  .lf-studio[data-section="Template"] .lf-rail { display: contents; }
+  .lf-studio[data-section="Template"] .lf-nav,
+  .lf-studio[data-section="Template"][data-view="preview"] .lf-nav {
+    grid-area: nav;
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    position: static;
+    margin-top: 0;
+    padding: var(--lf-s-2) var(--lf-s-3);
+    overflow-x: auto;
+    mask-image: none;
+    background: var(--lf-paper);
+    border-right: 0;
+    border-bottom: 1px solid var(--lf-line);
+  }
+  .lf-studio[data-section="Template"] .lf-nav-group,
+  .lf-studio[data-section="Template"] .lf-nav ul { display: flex; gap: 4px; flex: none; }
+  .lf-studio[data-section="Template"] .lf-nav-group-label,
+  .lf-studio[data-section="Template"] .lf-nav-meta { display: none; }
+  .lf-studio[data-section="Template"] .lf-nav-button { min-height: 34px; padding: 0 12px 0 34px; }
+  .lf-studio[data-section="Template"] .lf-nav-icon { left: 11px; }
+  .lf-studio[data-section="Template"] .lf-inspector,
+  .lf-studio[data-section="Template"][data-view="preview"] .lf-inspector { grid-area: inspector; display: flex; overflow-y: auto; }
+  .lf-studio[data-section="Template"] .lf-canvas { grid-area: canvas; display: grid; }
+  .lf-studio[data-section="Template"] .lf-canvas-stage { overflow: auto; padding: 0 var(--lf-s-3) var(--lf-s-6); }
+  .lf-studio[data-section="Template"] .lf-device { max-width: none; }
+  .lf-studio[data-section="Template"] .lf-canvas-page { max-width: 1000px; }
+}
+
+@media (min-width: 700px) and (max-width: 1000px) {
+  .lf-studio[data-section="Template"] .lf-workspace { grid-template-columns: minmax(240px, 280px) minmax(0, 1fr); }
+  .lf-studio[data-section="Template"] .lf-inspector-head { padding: var(--lf-s-5) var(--lf-s-4) var(--lf-s-3); }
+  .lf-studio[data-section="Template"] .lf-inspector-body,
+  .lf-studio[data-section="Template"] .lf-template-publish { padding-inline: var(--lf-s-4); }
+  .lf-studio[data-section="Template"] .lf-inspector-title { font-size: var(--lf-t-30); }
+  .lf-studio[data-section="Template"] .lf-template-choice { grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 10px; }
+  .lf-studio[data-section="Template"] .lf-template-choice[aria-pressed="true"] { padding: 9px; }
+  .lf-studio[data-section="Template"] .lf-template-diagram { min-height: 128px; padding: 6px; font-size: 7px; }
+  .lf-studio[data-section="Template"] .lf-template-choice-copy { min-width: 0; overflow-wrap: anywhere; }
+}
+
+@media (max-width: 699px) {
+  .lf-template-publish { padding-inline: var(--lf-s-4); }
+}
+
+/* Shared editor layout: top navigation and a resizable editor/preview split. */
+.lf-studio[data-section] { grid-template-rows: auto auto auto minmax(0, 1fr); }
+.lf-studio[data-section] .lf-studio-bar { min-height: 50px; }
+.lf-top-navigation {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  background: var(--lf-paper);
+  border-bottom: 1px solid var(--lf-line);
+}
+.lf-studio[data-section] .lf-nav {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: var(--lf-s-2) var(--lf-s-3);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  mask-image: none;
+  border: 0;
+  background: var(--lf-paper);
+}
+.lf-studio[data-section] .lf-nav-group,
+.lf-studio[data-section] .lf-nav ul { display: flex; gap: 4px; flex: none; }
+.lf-studio[data-section] .lf-nav-group-label,
+.lf-studio[data-section] .lf-nav-meta { display: none; }
+.lf-studio[data-section] .lf-nav-button { min-height: 36px; padding: 0 12px 0 34px; }
+.lf-studio[data-section] .lf-nav-icon { left: 11px; }
+.lf-top-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--lf-s-3);
+  max-width: 48%;
+  padding: var(--lf-s-2) var(--lf-s-4);
+  border-left: 1px solid var(--lf-line);
+}
+.lf-top-actions .lf-draft-state { white-space: nowrap; }
+.lf-top-actions .lf-publish-slot { max-width: min(42vw, 570px); overflow-x: auto; }
+.lf-top-actions .record-actions { flex-wrap: nowrap; align-items: center; margin: 0; }
+.lf-top-actions .record-actions > * { flex: none; }
+.lf-top-actions .record-actions p { white-space: nowrap; }
+.lf-publication-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(85dvh, 820px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--lf-line);
+  border-radius: var(--lf-r-panel);
+  background: var(--lf-paper);
+  color: var(--lf-text);
+  box-shadow: 0 24px 70px rgb(37 21 52 / .24);
+}
+.lf-publication-dialog::backdrop { background: rgb(37 21 52 / .5); }
+.lf-publication-card { display: grid; gap: var(--lf-s-5); padding: clamp(20px, 4vw, 32px); }
+.lf-publication-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--lf-s-3); }
+.lf-publication-card-head h2 { font-family: var(--lf-font-display); font-size: var(--lf-t-24); line-height: 1.1; }
+.lf-publication-dialog .lf-publication-eyebrow { margin: 0 0 var(--lf-s-2); color: var(--lf-text-3); font-size: var(--lf-t-12); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.lf-publication-dialog .lf-publication-summary { margin: 0; color: var(--lf-text-2); white-space: normal; }
+.lf-publication-link { display: grid; gap: var(--lf-s-2); padding: var(--lf-s-4); border: 1px solid var(--lf-line); border-radius: var(--lf-r-control); background: var(--lf-paper-2); }
+.lf-publication-link span { color: var(--lf-text-2); font-size: var(--lf-t-13); }
+.lf-publication-link a { overflow-wrap: anywhere; font-weight: 700; }
+.lf-publication-builds { display: grid; gap: var(--lf-s-2); border-top: 1px solid var(--lf-line); padding-top: var(--lf-s-5); }
+.lf-publication-builds h3 { font-family: var(--lf-font-display); font-size: var(--lf-t-18); }
+.lf-publication-dialog .lf-publication-builds > p { margin: 0; color: var(--lf-text-2); white-space: normal; font-size: var(--lf-t-13); }
+.lf-publication-builds ul { display: grid; gap: var(--lf-s-3); margin: 0; padding: 0; list-style: none; }
+.lf-publication-builds li h4 { margin-bottom: var(--lf-s-2); font-size: var(--lf-t-13); }
+.lf-publication-card-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--lf-s-2); border-top: 1px solid var(--lf-line); padding-top: var(--lf-s-5); }
+.lf-studio[data-section] .lf-view-switch { display: none; }
+.lf-studio[data-section] .lf-workspace {
+  display: grid;
+  grid-template-columns: clamp(260px, var(--lf-editor-width), calc(100% - 328px)) 8px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "inspector divider canvas";
+  min-width: 0;
+  min-height: 0;
+}
+.lf-studio[data-section] .lf-inspector { grid-area: inspector; display: flex; overflow-y: auto; border-right: 0; }
+.lf-studio[data-section] .lf-canvas { grid-area: canvas; display: grid; }
+.lf-studio[data-section] .lf-canvas-stage { overflow: auto; padding-inline: var(--lf-s-3); }
+.lf-studio[data-section] .lf-device { max-width: none; }
+.lf-studio[data-section] .lf-device[data-device="phone"] { width: min(100%, 392px); max-width: 392px; border-radius: 30px; }
+.lf-studio[data-section] .lf-canvas-page { max-width: 1000px; }
+.lf-resize-divider {
+  grid-area: divider;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  background: var(--lf-studio);
+  border-inline: 1px solid var(--lf-line);
+}
+.lf-resize-divider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 48px;
+  border-radius: 3px;
+  background: var(--lf-line-3);
+  translate: -50% -50%;
+}
+.lf-resize-divider:hover::after,
+.lf-resize-divider:focus-visible::after { background: var(--lf-ink); }
+.lf-resize-divider:focus-visible { outline: 3px solid var(--lf-focus-halo); outline-offset: -2px; }
+.lf-studio[data-section] .lf-guide {
+  display: grid;
+  gap: 0;
+  margin: 0 var(--lf-s-6) var(--lf-s-5);
+  padding: 0;
+}
+.lf-studio[data-section] .lf-guide-head,
+.lf-studio[data-section] .lf-guide-meter { display: none; }
+.lf-studio[data-section] .lf-guide-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-s-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--lf-s-3);
+  border: 0;
+  border-radius: var(--lf-r-panel);
+  background: var(--lf-paper-2);
+  color: var(--lf-text);
+  font: inherit;
+  font-size: var(--lf-t-13);
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+.lf-studio[data-section] .lf-guide-toggle .lf-guide-count { margin-left: auto; }
+.lf-studio[data-section] .lf-guide-body { display: none; padding: var(--lf-s-3); }
+.lf-studio[data-section] .lf-guide[data-expanded="true"] .lf-guide-body { display: grid; }
+
+@media (max-width: 1000px) {
+  .lf-top-actions .lf-draft-state { display: none; }
+  .lf-studio[data-section] .lf-inspector-head { padding: var(--lf-s-5) var(--lf-s-4) var(--lf-s-3); }
+  .lf-studio[data-section] .lf-inspector-body { padding-inline: var(--lf-s-4); }
+  .lf-studio[data-section] .lf-guide { margin-inline: var(--lf-s-4); }
+}
+
+@media (max-width: 699px) {
+  .lf-studio[data-section] { height: auto; min-height: 0; grid-template-rows: auto; }
+  .lf-studio[data-section] .lf-view-switch { display: flex; }
+  .lf-studio[data-section] .lf-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "inspector" "canvas";
+  }
+  .lf-studio[data-section] .lf-inspector { overflow: visible; }
+  .lf-studio[data-section][data-view="edit"] .lf-canvas { display: none; }
+  .lf-studio[data-section][data-view="preview"] .lf-inspector { display: none; }
+  .lf-studio[data-section] .lf-canvas-stage { overflow: visible; }
+  .lf-resize-divider { display: none; }
+  .lf-top-actions { max-width: 42%; padding-inline: var(--lf-s-2); }
+  .lf-top-actions .lf-publish-slot { max-width: 40vw; }
 }

@@ -22,7 +22,7 @@ class Identity:
 
 
 class CognitoTokenVerifier:
-    def __init__(self, issuer: str, client_id: str, admin_group: str):
+    def __init__(self, issuer: str, client_id: str, admin_group: str, admin_subject: str):
         parsed = urlsplit(issuer)
         if (
             parsed.scheme != "https"
@@ -32,11 +32,13 @@ class CognitoTokenVerifier:
             or parsed.fragment
             or not client_id.strip()
             or not admin_group.strip()
+            or not admin_subject.strip()
         ):
             raise ValueError("Configure an HTTPS issuer, app client ID, and admin group.")
         self.issuer = issuer.rstrip("/")
         self.client_id = client_id
         self.admin_group = admin_group
+        self.admin_subject = admin_subject
         self.keys = jwt.PyJWKClient(f"{self.issuer}/.well-known/jwks.json", timeout=3)
 
     def verify(self, token: str) -> Identity:
@@ -63,6 +65,7 @@ class CognitoTokenVerifier:
                 key,
                 algorithms=["RS256"],
                 issuer=self.issuer,
+                leeway=30,
                 options={
                     "require": ["iss", "sub", "iat", "exp", "token_use", "client_id"],
                     "verify_aud": False,
@@ -80,7 +83,7 @@ class CognitoTokenVerifier:
         groups = claims.get("cognito:groups", [])
         if not isinstance(groups, list) or any(not isinstance(group, str) for group in groups):
             raise unauthorized()
-        return Identity(self.issuer, claims["sub"], self.admin_group in groups)
+        return Identity(self.issuer, claims["sub"], self.admin_group in groups and claims["sub"] == self.admin_subject)
 
 
 def unauthorized() -> HTTPException:

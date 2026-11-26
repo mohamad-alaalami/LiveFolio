@@ -4,6 +4,9 @@ type Session = {
   visitorSessionId: string;
   heartbeatIntervalSeconds: number;
   startupTimeoutSeconds: number;
+  activationMode: 'PREWARM_ALL' | 'PREWARM_FIRST_N' | 'MANUAL' | 'DISABLED';
+  prewarmProjectCount: number;
+  maxRunningContainersPerPortfolio: number;
 };
 type RuntimeStatus = { state: string; url?: string };
 type Project = { id: string; name?: string };
@@ -17,7 +20,7 @@ async function request<T>(path: string, method: string, body?: object): Promise<
   return response.status === 204 ? undefined as T : response.json();
 }
 
-export function usePublicPreview(label: string, portfolioName: string, enabled: boolean) {
+export function usePublicPreview(label: string, portfolioName: string, enabled: boolean, inline = false) {
   const base = '/api/public/portfolios/' + encodeURIComponent(label) + '/preview';
   const visitId = useRef<string>(undefined);
   const pending = useRef<Promise<Session | null>>(undefined);
@@ -25,11 +28,13 @@ export function usePublicPreview(label: string, portfolioName: string, enabled: 
   const activeHeartbeat = useRef<Promise<void>>(undefined);
   const launchRequest = useRef<Promise<{ status: RuntimeStatus; session: Session | null }>>(undefined);
   const [project, setProject] = useState<Project>();
+  const [session, setSession] = useState<Session>();
 
   function visit(refresh = false) {
     if (pending.current && !refresh) return pending.current;
     visitId.current ??= crypto.randomUUID();
     pending.current = request<Session | null>(base + '/visit', 'POST', { requestId: visitId.current })
+      .then(value => { if (value) setSession(value); return value; })
       .catch(() => null);
     return pending.current;
   }
@@ -84,8 +89,10 @@ export function usePublicPreview(label: string, portfolioName: string, enabled: 
 
   return {
     open: setProject,
+    session,
+    retryVisit: () => visit(true),
     dialog: project && <PublicProjectPreview
-      key={project.id} project={project} portfolioName={portfolioName} onClose={close}
+      key={project.id} project={project} portfolioName={portfolioName} onClose={close} inline={inline}
       launch={() => {
         launchRequest.current = launch(project.id);
         return launchRequest.current;
@@ -99,13 +106,14 @@ export function usePublicPreview(label: string, portfolioName: string, enabled: 
   };
 }
 
-function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbeat, check }: {
+function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbeat, check, inline }: {
   project: Project;
   portfolioName: string;
   launch: () => Promise<{ status: RuntimeStatus; session: Session | null }>;
   onClose: () => void;
   heartbeat: (session: Session) => Promise<void>;
   check: () => Promise<RuntimeStatus>;
+  inline: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const operation = useRef({ launch, heartbeat, check });
@@ -116,9 +124,9 @@ function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbe
 
   useEffect(() => {
     const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
+    if (!inline) element?.showModal();
+    return () => { if (!inline) element?.close(); };
+  }, [inline]);
 
   useEffect(() => {
     let current = true;
@@ -208,11 +216,11 @@ function PublicProjectPreview({ project, portfolioName, launch, onClose, heartbe
 
   return <ProjectPreviewView
     dialog={dialog} project={project} portfolioName={portfolioName} state={state} collapsed={collapsed}
-    onToggle={() => setCollapsed(value => !value)} onClose={dismiss} onRetry={retry}
+    onToggle={() => setCollapsed(value => !value)} onClose={dismiss} onRetry={retry} inline={inline}
   />;
 }
 
-export function ProjectPreviewView({ dialog, project, portfolioName, state, collapsed, onToggle, onClose, onRetry }: {
+export function ProjectPreviewView({ dialog, project, portfolioName, state, collapsed, onToggle, onClose, onRetry, inline = false }: {
   dialog?: RefObject<HTMLDialogElement | null>;
   project: Project;
   portfolioName: string;
@@ -221,8 +229,26 @@ export function ProjectPreviewView({ dialog, project, portfolioName, state, coll
   onToggle: () => void;
   onClose: () => void;
   onRetry: () => void;
+  inline?: boolean;
 }) {
   const headerId = useId();
+  const inlineRef = useRef<HTMLDivElement>(null);
+  const [fullScreen, setFullScreen] = useState(false);
+  const [fullScreenError, setFullScreenError] = useState(false);
+  useEffect(() => {
+    const update = () => setFullScreen(document.fullscreenElement === inlineRef.current);
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
+  async function toggleFullScreen() {
+    try {
+      if (document.fullscreenElement === inlineRef.current) await document.exitFullscreen();
+      else await inlineRef.current?.requestFullscreen();
+      setFullScreenError(false);
+    } catch {
+      setFullScreenError(true);
+    }
+  }
   const projectName = project.name?.trim() || 'Project preview';
   const starting = state.state === 'STARTING' || state.state === 'HEALTH_CHECKING';
   const url = state.state === 'READY' ? state.url : undefined;
@@ -235,6 +261,25 @@ export function ProjectPreviewView({ dialog, project, portfolioName, state, coll
     STOPPED: 'The preview has stopped.',
     STOPPING: 'The preview is stopping.',
   }[state.state] ?? 'Could not launch this project.');
+
+  if (inline) return <div ref={inlineRef} className="public-inline-preview" aria-label={`${projectName} live preview`}>
+    <div className="public-inline-preview-bar">
+      <span className="public-project-state" role={url || starting ? 'status' : 'alert'}>{message}</span>
+      <div className="public-inline-preview-actions">
+        {url && <button type="button" className="button button-outline" onClick={() => void toggleFullScreen()}>
+          {fullScreen ? 'Exit full screen' : 'Full screen'}</button>}
+        <button type="button" className="button button-outline" onClick={() => {
+          if (document.fullscreenElement === inlineRef.current) void document.exitFullscreen();
+          onClose();
+        }}>Hide preview</button>
+      </div>
+    </div>
+    {fullScreenError && <p role="alert">Full screen is unavailable in this browser.</p>}
+    {url ? <iframe title={projectName} src={url}
+      sandbox="allow-scripts allow-forms allow-same-origin" referrerPolicy="no-referrer" allowFullScreen />
+      : starting ? <p role="status">Preparing the live project…</p>
+        : <button type="button" className="button button-primary" onClick={onRetry}>Try again</button>}
+  </div>;
 
   return <dialog ref={dialog} className={`public-project-dialog${retracted ? ' preview-header-retracted' : ''}`}
     aria-label={`${projectName} · ${portfolioName}`}

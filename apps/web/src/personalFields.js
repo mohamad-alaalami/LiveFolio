@@ -5,10 +5,10 @@ export const personalFields = {
   ],
   About: [{ key: 'about', label: 'Short bio', limit: 500, multiline: true }],
   Links: [
-    { key: 'email', label: 'Contact email', limit: 254, type: 'email' },
-    { key: 'website', label: 'Website URL', limit: 2048, type: 'url' },
-    { key: 'github', label: 'GitHub URL', limit: 2048, type: 'url' },
-    { key: 'linkedin', label: 'LinkedIn URL', limit: 2048, type: 'url' },
+    { key: 'email', label: 'Contact email (optional)', limit: 254, type: 'email' },
+    { key: 'website', label: 'Personal site (optional)', limit: 2048, type: 'url' },
+    { key: 'github', label: 'GitHub profile (optional)', limit: 2048, type: 'url' },
+    { key: 'linkedin', label: 'LinkedIn profile (optional)', limit: 2048, type: 'url' },
   ],
 };
 

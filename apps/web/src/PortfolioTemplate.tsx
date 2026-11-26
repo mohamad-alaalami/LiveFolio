@@ -9,6 +9,7 @@ type Detail = {
 };
 
 export type PortfolioContent = {
+  template?: 'classic' | 'split' | 'spotlight';
   name?: string;
   title?: string;
   about?: string;
@@ -27,6 +28,7 @@ export type PortfolioContent = {
     repositoryUrl?: string | null;
     screenshotUrl?: string | null;
     videoUrl?: string | null;
+    kind?: 'regular' | 'live';
     canLaunch?: boolean;
   }[];
 };
@@ -74,14 +76,14 @@ export function PortfolioTemplate({ content, portrait, projectMedia, projectActi
   const email = content.email?.trim();
   const portraitUrl = mediaUrl(content.portraitUrl);
   const links = [
-    ['Website', webUrl(content.website)], ['GitHub', webUrl(content.github)],
+    ['Personal site', webUrl(content.website)], ['GitHub', webUrl(content.github)],
     ['LinkedIn', webUrl(content.linkedin)],
   ];
   const skills = content.skills?.filter(entry => entry.name?.trim()) ?? [];
   const projects = content.projects?.filter(project => project.name?.trim()) ?? [];
 
   return (
-    <article className="portfolio-template">
+    <article className={`portfolio-template portfolio-template--${['split', 'spotlight'].includes(content.template ?? '') ? content.template : 'classic'}`}>
       <header className="portfolio-template-header">
         {portrait ?? (portraitUrl && <img className="builder-portrait" src={portraitUrl} alt="" />)}
         <h3>{name || 'Developer portfolio'}</h3>
@@ -95,18 +97,16 @@ export function PortfolioTemplate({ content, portrait, projectMedia, projectActi
       </header>
       {content.about?.trim() && <section className="portfolio-section"><h4>About</h4><p>{content.about}</p></section>}
       {projects.length > 0 && (
-        <section className="portfolio-section">
+        <section className="portfolio-section portfolio-project-section">
           <h4>Projects</h4>
           <ul className="portfolio-projects">
             {projects.map(project => {
               const repo = webUrl(project.repositoryUrl);
-              const screenshot = mediaUrl(project.screenshotUrl);
               const video = mediaUrl(project.videoUrl);
               return <li key={project.id}>
                 <h5>{project.name}</h5>
                 {project.description?.trim() && <p>{project.description}</p>}
                 {repo && <a href={repo}>Repository</a>}
-                {screenshot && <img className="project-preview-image" src={screenshot} alt={`Screenshot of ${project.name}`} loading="lazy" />}
                 {video && <video className="project-preview-image" src={video} controls playsInline preload="none" aria-label={`Demo of ${project.name}`} />}
                 {projectMedia?.(project.id)}
                 {projectAction?.(project)}

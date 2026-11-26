@@ -1,7 +1,5 @@
-import { ProjectVariables } from './ProjectVariables';
-import { ProjectDeployment } from './ProjectDeployment';
+import { ProjectEnvironment } from './ProjectEnvironment';
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ImageUpload, useImageAsset } from './ImageAsset';
 import { Icon } from './ui/Icon';
 
 export type Project = {
@@ -26,6 +24,7 @@ export type Project = {
 
 const path = '/api/portfolio/projects';
 const maxVideoBytes = 500_000_000;
+type SettingRow = { id: number; name: string; value: string };
 
 export function useProjects(accessToken?: string) {
   const [projects, setProjects] = useState<Project[]>();
@@ -54,16 +53,17 @@ export function useProjects(accessToken?: string) {
       headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (!response.ok) return response.status;
+    if (!response.ok) return { status: response.status };
     if (method === 'DELETE') {
       setProjects(previous => previous?.filter(project => project.id !== id));
+      return { status: response.status };
     } else {
       const saved: Project = await response.json();
       setProjects(previous => id
         ? previous?.map(project => project.id === id ? saved : project)
         : [...(previous ?? []), saved]);
+      return { status: response.status, saved };
     }
-    return response.status;
   }
 
   async function changeVideo(id: string, file?: File) {
@@ -79,34 +79,33 @@ export function useProjects(accessToken?: string) {
       ? { ...project, hasVideo: Boolean(file), videoVersion: (project.videoVersion ?? 0) + 1 } : project));
   }
 
-  function updateImageFlag(id: string, hasImage: boolean) {
-    setProjects(previous => previous?.map(project => project.id === id
-      ? { ...project, hasImage, imageVersion: (project.imageVersion ?? 0) + 1 } : project));
-  }
-
   function markDeployed(id: string) {
     setProjects(previous => previous?.some(project => project.id === id && !project.hasDeployment)
       ? previous.map(project => project.id === id ? { ...project, hasDeployment: true } : project)
       : previous);
   }
 
-  return { projects, error, change, changeVideo, updateImageFlag, markDeployed, retry: () => { setError(false); setAttempt(value => value + 1); } };
+  return { projects, error, change, changeVideo, markDeployed, retry: () => { setError(false); setAttempt(value => value + 1); } };
 }
 
-export function ProjectsEditor({ projects, change, changeVideo, accessToken, updateImageFlag, onPreview, markDeployed }: {
+export function ProjectsEditor({ projects, change, changeVideo, accessToken, onPreview }: {
   projects: Project[];
-  markDeployed?: (id: string) => void;
   onPreview: (project: Project | undefined) => void;
   change: ReturnType<typeof useProjects>['change'];
   changeVideo: ReturnType<typeof useProjects>['changeVideo'];
   accessToken?: string;
-  updateImageFlag: ReturnType<typeof useProjects>['updateImageFlag'];
 }) {
   const [selected, setSelected] = useState<Project | 'new'>();
   const [kind, setKind] = useState<Project['kind']>('regular');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [draftEnvironment, setDraftEnvironment] = useState<SettingRow[]>([]);
+  const [draftSettingsPending, setDraftSettingsPending] = useState(false);
+  const [settingsVersion, setSettingsVersion] = useState(0);
+  const [pendingVideo, setPendingVideo] = useState<File>();
+  const nextSettingId = useRef(0);
+  const secretRequestId = useRef<string | undefined>(undefined);
   const project = selected === 'new' ? undefined : selected;
   const typeId = useId();
 
@@ -114,6 +113,10 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
     setMessage('');
     setConfirmRemove(false);
     setKind(next === 'new' ? 'regular' : next.kind);
+    setDraftEnvironment([]);
+    setPendingVideo(undefined);
+    setDraftSettingsPending(next === 'new');
+    secretRequestId.current = undefined;
     setSelected(next);
     onPreview(undefined);
   }
@@ -135,6 +138,11 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
       setMessage('Enter a project name and complete the required live project fields.');
       return;
     }
+    const settingNames = draftEnvironment.map(row => row.name);
+    if (new Set(settingNames).size !== settingNames.length) {
+      setMessage('Each environment variable needs a different name.');
+      return;
+    }
     await save(project ? 'PUT' : 'POST', body);
   }
 
@@ -143,11 +151,38 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
     setBusy(true);
     setMessage('');
     try {
-      const status = await change(method, project?.id, body);
+      const { status, saved } = await change(method, project?.id, body);
       if (status >= 200 && status < 300) {
-        setSelected(undefined);
         onPreview(undefined);
-        setMessage(method === 'DELETE' ? 'Project removed from your draft.' : 'Project saved. You can upload a demo video from the project list.');
+        if (saved?.kind === 'regular' && pendingVideo) {
+          try {
+            await changeVideo(saved.id, pendingVideo);
+            setPendingVideo(undefined);
+          } catch {
+            setSelected(saved);
+            setMessage('Project saved, but its video did not upload. The selected file is still here. Press Save project to retry.');
+            return;
+          }
+        }
+        if (saved?.kind === 'live' && draftSettingsPending && draftEnvironment.length) {
+          try {
+            await saveDraftSettings(saved.id);
+            setDraftSettingsPending(false);
+            setDraftEnvironment([]);
+            setSettingsVersion(version => version + 1);
+            setSelected(undefined);
+            setMessage('Project and environment settings saved. Publish the portfolio to build it.');
+          } catch {
+            setSelected(saved);
+            setMessage('Project saved, but its environment settings could not be saved. Your entries are still here. Press Save project to retry before deploying.');
+          }
+        } else {
+          setDraftSettingsPending(false);
+          setSelected(undefined);
+          setMessage(method === 'DELETE' ? 'Project removed from your draft.'
+            : saved?.kind === 'live' ? 'Project saved. Environment variables are optional. Publish the portfolio to build it.'
+              : 'Project saved.');
+        }
       } else if (status === 422) {
         setMessage('Check the links and build settings. Live projects need a GitHub repository URL and a Dockerfile path inside it.');
       } else if (status === 409) {
@@ -162,6 +197,26 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
     }
   }
 
+  async function saveDraftSettings(projectId: string) {
+    const names = draftEnvironment.map(row => row.name);
+    if (new Set(names).size !== names.length) throw new Error('Duplicate environment name');
+    const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
+    secretRequestId.current ??= crypto.randomUUID();
+    const response = await fetch(`${path}/${projectId}/environment`, {
+      method: 'PUT', headers,
+      body: JSON.stringify({ requestId: secretRequestId.current,
+        values: Object.fromEntries(draftEnvironment.map(row => [row.name, row.value])) }),
+    });
+    if (!response.ok) throw new Error('Could not save environment variables');
+    secretRequestId.current = undefined;
+  }
+
+  function editSettings(rows: SettingRow[]) {
+    setDraftSettingsPending(true);
+    setDraftEnvironment(rows);
+    secretRequestId.current = undefined;
+  }
+
   async function updateVideo(id: string, file?: File) {
     setMessage('');
     if (file && (!['video/mp4', 'video/webm'].includes(file.type) || file.size === 0 || file.size > maxVideoBytes)) {
@@ -171,6 +226,9 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
     setBusy(true);
     try {
       await changeVideo(id, file);
+      setSelected(previous => previous && previous !== 'new' && previous.id === id
+        ? { ...previous, hasVideo: Boolean(file), videoVersion: (previous.videoVersion ?? 0) + 1 }
+        : previous);
       setMessage(file ? 'Demo video uploaded.' : 'Demo video removed.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not update the video.');
@@ -200,9 +258,8 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
         <button type="button" className="lf-btn lf-btn--primary lf-btn--sm" onClick={() => open('new')}><Icon name="plus" size={14} />Add project</button>
       </div>
       <ul className="lf-project-list">
-        {projects.map(item => <ProjectCard key={item.id} project={item} busy={busy} accessToken={accessToken}
-          onEdit={() => open(item)} onVideo={file => updateVideo(item.id, file)}
-          onDeployed={() => markDeployed?.(item.id)} />)}
+        {projects.map(item => <ProjectCard key={item.id} project={item} busy={busy}
+          onEdit={() => open(item)} onVideo={file => updateVideo(item.id, file)} />)}
       </ul>
     </>)}
     {selected && <form className="lf-project-form" key={project?.id ?? 'new'} onSubmit={submit} onChange={(event) => {
@@ -236,10 +293,34 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
           <span className="lf-affix"><Icon name="github" />
             <input className="lf-input" name="repositoryUrl" type="url" required={kind === 'live'} autoComplete="off" spellCheck={false}
               placeholder="https://github.com/you/project" defaultValue={project?.repositoryUrl ?? ''} /></span></label>
-        {project
-          ? <div className="lf-field"><span className="lf-label">Project image</span>
-            <ProjectImageUpload project={project} accessToken={accessToken} updateImageFlag={updateImageFlag} /></div>
-          : <p className="lf-hint lf-field">You can add an image after you save the project.</p>}
+        {kind === 'live' && (!project || draftSettingsPending) && <section className="lf-project-draft-settings" aria-label="Environment variables">
+          <h3>Environment variables</h3>
+          <p className="lf-hint">Add values such as DATABASE_URL, API_KEY, or NODE_ENV. All values are stored in AWS Secrets Manager when you save the project.</p>
+          <DraftSettingRows rows={draftEnvironment} onChange={editSettings}
+            newId={() => nextSettingId.current++} />
+        </section>}
+        {kind === 'regular' && <div className="lf-field">
+          <label className="lf-label" htmlFor="project-demo-video">Demo video (optional)</label>
+          <input id="project-demo-video" className="lf-input" type="file" accept="video/mp4,video/webm"
+            onChange={event => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              if (!['video/mp4', 'video/webm'].includes(file.type) || file.size === 0 || file.size > maxVideoBytes) {
+                event.target.value = '';
+                setMessage('Choose an MP4 or WebM file up to 500 MB.');
+                return;
+              }
+              setPendingVideo(file);
+              setMessage('');
+            }} />
+          <p className="lf-hint">MP4 or WebM, up to 500 MB. {pendingVideo ? `${pendingVideo.name} will upload when you save.` : project?.hasVideo ? 'A demo video is already uploaded.' : ''}</p>
+          {project?.hasVideo && <button type="button" className="lf-btn lf-btn--danger lf-btn--sm" onClick={() => {
+            setPendingVideo(undefined);
+            void updateVideo(project.id);
+          }}>
+            Remove uploaded video
+          </button>}
+        </div>}
         {kind === 'live' && <fieldset className="lf-build-settings">
           <legend><Icon name="container" />Build settings</legend>
           <div className="lf-build-grid">
@@ -257,7 +338,7 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
               <input className="lf-input lf-input--code" name="healthCheckPath" required maxLength={256} placeholder="/health" autoComplete="off"
                 spellCheck={false} defaultValue={project?.source?.healthCheckPath} /></label>
           </div>
-          <p className="lf-hint">Save these settings before deploying from the project list.</p>
+          <p className="lf-hint">Environment variables are optional. Save the project before deploying.</p>
         </fieldset>}
         <div className="lf-form-actions">
           <button className="lf-btn lf-btn--primary" aria-busy={busy}>Save project</button>
@@ -270,7 +351,40 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, upd
         </div>
       </fieldset>
     </form>}
+    {selected && project && kind === 'live' && accessToken && !draftSettingsPending && <div className="lf-project-settings" key={settingsVersion}>
+      <ProjectEnvironment id={project.id} token={accessToken} />
+    </div>}
     <div className="lf-sync"><p role="status" className="lf-sync-line">{message}</p></div>
+  </div>;
+}
+
+function DraftSettingRows({ rows, onChange, newId }: {
+  rows: SettingRow[];
+  onChange: (rows: SettingRow[]) => void;
+  newId: () => number;
+}) {
+  const label = 'environment variable';
+  return <div className="lf-draft-setting-group">
+    {rows.length > 0 && <ul className="lf-vars-list">
+      {rows.map((row, index) => <li key={row.id}>
+        <fieldset className="lf-var-row">
+          <legend className="lf-visually-hidden">Environment variable {index + 1}</legend>
+          <label className="lf-field"><span className="lf-label">Name</span>
+            <input className="lf-input lf-input--code" required pattern="[A-Z_][A-Z0-9_]*" maxLength={128}
+              placeholder="DATABASE_URL" autoComplete="off" spellCheck={false}
+              value={row.name} onChange={event => onChange(rows.map(item => item.id === row.id ? { ...item, name: event.target.value } : item))} /></label>
+          <label className="lf-field"><span className="lf-label">Value</span>
+            <input className="lf-input lf-input--code" required type="password" autoComplete="new-password" maxLength={4096} spellCheck={false}
+              value={row.value} onChange={event => onChange(rows.map(item => item.id === row.id ? { ...item, value: event.target.value } : item))} /></label>
+          <button type="button" className="lf-icon-btn" data-tone="danger" aria-label={`Remove ${label} ${row.name || index + 1}`}
+            onClick={() => onChange(rows.filter(item => item.id !== row.id))}><Icon name="close" /></button>
+        </fieldset>
+      </li>)}
+    </ul>}
+    <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" disabled={rows.length >= 100}
+      onClick={() => onChange([...rows, { id: newId(), name: '', value: '' }])}>
+      <Icon name="plus" size={14} />Add {label}
+    </button>
   </div>;
 }
 
@@ -291,13 +405,11 @@ function repositoryLabel(value?: string | null) {
   }
 }
 
-function ProjectCard({ project, busy, accessToken, onEdit, onVideo, onDeployed }: {
+function ProjectCard({ project, busy, onEdit, onVideo }: {
   project: Project;
   busy: boolean;
-  accessToken?: string;
   onEdit: () => void;
   onVideo: (file?: File) => void;
-  onDeployed: () => void;
 }) {
   const name = project.name || 'Untitled project';
   const live = project.kind === 'live';
@@ -305,9 +417,7 @@ function ProjectCard({ project, busy, accessToken, onEdit, onVideo, onDeployed }
   return <li className="lf-project-card" data-kind={project.kind}>
     <div className="lf-project-main">
       <div className="lf-project-cover" data-tone={coverTone(project.name)}>
-        {project.hasImage
-          ? <ProjectThumb key={project.imageVersion ?? 0} project={project} accessToken={accessToken} />
-          : <span className="lf-project-monogram" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>}
+        <span className="lf-project-monogram" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
         {project.hasVideo && <span className="lf-project-cover-badge" aria-hidden="true"><Icon name="play" size={10} /></span>}
       </div>
       <div className="lf-project-body">
@@ -321,7 +431,7 @@ function ProjectCard({ project, busy, accessToken, onEdit, onVideo, onDeployed }
       <button type="button" className="lf-icon-btn lf-project-edit" disabled={busy} onClick={onEdit} title="Edit project"
         aria-label={`Edit ${project.name || 'untitled project'}`}><Icon name="edit" /></button>
     </div>
-    <div className="lf-project-media">
+    {!live && <div className="lf-project-media">
       <span className="lf-project-media-label"><Icon name="video" size={15} />{project.hasVideo ? 'Demo video added' : 'No demo video yet'}</span>
       <span className="lf-project-media-actions">
         <label className="lf-btn lf-btn--ghost lf-btn--sm lf-file">
@@ -338,29 +448,17 @@ function ProjectCard({ project, busy, accessToken, onEdit, onVideo, onDeployed }
           onClick={() => onVideo()}>Remove video</button>}
       </span>
       <small className="lf-hint">MP4 or WebM. Up to 500 MB.</small>
-    </div>
-    {live && accessToken && <div className="lf-project-live">
-      <ProjectDeployment id={project.id} token={accessToken} onDeployed={onDeployed} />
-      <details className="lf-disclosure lf-vars-disclosure">
-        <summary><Icon name="right" className="lf-chevron" />Configure variables</summary>
-        <ProjectVariables id={project.id} token={accessToken} />
-      </details>
+    </div>}
+    {live && <div className="lf-project-live">
+      <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={onEdit}>
+        <Icon name="plus" size={14} />Edit environment variables
+      </button>
     </div>}
   </li>;
 }
 
-function ProjectThumb({ project, accessToken }: { project: Project; accessToken?: string }) {
-  const asset = useImageAsset(`${path}/${project.id}/image`, accessToken);
-  return asset.url ? <img src={asset.url} alt="" width={104} height={78} />
-    : asset.error ? <span className="lf-project-monogram" aria-hidden="true">{(project.name || 'U').trim().charAt(0).toUpperCase()}</span>
-      : <span className="lf-skeleton lf-project-cover-loading" />;
-}
-
 export function DraftProjectMedia({ project, accessToken }: { project: Project; accessToken?: string }) {
-  return <>
-    {project.hasImage && <ProjectImage key={project.imageVersion ?? 0} project={project} accessToken={accessToken} />}
-    {project.hasVideo && <ProjectVideo key={project.videoVersion ?? 0} id={project.id} accessToken={accessToken} />}
-  </>;
+  return project.hasVideo ? <ProjectVideo key={project.videoVersion ?? 0} id={project.id} accessToken={accessToken} /> : null;
 }
 
 function ProjectVideo({ id, accessToken }: { id: string; accessToken?: string }) {
@@ -411,24 +509,4 @@ function ProjectVideo({ id, accessToken }: { id: string; accessToken?: string })
       }} /> : <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" disabled={loading} onClick={play}>{loading ? 'Loading video…' : 'Watch demo video'}</button>}
     {message && <p role="status">{message}</p>}
   </div>;
-}
-
-function ProjectImageUpload({ project, accessToken, updateImageFlag }: {
-  project: Project; accessToken?: string; updateImageFlag: ReturnType<typeof useProjects>['updateImageFlag'];
-}) {
-  const asset = useImageAsset(`${path}/${project.id}/image`, accessToken, Boolean(project.hasImage));
-  return <ImageUpload label="Upload project image" asset={{
-    ...asset,
-    update: async (file) => {
-      if (!accessToken) return;
-      await asset.update(file, () => updateImageFlag(project.id, Boolean(file)));
-    },
-  }} />;
-}
-
-function ProjectImage({ project, accessToken }: { project: Project; accessToken?: string }) {
-  const asset = useImageAsset(`${path}/${project.id}/image`, accessToken);
-  return asset.url ? <img className="project-preview-image" src={asset.url}
-    alt={`Screenshot of ${project.name || 'project'}`} /> :
-    asset.error ? <p role="status">{asset.error}</p> : null;
 }

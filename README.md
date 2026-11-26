@@ -311,8 +311,10 @@ connection and schema.
 
 ### Projects editor (A10, issue #22)
 
-Both project types support a description, an optional screenshot link, and an
-optional uploaded MP4 or WebM demo video up to 500 MB (500,000,000 bytes). Live projects also save the GitHub repository and Dockerfile settings.
+Both project types support a description and repository link. Regular projects
+can optionally upload an MP4 or WebM demo video up to 500 MB (500,000,000
+bytes) from the project form. Live projects save the GitHub repository and
+Dockerfile settings and can be launched by visitors.
 FastAPI validates the shape of these settings. Repository access, Dockerfile
 existence, and image builds belong to the private preview service. Editing a
 project does not launch a build or change the current deployment reference.
@@ -335,9 +337,11 @@ snapshots may keep references to old objects, so replacement and removal do
 not immediately delete stored objects. Public playback belongs to publishing.
 Deploy/Redeploy requires the agreed IAM connection to Hijazi's service.
 
-### Portrait and project image uploads (A11, issue #23)
+### Portrait and legacy project image storage (A11, issue #23)
 
-Upload a portrait in Profile or open a saved project to upload its screenshot.
+Upload a portrait in Profile. Project image upload and display have been removed
+from the current editor and template; existing image API routes and stored
+objects remain for compatibility with older published data.
 FastAPI checks ownership, limits the upload to 5 MiB, and verifies JPEG, PNG,
 or WebP image contents. The draft stores an object key. Local tests use
 `PORTFOLIO_MEDIA_DIR` with a private writable directory.
@@ -458,8 +462,11 @@ polls the platform API while a build is queued or running. FastAPI forwards
 explicit requests to Hijazi's `POST /v1/deployments` and checks status with
 `GET /v1/deployments/{jobId}`. Retries reuse the saved request ID and payload.
 Only an IMAGE_READY result with artifact details changes the project's current
-image. GitHub pushes, portfolio publishing, and visitor Launch do not start
-builds through this feature.
+image. GitHub pushes and visitor Launch do not start builds. Publishing queues
+an asynchronous build for every changed live project. Repeated publishing with
+unchanged settings does not create duplicate builds. The owner can view build
+status in the publication details card; the admin activation policy controls when ready images
+start as containers after a visitor opens the public portfolio.
 
 For Dokmak, apply migration `0003_project_build_jobs` before starting the API.
 The existing IAM preview adapter uses `PREVIEW_API_BASE_URL` and
@@ -467,27 +474,32 @@ The existing IAM preview adapter uses `PREVIEW_API_BASE_URL` and
 access to the two deployment routes and forward Authorization on the platform
 route `/api/portfolio/projects/{projectId}/deployment` with caching disabled.
 No platform AWS resources are created by this branch. This is the explicit
-single-project build flow. The portfolio-wide publishing queue, staged secret
-changes, and project domain readiness use separate integration contracts.
+single-project build flow. The publication route also queues live project builds
+for the durable preview reconciler; staged secret changes and project domain
+readiness use separate integration contracts.
 
 ### Live project variables (A19, issue #31)
 
-Open **Configure variables** on a saved live project to add, edit, or remove
-non-secret environment variables. Saving stages them in PostgreSQL for the next
-explicit Deploy or Redeploy. A retry of an existing build request keeps the
-configuration captured by that request. Variables stay out of public snapshots.
+Selecting **Live** while creating a project shows one **Add environment variable**
+button below the GitHub repository URL. Every value, including `NODE_ENV`,
+`DATABASE_URL`, and API keys, goes through the IAM-protected preview API into a
+project-scoped AWS Secrets Manager secret. The platform stores names and a
+version reference only. `GET /api/portfolio/projects/{projectId}/environment`
+returns saved names, never protected values. Re-enter existing protected values
+when replacing the complete set. Saving a new project stages its entered values
+before Deploy. Explicit Deploy or Redeploy activates the staged version;
+configuration-only Redeploy reuses the image.
 
-For Dokmak, forward Cognito Authorization and disable caching for GET and PUT
-on `/api/portfolio/projects/{projectId}/variables`. These routes use the
-existing PostgreSQL connection and require no new AWS resources or migrations.
-FastAPI includes the staged map in Hijazi's existing `environmentVariables`
-deployment field.
-
-Secrets depend on Hijazi's J11 write-only configuration operation and version
-contract. The integration needs to list names, stage changes in project-scoped
-AWS Secrets Manager, and activate the selected secret revision on explicit
-Redeploy using the existing image for secret-only changes. Keep secret values
-out of PostgreSQL, build requests, SQS, logs, and API responses.
+The older `/variables` route remains for compatibility with already stored
+plain settings. The unified environment editor reads those legacy values for
+their owner and removes them from PostgreSQL only after the complete set has
+been accepted by Secrets Manager. New values use `/environment` exclusively.
+Forward Cognito Authorization and disable caching for both methods on that
+route. Apply migration
+`0006_preview_sync`, configure the preview API endpoint and region, and grant
+the platform role access to the secrets, redeploy, retention, and retirement
+routes before enabling `PREVIEW_SYNC_ENABLED=true`. Without that connection,
+saving environment values returns 503 and leaves entries in the browser for retry.
 
 ### Public live project launch (A20, issue #32)
 
@@ -495,8 +507,13 @@ A visible published portfolio requests a visitor session when it has eligible
 live projects. FastAPI selects projects in snapshot display order. It requires a
 successful image and checks domain readiness with Hijazi's preview service.
 The service applies the current prewarm policy and owns container reuse. The
-browser's Launch button opens a full-screen sandboxed iframe on the portfolio
-page once the service reports READY. Heartbeats only renew a viewing session.
+CV keeps its Projects section near the top, with a link from each live project
+to a separate Live demos section below the CV. That lower section repeats each
+project's title and description above its build status and embedded preview.
+With the default
+`PREWARM_ALL` policy, ready projects open automatically up to the portfolio's
+configured concurrent container limit. Other policies show a button to open
+eligible projects. Heartbeats only renew a viewing session.
 Older snapshots need to be republished once to record which projects were
 published as live. A draft removal keeps the project launchable while it still
 belongs to the active published snapshot.
@@ -509,18 +526,17 @@ edge throttling to visit and launch before enabling public previews. Serve the p
 and allow `https://*.cloudfront.net` in its iframe policy. The project must
 allow the portfolio origin to embed it. No AWS resources are provisioned here.
 
-### Full-screen project preview (A21, issue #33)
+### In-page project preview (A21, issue #33)
 
-Launch opens the preview in the current portfolio tab. The header displays the
-portfolio name, project name, runtime status, and a back button. **Hide header**
-lets the project fill the viewport. **Show header** restores the controls without
-reloading the embedded app. Visitors can return to the portfolio while a launch
-is starting. If the runtime reports a stop or failure, the preview shows that
-state and offers another explicit launch.
+Each live project renders in its own sandboxed iframe in the Live demos section
+of the public portfolio page. Its status bar offers **Hide preview**;
+the visitor can reopen it with **Show live project**. If startup fails, the
+inline panel shows the failure and offers a retry. Each simultaneously viewed
+project has its own visitor session and heartbeat.
 
-The view uses the A20 routes and sandboxed iframe. Live verification depends
-on J09 HTTPS delivery for two isolated projects, including their embedding
-headers, cookies and WebSocket traffic.
+The view uses the A20 routes. Live verification depends on J09 HTTPS delivery
+for two isolated projects, including their embedding headers, cookies and
+WebSocket traffic.
 
 ### Admin overview (A23, issue #35)
 
@@ -661,3 +677,21 @@ deploying a project, publishing, owner access checks, launching in the public
 portfolio, and unpublishing. It uses signed test tokens and simulated Cognito
 and preview responses. Live AWS verification still requires the deployed
 Cognito, private preview API, and CloudFront preview delivery.
+
+### Owner activity dashboard
+
+`/dashboard` shows the signed-in owner their published portfolio views and
+accepted live preview launch requests. Admin accounts retain `/admin` for
+platform infrastructure and can open their own portfolio activity separately.
+The public page records a view after its snapshot loads by calling
+`POST /api/public/portfolios/{subdomain}/views` with a page-scoped UUID.
+Retries with that UUID are idempotent. Refreshing the page records a new view.
+An accepted `POST .../preview/projects/{projectId}/launch` records one launch
+per request ID; failed or pending requests are excluded. The protected
+`GET /api/portfolio/dashboard` reads counts scoped to the authenticated owner.
+These are page views, not unique visitors, and do not include database or
+third-party API requests made inside a project. No IP addresses are stored.
+Apply platform migration `0008_owner_activity` after `0007_publish_pipeline`
+before serving these endpoints. Public POST abuse can inflate the counts;
+edge rate limiting is needed if the figures will be used for billing or
+security decisions.

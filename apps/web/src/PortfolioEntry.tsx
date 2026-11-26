@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { PortfolioBuilder } from './PortfolioBuilder';
+import { PortfolioBuilder, TemplateSection } from './PortfolioBuilder';
+import { PortfolioTemplate } from './PortfolioTemplate';
+import { templateSample } from './templateSample';
 import { publicPortfolioUrl } from './Publication';
 import { Icon } from './ui/Icon';
 
@@ -13,6 +15,8 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState('');
+  const [template, setTemplate] = useState<'classic' | 'split' | 'spotlight'>('classic');
+  const [showExample, setShowExample] = useState(false);
 
   useEffect(() => {
     const request = new AbortController();
@@ -39,7 +43,7 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
       const response = await fetch('/api/portfolio', {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subdomain }),
+        body: JSON.stringify({ subdomain, template }),
       });
       if (response.status === 409) {
         setMessage('That portfolio address is unavailable. Choose another name.');
@@ -65,9 +69,22 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
         <section className="lf-claim" aria-labelledby="claim-title">
           <div className="lf-claim-copy">
             <h1 id="claim-title" className="lf-claim-title">Create your portfolio</h1>
-            <p>Choose the address people will use to find your work. Your portfolio stays a private draft until you publish it.</p>
+            <p>Choose a layout, see how it looks, then pick the address people will use to find your work.</p>
+            <div className="lf-claim-preview-controls">
+              <h2>Preview</h2>
+              <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm"
+                aria-pressed={showExample} onClick={() => setShowExample(current => !current)}>
+                {showExample ? 'Show blank page' : 'Show filled example'}
+              </button>
+            </div>
+            <div className="lf-claim-template-preview" aria-label={`${template} template preview${showExample ? ' with example content' : ', blank'}`}>
+              {showExample && <PortfolioTemplate content={{ ...templateSample, template }} />}
+            </div>
           </div>
           <form className="lf-claim-form" onSubmit={create}>
+            <h2 className="lf-claim-template-heading">Choose your layout</h2>
+            <TemplateSection selected={template} onSelect={setTemplate} />
+            <h2 className="lf-claim-address-heading">Choose your address</h2>
             <label className="lf-label" htmlFor="subdomain">Portfolio address name</label>
             <div className="lf-address-field" data-valid={valid}>
               {!domain && <span className="lf-address-affix" aria-hidden="true">/p/</span>}

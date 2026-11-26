@@ -14,8 +14,8 @@ const { sectionFromSearch } = await vite.ssrLoadModule('/src/studio/sections.ts'
 test('the open editor section is read back from the URL after a reload', () => {
   assert.equal(sectionFromSearch('?section=projects'), 'Projects');
   assert.equal(sectionFromSearch('?section=SKILLS'), 'Skills');
-  assert.equal(sectionFromSearch('?section=unknown'), 'Profile');
-  assert.equal(sectionFromSearch(''), 'Profile');
+  assert.equal(sectionFromSearch('?section=unknown'), 'Template');
+  assert.equal(sectionFromSearch(''), 'Template');
 });
 
 const complete = {

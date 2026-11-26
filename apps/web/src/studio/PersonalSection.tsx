@@ -17,7 +17,7 @@ const placeholders: Record<string, string> = {
   title: 'What you do, in a few words…',
   about: 'What do you build, who do you build it for, and what are you exploring right now…',
   email: 'name@example.com',
-  website: 'https://',
+  website: 'https://your-site.com',
   github: 'https://github.com/username',
   linkedin: 'https://linkedin.com/in/username',
 };
@@ -32,6 +32,7 @@ export function PersonalSection({ section, personal, autosave, portrait }: {
 
   return (
     <div className="lf-personal" data-section={section.toLowerCase()}>
+      {section === 'Links' && <p className="lf-hint">Every link is optional. Add only the places you want visitors to open.</p>}
       {section === 'Profile' && <div className="lf-personal-portrait">
         <ImageUpload label="Upload portrait" asset={portrait} shape="circle" />
       </div>}
@@ -40,7 +41,8 @@ export function PersonalSection({ section, personal, autosave, portrait }: {
         const value = personal.fields[field.key] ?? '';
         const error = fieldError(field, value);
         const counted = field.key === 'name' || field.key === 'title' || field.key === 'about';
-        const describedBy = [error && `${id}-error`, field.key === 'about' && `${id}-prompts`].filter(Boolean).join(' ');
+        const describedBy = [error && `${id}-error`, field.key === 'about' && `${id}-prompts`,
+          field.key === 'website' && `${id}-hint`].filter(Boolean).join(' ');
         const props = {
           id, value, disabled: personal.status !== 'ready', 'aria-invalid': Boolean(error),
           'aria-describedby': describedBy || undefined,
@@ -68,6 +70,9 @@ export function PersonalSection({ section, personal, autosave, portrait }: {
                 ? <span className="lf-affix"><Icon name={icon} /><input {...props} className="lf-input" type={field.type ?? 'text'} /></span>
                 : <input {...props} className={field.key === 'name' ? 'lf-input lf-input--display' : 'lf-input'} type={field.type ?? 'text'} />}
             {error && <p id={`${id}-error`} className="lf-error" role="alert"><Icon name="alert" />{error}</p>}
+            {field.key === 'website' && <p id={`${id}-hint`} className="lf-hint">
+              A blog, personal site, or another portfolio.
+            </p>}
             {field.key === 'about' && <ul id={`${id}-prompts`} className="lf-prompts" aria-label="Writing prompts">
               <li>What kind of problems do you like solving?</li>
               <li>Who uses what you build?</li>

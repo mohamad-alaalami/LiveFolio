@@ -35,7 +35,21 @@ def publication_status(identity: Owner, db: Database, response: Response):
     response.headers.update(no_cache)
     row = owner_row(db, identity)
     published = row[3] and not row[4]
-    return {"subdomain": row[2], "published": published, "canRollback": published and row[6]}
+    live_projects = []
+    if published:
+        selected = read_published_portfolio(db, row[2])
+        snapshot = selected[1] if selected else {}
+        entries = snapshot.get("projects", [])
+        ids = [entry.get("id") for entry in entries if isinstance(entry, dict) and entry.get("id")]
+        if ids:
+            live_ids = {str(project_id) for project_id, in db.execute("""
+                SELECT id FROM projects WHERE portfolio_id = %s AND kind = 'live' AND NOT retired
+                  AND id = ANY(%s::uuid[])
+            """, (row[0], ids))}
+            live_projects = [{"id": entry["id"], "name": entry.get("name", "Live project")}
+                             for entry in entries if isinstance(entry, dict) and entry.get("id") in live_ids]
+    return {"subdomain": row[2], "published": published, "canRollback": published and row[6],
+            "liveProjects": live_projects}
 
 
 @router.post(private_path)
@@ -49,16 +63,24 @@ def publish(identity: Owner, db: Database, response: Response):
         *PersonalDraft.model_fields, *RecordSections.model_fields, "portraitKey"
     ) if key in draft}
     snapshot["projects"] = []
-    for project_id, repository_url, details, kind in db.execute("""
-        SELECT id, github_url, details, kind FROM projects
-        WHERE portfolio_id = %s AND NOT retired ORDER BY id
+    live_projects = []
+    for project_id, repository_url, details, kind, working in db.execute("""
+        SELECT id, github_url, details, kind, current_deployment_id FROM projects
+        WHERE portfolio_id = %s AND NOT retired ORDER BY id FOR UPDATE
     """, (portfolio_id,)):
         snapshot["projects"].append({
             "id": str(project_id), "repositoryUrl": repository_url, "kind": kind,
             **{key: details[key] for key in (*project_fields, "imageKey", "videoKey") if key in details},
         })
+        if kind == "live":
+            live_projects.append((project_id, repository_url, details, working))
 
     publish_draft(db, owner_id, portfolio_id, snapshot)
+    from project_builds import queue_published_build
+    for project_id, repository_url, details, working in live_projects:
+        queue_published_build(db, portfolio_id, project_id, repository_url, details, working)
+    from preview_sync import enqueue
+    enqueue(db, portfolio_id=portfolio_id)
     response.headers.update(no_cache)
     return publication_status(identity, db, response)
 
@@ -70,6 +92,8 @@ def rollback(identity: Owner, db: Database, response: Response):
         raise HTTPException(403)
     if not rollback_publication(db, owner_id, portfolio_id):
         raise HTTPException(409, headers=no_cache)
+    from preview_sync import enqueue
+    enqueue(db, portfolio_id=portfolio_id)
     return publication_status(identity, db, response)
 
 
@@ -77,6 +101,8 @@ def rollback(identity: Owner, db: Database, response: Response):
 def unpublish(identity: Owner, db: Database):
     portfolio_id = owner_row(db, identity, lock=True)[0]
     db.execute("UPDATE portfolios SET is_published = false WHERE id = %s", (portfolio_id,))
+    from preview_sync import enqueue
+    enqueue(db, portfolio_id=portfolio_id)
     return Response(status_code=204, headers=no_cache)
 
 
@@ -131,7 +157,7 @@ def public_portfolio(subdomain: Subdomain, db: Database, response: Response):
         content["portraitUrl"] = prefix + "/portrait"
     content["projects"] = []
     for project in snapshot.get("projects", []):
-        item = {key: project[key] for key in ("id", "repositoryUrl", *project_fields) if key in project}
+        item = {key: project[key] for key in ("id", "kind", "repositoryUrl", *project_fields) if key in project}
         if project["id"] in eligible:
             item["canLaunch"] = True
         media = f"{prefix}/projects/{project['id']}"
@@ -141,6 +167,22 @@ def public_portfolio(subdomain: Subdomain, db: Database, response: Response):
             item["videoUrl"] = media + "/video"
         content["projects"].append(item)
     return content
+
+
+@router.get(public_path + "/{subdomain}/projects/{project_id}/build")
+def public_project_build(subdomain: Subdomain, project_id: UUID, db: Database, response: Response):
+    response.headers.update(no_cache)
+    portfolio_id, snapshot = published_portfolio(db, subdomain)
+    if not any(entry.get("id") == str(project_id) and entry.get("kind") == "live"
+               for entry in snapshot.get("projects", []) if isinstance(entry, dict)):
+        raise HTTPException(404, headers=no_cache)
+    row = db.execute("""
+        SELECT d.build_state FROM deployments d
+        JOIN projects p ON p.id = d.project_id
+        WHERE p.id = %s AND p.portfolio_id = %s
+        ORDER BY d.created_at DESC, d.id DESC LIMIT 1
+    """, (project_id, portfolio_id)).fetchone()
+    return {"state": row[0] if row else None}
 
 
 def published_media(key, video=False):

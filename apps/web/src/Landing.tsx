@@ -1,6 +1,7 @@
-import React, { useEffect, useState, type MouseEvent } from 'react';
+import React, { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { adminSection } from './adminNavigation.js';
 import { AdminDashboard } from './AdminDashboard';
+import { OwnerDashboard } from './OwnerDashboard';
 import { PortfolioEntry } from './PortfolioEntry';
 import { useAccount } from './useAccount';
 import { BrandMark, Icon } from './ui/Icon';
@@ -139,20 +140,52 @@ function ExamplePortfolio({ example }: { example: typeof examples[number] }) {
 
 export function App() {
   const [path, setPath] = useState(() => typeof window === 'undefined' ? '/' : window.location.pathname);
+  const [routeKey, setRouteKey] = useState(() => typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search);
+  const [showHome, setShowHome] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('home'));
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenu = useRef<HTMLDivElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const accountMenuId = useId();
   const section = adminSection(path);
 
   useEffect(() => {
-    const update = () => setPath(window.location.pathname);
+    const update = () => {
+      setPath(window.location.pathname);
+      setRouteKey(window.location.pathname + window.location.search);
+      setShowHome(new URLSearchParams(window.location.search).has('home'));
+    };
     window.addEventListener('popstate', update);
     return () => window.removeEventListener('popstate', update);
   }, []);
 
-  function navigate(to: string, replace = false) {
-    if (window.location.pathname !== to) {
-      window.history[replace ? 'replaceState' : 'pushState'](null, '', to);
-      setPath(to);
-      window.scrollTo(0, 0);
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    function dismissOutside(event: PointerEvent) {
+      if (!accountMenu.current?.contains(event.target as Node)) setAccountMenuOpen(false);
     }
+    function dismissEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setAccountMenuOpen(false);
+        accountButton.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('keydown', dismissEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('keydown', dismissEscape);
+    };
+  }, [accountMenuOpen]);
+
+  function navigate(to: string, replace = false) {
+    if (window.location.pathname + window.location.search !== to) {
+      window.history[replace ? 'replaceState' : 'pushState'](null, '', to);
+      setPath(window.location.pathname);
+      setRouteKey(window.location.pathname + window.location.search);
+      setShowHome(new URLSearchParams(window.location.search).has('home'));
+    }
+    setAccountMenuOpen(false);
+    window.scrollTo(0, 0);
   }
 
   function follow(event: MouseEvent<HTMLAnchorElement>, to: string) {
@@ -163,13 +196,14 @@ export function App() {
 
   const { session, message, busy, start, logout } = useAccount(navigate);
   const authenticating = !session && busy;
-  const landing = !session && !section && !authenticating;
+  const landing = !section && path !== '/dashboard' && (showHome || (!session && !authenticating));
+  const homeUrl = session ? '/?home' : '/';
 
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
       <header className={landing ? 'lf-header' : 'lf-header lf-header--app'}>
-        <a className="lf-wordmark" href="/" onClick={event => follow(event, '/')} aria-label="LiveFolio home" translate="no">
+        <a className="lf-wordmark" href={homeUrl} onClick={event => follow(event, homeUrl)} aria-label="LiveFolio home" translate="no">
           <BrandMark />
           LiveFolio
         </a>
@@ -179,12 +213,23 @@ export function App() {
         </nav>}
         <div className="lf-header-actions">
           {session ? (
-            <>
-              {session.role === 'admin' && <a className="lf-btn lf-btn--secondary lf-btn--sm" href={section ? '/' : '/admin'}
-                onClick={event => follow(event, section ? '/' : '/admin')}>{section ? 'My portfolio' : 'Admin dashboard'}</a>}
-              <span className="lf-role"><Icon name="profile" size={14} />{session.role === 'admin' ? 'Admin' : 'Developer'}</span>
-              <button className="lf-btn lf-btn--ghost lf-btn--sm" onClick={logout}><Icon name="logout" size={14} />Log out</button>
-            </>
+            <div className="lf-account-menu" ref={accountMenu}>
+              <button ref={accountButton} type="button" className="lf-account-trigger" aria-label="Account options"
+                aria-expanded={accountMenuOpen} aria-controls={accountMenuOpen ? accountMenuId : undefined}
+                onClick={() => setAccountMenuOpen(open => !open)}><Icon name="profile" size={21} /></button>
+              {accountMenuOpen && <div id={accountMenuId} className="lf-account-popover" aria-label="Account options">
+                <span className="lf-account-role">{session.role === 'admin' ? 'Admin account' : 'Developer account'}</span>
+                <a href={session.role === 'admin' ? '/admin' : '/dashboard'}
+                  onClick={event => follow(event, session.role === 'admin' ? '/admin' : '/dashboard')}>
+                  <Icon name="profile" size={16} />Profile dashboard</a>
+                {session.role === 'admin' && <a href="/dashboard" onClick={event => follow(event, '/dashboard')}>
+                  <Icon name="overview" size={16} />My portfolio activity</a>}
+                <a href="/?section=profile" onClick={event => follow(event, '/?section=profile')}>
+                  <Icon name="edit" size={16} />Edit my portfolio</a>
+                <button type="button" className="lf-account-logout" onClick={() => { setAccountMenuOpen(false); logout(); }}>
+                  <Icon name="logout" size={16} />Log out</button>
+              </div>}
+            </div>
           ) : !section && !authenticating && (
             <>
               <button className="lf-btn lf-btn--ghost" disabled={busy} onClick={() => start('login')}>Log in</button>
@@ -207,7 +252,8 @@ export function App() {
               <span className="lf-gate-icon" aria-hidden="true"><Icon name="lock" size={20} /></span>
               <h1 className="lf-gate-title">Admin dashboard</h1>
               {session ? <>
-                <p role="alert" className="lf-gate-text">This page requires an admin account.</p>
+                <p role="alert" className="lf-gate-text">This session does not have admin access. If your account was just made an admin, sign in again to update it.</p>
+                <button className="lf-btn lf-btn--primary" disabled={busy} onClick={() => start('login')}>Sign in again</button>
                 <a className="lf-btn lf-btn--secondary" href="/" onClick={event => follow(event, '/')}>Go to my portfolio</a>
               </> : <>
                 <p role="status" className="lf-gate-text">{busy ? 'Connecting to Cognito…' : message || 'Sign in with an admin account to continue.'}</p>
@@ -215,7 +261,14 @@ export function App() {
               </>}
             </div>
           </main>
-      ) : session ? <PortfolioEntry key={session.subject} accessToken={session.accessToken} /> : <main id="main" className="lf-surface lf-landing">
+      ) : path === '/dashboard' ? session
+        ? <OwnerDashboard key={session.subject} token={session.accessToken} follow={follow} />
+        : <main id="main" className="lf-surface lf-admin-gate"><div className="lf-gate-card">
+          <h1 className="lf-gate-title">Profile dashboard</h1>
+          <p className="lf-gate-text">{message || 'Sign in to see your portfolio activity.'}</p>
+          <button className="lf-btn lf-btn--primary" disabled={busy} onClick={() => start('login')}>Sign in</button>
+        </div></main>
+        : session && !showHome ? <PortfolioEntry key={`${session.subject}:${routeKey}`} accessToken={session.accessToken} /> : <main id="main" className="lf-surface lf-landing">
         {(message || busy) && <p className="lf-account-status" role="status">
           {busy ? <><span className="lf-signal-dot" data-active="true" />Connecting to Cognito…</> : <><Icon name="alert" />{message}</>}
         </p>}
@@ -224,7 +277,8 @@ export function App() {
             <h1 id="hero-title" className="lf-hero-title">Build a portfolio that brings your work to life.<span className="lf-caret" aria-hidden="true" /></h1>
             <p className="lf-hero-lede">LiveFolio is a portfolio studio for developers. Shape your story, deploy live projects from GitHub, and share it all with one link.</p>
             <div className="lf-hero-actions">
-              <button className="lf-btn lf-btn--primary lf-btn--lg" disabled={busy} onClick={() => start('signup')}>Create your portfolio</button>
+              <button className="lf-btn lf-btn--primary lf-btn--lg" disabled={busy}
+                onClick={() => session ? navigate('/') : start('signup')}>{session ? 'Open my portfolio' : 'Create your portfolio'}</button>
               <a className="lf-link" href="#examples">See examples</a>
             </div>
           </div>
@@ -261,12 +315,13 @@ export function App() {
         <section className="lf-closing" aria-labelledby="closing-title">
           <h2 id="closing-title" className="lf-closing-title">Your work, at your own address.</h2>
           <p className="lf-closing-address lf-code" aria-hidden="true"><span>your-name</span>.{domain}</p>
-          <button className="lf-btn lf-btn--on-dark lf-btn--lg" disabled={busy} onClick={() => start('signup')}>Create your portfolio</button>
+          <button className="lf-btn lf-btn--on-dark lf-btn--lg" disabled={busy}
+            onClick={() => session ? navigate('/') : start('signup')}>{session ? 'Open my portfolio' : 'Create your portfolio'}</button>
         </section>
       </main>}
 
-      {(landing || section) && <footer className={landing ? 'lf-footer' : 'lf-footer lf-footer--app'}>
-        <a className="lf-wordmark lf-wordmark--quiet" href="/" onClick={event => follow(event, '/')}><BrandMark size={22} />LiveFolio</a>
+      {(landing || section || path === '/dashboard') && <footer className={landing ? 'lf-footer' : 'lf-footer lf-footer--app'}>
+        <a className="lf-wordmark lf-wordmark--quiet" href={homeUrl} onClick={event => follow(event, homeUrl)}><BrandMark size={22} />LiveFolio</a>
         <div className="lf-footer-links">
           {landing && <a className="lf-footer-link" href="/admin" onClick={event => follow(event, '/admin')}>Admin sign-in</a>}
           {landing && <button className="lf-footer-link" disabled={busy} onClick={() => start('reset')}>Reset password</button>}
