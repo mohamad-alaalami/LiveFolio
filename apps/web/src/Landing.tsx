@@ -162,7 +162,8 @@ export function App() {
   }
 
   const { session, message, busy, start, logout } = useAccount(navigate);
-  const landing = !session && !section;
+  const authenticating = !session && busy;
+  const landing = !session && !section && !authenticating;
 
   return (
     <>
@@ -184,7 +185,7 @@ export function App() {
               <span className="lf-role"><Icon name="profile" size={14} />{session.role === 'admin' ? 'Admin' : 'Developer'}</span>
               <button className="lf-btn lf-btn--ghost lf-btn--sm" onClick={logout}><Icon name="logout" size={14} />Log out</button>
             </>
-          ) : !section && (
+          ) : !section && !authenticating && (
             <>
               <button className="lf-btn lf-btn--ghost" disabled={busy} onClick={() => start('login')}>Log in</button>
               <button className="lf-btn lf-btn--primary" disabled={busy} onClick={() => start('signup')}>Start now</button>
@@ -193,7 +194,13 @@ export function App() {
         </div>
       </header>
 
-      {section ? (
+      {authenticating ? (
+        <main id="main" className="lf-surface lf-entry">
+          <section className="lf-entry-state lf-entry-loading">
+            <p role="status" className="lf-sync-line"><span className="lf-signal-dot" data-active="true" />Signing you in…</p>
+          </section>
+        </main>
+      ) : section ? (
         session?.role === 'admin' ? <AdminDashboard key={session.subject} token={session.accessToken} section={section} follow={follow} />
           : <main id="main" className="lf-surface lf-admin-gate">
             <div className="lf-gate-card">

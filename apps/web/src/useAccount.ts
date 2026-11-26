@@ -9,7 +9,13 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
   // A session verified earlier in this tab survives a reload (see sessionStore.js).
   const [session, setSession] = useState<Awaited<ReturnType<typeof finishAuth>> | null>(() => readSession(tabStorage()));
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  // Cognito redirects to /. Set this before the first render so the public
+  // landing page does not appear while the authorization code is processed.
+  const [busy, setBusy] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const query = new URLSearchParams(window.location.search);
+    return query.has('code') || query.has('error');
+  });
   const processing = useRef(false);
 
   function config() {
@@ -27,6 +33,7 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
     window.history.replaceState(null, '', window.location.pathname + window.location.hash);
     if (!settings) {
       setMessage('Account access is unavailable. Try again later.');
+      setBusy(false);
       return;
     }
     setBusy(true);
