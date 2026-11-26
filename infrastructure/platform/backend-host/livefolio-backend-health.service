@@ -1,0 +1,6 @@
+[Unit]
+Description=LiveFolio backend health check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/check-backend-health.sh

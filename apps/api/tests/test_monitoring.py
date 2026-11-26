@@ -132,3 +132,16 @@ def test_cloudwatch_permissions_failure_returns_unavailable(monkeypatch):
         assert response.status_code == 200
         assert response.json()["state"] == "unavailable"
         assert "private" not in response.text
+
+
+def test_real_boto3_clients_work_in_the_with_form_the_readers_use(monkeypatch):
+    # Real boto3 clients are not context managers. This failed in production with a 500 while
+    # the fakes used elsewhere in this file hid it. No network call is made here.
+    import monitoring
+
+    monkeypatch.setenv("MONITORING_AWS_REGION", "us-east-1")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    for service, method in (("logs", "filter_log_events"), ("cloudwatch", "get_metric_data")):
+        with monitoring.monitoring_client(service) as client:
+            assert callable(getattr(client, method))

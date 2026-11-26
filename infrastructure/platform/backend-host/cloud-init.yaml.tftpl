@@ -1,0 +1,52 @@
+#cloud-config
+# Rendered by Terraform (backend_host.tf). Contains no secret: the database password
+# is read from Secrets Manager each time the service starts.
+
+write_files:
+  - path: /etc/livefolio/host.conf
+    permissions: "0644"
+    content: |
+      REGION=${region}
+      CONFIG_PATH=${config_path}
+      LOG_GROUP=${log_group}
+      ECR_REGISTRY=${ecr_registry}
+      ECR_REPOSITORY=${ecr_repository}
+      CONTAINER_PORT=${container_port}
+  - path: /usr/local/bin/run-backend.sh
+    permissions: "0755"
+    encoding: b64
+    content: ${run_script}
+  - path: /usr/local/bin/check-backend-health.sh
+    permissions: "0755"
+    encoding: b64
+    content: ${health_script}
+  - path: /usr/local/lib/livefolio/render_backend_env.py
+    permissions: "0644"
+    encoding: b64
+    content: ${render_script}
+  - path: /etc/systemd/system/livefolio-backend.service
+    permissions: "0644"
+    encoding: b64
+    content: ${service_unit}
+  - path: /etc/systemd/system/livefolio-backend-health.service
+    permissions: "0644"
+    encoding: b64
+    content: ${health_service}
+  - path: /etc/systemd/system/livefolio-backend-health.timer
+    permissions: "0644"
+    encoding: b64
+    content: ${health_timer}
+  - path: /etc/docker/daemon.json
+    permissions: "0644"
+    encoding: b64
+    content: ${docker_daemon}
+
+# The first install can run before the NAT route is usable, so it is retried instead of
+# failing once.
+runcmd:
+  - [bash, -c, "for i in $(seq 1 30); do dnf install -y docker && break; sleep 10; done"]
+  - systemctl daemon-reload
+  - systemctl enable --now docker
+  - systemctl enable --now amazon-ssm-agent
+  - systemctl enable --now livefolio-backend-health.timer
+  - systemctl enable --now livefolio-backend.service

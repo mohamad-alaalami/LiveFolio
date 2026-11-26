@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { usePublicPreview } from './PublicProjectPreview';
+import { InlineProjectPreview } from './PublicProjectPreview';
 import { PortfolioTemplate, type PortfolioContent } from './PortfolioTemplate';
+import { portfolioDataUrl } from './publishedData.js';
 
 function liveDemoId(projectId: string) { return `live-demo-${projectId}`; }
 
@@ -30,16 +31,32 @@ export function PublicPortfolio({ label }: { label: string }) {
   const [content, setContent] = useState<PortfolioContent>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [configuration, setConfiguration] = useState<{ activationMode: string; autoStartProjectIds: string[] }>();
+  const [configurationError, setConfigurationError] = useState(false);
   const unavailable = label === '' || error === 'unavailable';
+
+  useEffect(() => {
+    if (!content?.projects?.some(project => project.canLaunch)) return;
+    const controller = new AbortController();
+    setConfigurationError(false);
+    fetch('/api/public/portfolios/' + encodeURIComponent(label) + '/preview/configuration', {
+      cache: 'no-store', signal: controller.signal,
+    }).then(async response => {
+      if (!response.ok) throw new Error();
+      const value = await response.json();
+      if (!controller.signal.aborted) setConfiguration(value);
+    }).catch(() => { if (!controller.signal.aborted) setConfigurationError(true); });
+    return () => controller.abort();
+  }, [content, label, attempt]);
 
   useEffect(() => {
     if (!label) return;
     const controller = new AbortController();
-    fetch('/api/public/portfolios/' + encodeURIComponent(label), {
+    fetch(portfolioDataUrl(label, import.meta.env.VITE_PUBLISHED_BASE || ''), {
       signal: controller.signal,
-      cache: 'no-store',
+      cache: import.meta.env.VITE_PUBLISHED_BASE ? 'default' : 'no-store',
     }).then(async response => {
-      if (response.status === 404 || response.status === 422) {
+      if (response.status === 404 || response.status === 403 || response.status === 422) {
         if (!controller.signal.aborted) setError('unavailable');
         return;
       }
@@ -59,7 +76,8 @@ export function PublicPortfolio({ label }: { label: string }) {
   }, [label, attempt]);
 
   return <main id="main" className="shell public-portfolio">
-    {content ? <PublishedPortfolioContent content={content} label={label} refresh={setAttempt} /> : unavailable ? (
+    {content ? <PublishedPortfolioContent content={content} label={label} refresh={setAttempt}
+      configuration={configuration} configurationError={configurationError} /> : unavailable ? (
       <h1>This portfolio is unavailable.</h1>
     ) : error ? <>
       <p role="alert">{error}</p>
@@ -68,8 +86,9 @@ export function PublicPortfolio({ label }: { label: string }) {
   </main>;
 }
 
-export function PublishedPortfolioContent({ content, label, refresh }: {
+export function PublishedPortfolioContent({ content, label, refresh, configuration, configurationError }: {
   content: PortfolioContent; label: string; refresh: React.Dispatch<React.SetStateAction<number>>;
+  configuration?: { activationMode: string; autoStartProjectIds: string[] }; configurationError?: boolean;
 }) {
   const liveProjects = content.projects?.filter(project => project.kind === 'live' && project.name?.trim()) ?? [];
   return <>
@@ -79,91 +98,24 @@ export function PublishedPortfolioContent({ content, label, refresh }: {
       {liveProjects.length > 0 && <section className="public-live-demos" aria-labelledby="public-live-demos-title">
         <h2 id="public-live-demos-title">Live demos</h2>
         <p>Explore the running projects below.</p>
-        <div className="public-live-demo-list">{liveProjects.map((project, index) => <article
+        <div className="public-live-demo-list">{liveProjects.map(project => <article
           key={project.id} id={liveDemoId(project.id)} className="public-live-demo">
           <div className="portfolio-project-heading">
             <h3>{project.name}</h3>
-            <PublicBuildStatus label={label} project={project} refresh={refresh} />
+            <span className="public-project-build" data-state={project.canLaunch ? 'IMAGE_READY' : 'UNAVAILABLE'} role="status">
+              Live build: {project.canLaunch ? 'Image ready' : 'Unavailable'}
+            </span>
           </div>
           {project.description?.trim() && <p>{project.description}</p>}
           {safeRepositoryUrl(project.repositoryUrl) && <a href={safeRepositoryUrl(project.repositoryUrl)}>Repository</a>}
-          <InlineProjectPreview label={label} portfolioName={content.name?.trim() || label}
-            project={project} index={index} />
+          {project.canLaunch ? configuration
+            ? <InlineProjectPreview label={label} portfolioName={content.name?.trim() || label}
+                project={project} autoStart={configuration.autoStartProjectIds.includes(project.id)}
+                disabled={configuration.activationMode === 'DISABLED'} />
+            : configurationError ? <button type="button" onClick={() => refresh(value => value + 1)}>Retry loading preview settings</button>
+              : <p role="status">Loading preview settings…</p>
+            : <p className="public-preview-wait">The live preview will appear here when its build is ready.</p>}
         </article>)}</div>
       </section>}
     </>;
-}
-
-type PublicProject = NonNullable<PortfolioContent['projects']>[number];
-
-function PublicBuildStatus({ label, project, refresh }: {
-  label: string; project: PublicProject; refresh: React.Dispatch<React.SetStateAction<number>>;
-}) {
-  const [state, setState] = useState<string | null>();
-  const requested = useRef(false);
-  useEffect(() => {
-    let active = true;
-    async function check() {
-      try {
-        const response = await fetch(`/api/public/portfolios/${encodeURIComponent(label)}/projects/${encodeURIComponent(project.id)}/build`, {
-          cache: 'no-store',
-        });
-        if (!response.ok) throw new Error();
-        const result = await response.json() as { state: string | null };
-        if (!active) return;
-        setState(result.state);
-        if (result.state === 'IMAGE_READY' && !project.canLaunch && !requested.current) {
-          requested.current = true;
-          refresh(value => value + 1);
-        }
-      } catch {
-        if (active) setState('UNAVAILABLE');
-      }
-    }
-    void check();
-    const timer = window.setInterval(check, 10000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, [label, project.id, project.canLaunch, refresh]);
-  const text = state === 'IMAGE_READY' ? 'Image ready'
-    : state === 'BUILDING' ? 'Building'
-      : state === 'QUEUED' || state === 'SUBMITTING' ? 'Build queued'
-        : state === 'VALIDATING' ? 'Checking repository'
-          : state === 'FAILED' ? 'Build failed'
-            : state === 'UNAVAILABLE' ? 'Build status unavailable' : 'Waiting for build';
-  return <span className="public-project-build" data-state={state ?? 'NONE'} role="status">Live build: {text}</span>;
-}
-
-function InlineProjectPreview({ label, portfolioName, project, index }: {
-  label: string; portfolioName: string; project: PublicProject; index: number;
-}) {
-  const enabled = Boolean(project.canLaunch);
-  const preview = usePublicPreview(label, portfolioName, enabled, true);
-  const didAutoOpen = useRef(false);
-  const session = preview.session;
-  const limit = session?.activationMode === 'PREWARM_ALL' ? session.maxRunningContainersPerPortfolio
-    : session?.activationMode === 'PREWARM_FIRST_N'
-      ? Math.min(session.prewarmProjectCount, session.maxRunningContainersPerPortfolio) : 0;
-  const automatic = enabled && index < limit;
-
-  useEffect(() => {
-    if (automatic && !didAutoOpen.current) {
-      didAutoOpen.current = true;
-      preview.open({ id: project.id, name: project.name });
-    }
-  }, [automatic, project.id, project.name, preview.open]);
-
-  useEffect(() => {
-    if (!enabled || session) return;
-    const timer = window.setInterval(() => { void preview.retryVisit(); }, 10000);
-    return () => window.clearInterval(timer);
-  }, [enabled, label, project.id, session?.visitorSessionId]);
-
-  if (!enabled) return <p className="public-preview-wait">The live preview will appear here when its build is ready.</p>;
-  if (!session) return <p className="public-preview-wait" role="status">Preparing the live preview address…</p>;
-  if (session.activationMode === 'DISABLED') return <p className="public-preview-wait">Live previews are currently disabled.</p>;
-  return <div className="public-project-embed">
-    {preview.dialog || <button type="button" className="button button-primary" onClick={() => preview.open({ id: project.id, name: project.name })}>
-        Show live project
-      </button>}
-  </div>;
 }

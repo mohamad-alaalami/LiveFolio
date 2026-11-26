@@ -273,6 +273,9 @@ def set_portfolio_visibility(portfolio_id: UUID, body: PortfolioVisibility, admi
             INSERT INTO portfolio_audit_events (portfolio_id, actor_issuer, actor_subject, action)
             VALUES (%s, %s, %s, %s)
         """, (portfolio_id, admin.issuer, admin.subject, "DISABLED" if body.disabled else "RESTORED"))
+        # The public site is static: take it down, or bring it back, in the CDN's origin too.
+        from publish_pipeline import enqueue_sync
+        enqueue_sync(db, portfolio_id)
     return {"id": portfolio_id, "subdomain": subdomain, "published": published, "disabled": body.disabled}
 
 

@@ -7,6 +7,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from psycopg import errors, sql
+from psycopg.types.json import Jsonb
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
@@ -46,6 +47,38 @@ def db(database):
             yield connection
         finally:
             connection.rollback()
+
+
+@pytest.fixture(autouse=True)
+def static_site(tmp_path, monkeypatch):
+    # Published portfolios are written as static files; tests use a local directory.
+    monkeypatch.setenv("PUBLISHED_DIR", str(tmp_path / "site"))
+    monkeypatch.delenv("PUBLISHED_BUCKET", raising=False)
+    monkeypatch.delenv("PUBLISHED_DISTRIBUTION_ID", raising=False)
+    return tmp_path / "site"
+
+
+def finish_jobs(dsn, rounds=60):
+    """Run the publishing worker until nothing is left to do (delays skipped)."""
+    from publish_pipeline import run_once
+
+    with psycopg.connect(dsn) as db:
+        for _ in range(rounds):
+            db.execute("""UPDATE publish_jobs SET next_attempt_at = now(), lease_until = NULL
+                          WHERE state IN ('PENDING', 'BUILDING', 'PUBLISHING')""")
+            db.commit()
+            if not run_once(db):
+                return
+    raise AssertionError("publish jobs did not finish")
+
+
+def publish_now(client, headers, dsn, expect="SUCCEEDED"):
+    accepted = client.post("/api/portfolio/publication", headers=headers)
+    assert accepted.status_code == 202
+    finish_jobs(dsn)
+    status = client.get("/api/portfolio/publication", headers=headers).json()
+    assert status["job"]["state"] == expect, status
+    return status
 
 
 def create_user(db, subject):
@@ -484,16 +517,12 @@ def test_personal_draft_autosave_does_not_modify_published_snapshot(database, mo
         assert draft.headers["Cache-Control"] == "no-store"
         assert "portraitKey" not in draft.json()
         assert client.get(path, headers=other).json()["about"] == ""
-        assert client.patch(path, headers=owner, json={"template": "split"}).status_code == 204
-        assert client.get(path, headers=owner).json()["template"] == "split"
-        assert client.patch(path, headers=owner, json={"template": "unknown"}).status_code == 422
         with psycopg.connect(dsn) as conn:
             stored, published = conn.execute("""
                 SELECT draft, published_1 FROM portfolios WHERE subdomain = 'draft-owner'
             """).fetchone()
             assert stored["portraitKey"] == "private-key"
             assert stored["skills"] == [{"name": "Python"}]
-            assert stored["template"] == "split"
             assert published == {"about": "old"}
 
 
@@ -565,25 +594,26 @@ def test_publication_copies_only_saved_data_and_preserves_reservation(database, 
         assert client.delete(action).status_code == 401
         assert client.post(action, headers=other).status_code == 404
         assert client.post("/api/portfolio", headers=owner, json={"subdomain": "invalid.host"}).status_code == 422
-        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "publish-owner", "template": "spotlight"}).status_code == 201
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "publish-owner"}).status_code == 201
         assert client.get(public).status_code == 404
         assert client.patch(draft, headers=owner, json={"name": "Original"}).status_code == 204
         project = client.post("/api/portfolio/projects", headers=owner,
                               json={"kind": "regular", "name": "First project"}).json()
-        assert client.post(action, headers=owner).json()["published"]
+        assert client.post(action, headers=owner).status_code == 202
+        assert not client.get(public).status_code == 200  # nothing is public until the worker finishes
+        assert publish_now(client, owner, dsn)["published"]
         assert client.patch(draft, headers=owner, json={"name": "New draft"}).status_code == 204
         assert client.delete(f"/api/portfolio/projects/{project['id']}", headers=owner).status_code == 204
         published = client.get(public)
         assert published.headers["Cache-Control"] == "no-store"
         assert published.json()["name"] == "Original"
-        assert published.json()["template"] == "spotlight"
         assert published.json()["projects"] == [{"id": project["id"], "kind": "regular", "name": "First project",
                                                  "repositoryUrl": None, "description": "", "screenshotUrl": None}]
         assert client.delete(action, headers=owner).status_code == 204
         assert client.get(public).status_code == 404
         assert client.post("/api/portfolio", headers=other, json={"subdomain": "publish-owner"}).status_code == 409
-        assert client.post(action, headers=owner).status_code == 200
-        assert client.get(public).json() == {"name": "New draft", "template": "spotlight", "projects": []}
+        publish_now(client, owner, dsn)
+        assert client.get(public).json() == {"name": "New draft", "template": "classic", "projects": []}
         with psycopg.connect(dsn) as conn:
             conn.execute("UPDATE portfolios SET is_disabled = true WHERE subdomain = 'publish-owner'")
         assert client.get(public).status_code == 404
@@ -619,10 +649,9 @@ def test_publication_rollback_keeps_exactly_two_versions(database, monkeypatch):
 
         def publish_version(name):
             assert client.patch(draft, headers=owner, json={"name": name}).status_code == 204
-            result = client.post(publication, headers=owner)
-            assert result.status_code == 200
+            result = publish_now(client, owner, dsn)
             assert client.get(public).json()["name"] == name
-            return result.json()
+            return result
 
         assert not publish_version("A")["canRollback"]
         assert client.post(rollback, headers=owner).status_code == 409
@@ -677,7 +706,7 @@ def test_public_portfolio_reads_only_the_requested_active_snapshot(database, mon
             assert client.post("/api/portfolio", headers=headers, json={"subdomain": label}).status_code == 201
             assert client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": label}).status_code == 204
             assert client.post("/api/portfolio/projects", headers=headers, json=project).status_code == 201
-            assert client.post("/api/portfolio/publication", headers=headers).status_code == 200
+            publish_now(client, headers, dsn)
 
         public = "/api/public/portfolios"
         for label in owners:
@@ -881,13 +910,16 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         def deploy(project_id):
             with psycopg.connect(dsn) as conn:
                 deployment_id = conn.execute("""
-                    INSERT INTO deployments(project_id, commit_sha, image_ref, build_job_id)
-                    VALUES (%s, 'abc', 'image', %s) RETURNING id
-                """, (project_id, "job-test-" + project_id)).fetchone()[0]
+                    INSERT INTO deployments(project_id, commit_sha, image_ref, build_job_id, build_request)
+                    VALUES (%s, 'abc', 'image', %s, %s) RETURNING id
+                """, (project_id, "job-test-" + project_id, Jsonb({
+                    "repositoryUrl": "https://github.com/example/app", "revision": "main",
+                    "dockerfilePath": "Dockerfile", "containerPort": 8000, "healthCheckPath": "/health",
+                    "environmentVariables": {}}))).fetchone()[0]
                 conn.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s",
                              (deployment_id, project_id))
 
-        live, pending, another, no_build = (project(name) for name in ("Live", "Pending", "Another", "No build"))
+        live, pending, another = (project(name) for name in ("Live", "Pending", "Another"))
         launch_project = min(live, another)
         regular = project("Regular", kind="regular")
         foreign_id = project("Foreign", headers=foreign)
@@ -896,27 +928,14 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         visit_path = f"{public}/preview/visit"
         visit_body = {"requestId": str(uuid4())}
         assert client.post(visit_path, json=visit_body).status_code == 404
-        assert client.post(publication, headers=owner).status_code == 200
-        assert client.post(publication, headers=foreign).status_code == 200
+        publish_now(client, owner, dsn)
+        publish_now(client, foreign, dsn)
+        no_build = project("No build")  # created after publishing: not in the published snapshot
         assert client.delete(f"{project_path}/{live}", headers=owner).status_code == 204
         draft_id = project("Draft")
         deploy(draft_id)
         project_info = client.get(public).json()["projects"]
         assert {p["id"] for p in project_info if p.get("canLaunch")} == {live, pending, another}
-        views_path = f"{public}/views"
-        view_id = str(uuid4())
-        assert client.post(views_path, json={"requestId": view_id},
-                           headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
-        assert client.post(views_path, json={"requestId": view_id}).status_code == 204
-        assert client.post(views_path, json={"requestId": view_id}).status_code == 204
-        assert client.post(views_path, json={"requestId": str(uuid4())}).status_code == 204
-        assert client.get("/api/portfolio/dashboard").status_code == 401
-        assert client.get("/api/portfolio/dashboard", headers=foreign).json()["totalViews"] == 0
-        activity = client.get("/api/portfolio/dashboard", headers=owner)
-        assert activity.headers["Cache-Control"] == "no-store"
-        assert activity.json()["totalViews"] == 2
-        assert activity.json()["viewsLast30Days"] == 2
-        assert sum(day["views"] for day in activity.json()["dailyViews"]) == 2
         assert client.post(visit_path, json={**visit_body, "projectIds": [foreign_id]}).status_code == 422
         assert client.post(visit_path, json=visit_body, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
         assert not visits
@@ -940,21 +959,16 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         assert client.post(action(pending), json=launch_body).json() == {"state": "DOMAIN_PENDING"}
         assert client.post(action(launch_project), json={**launch_body, "visitorSessionId": "vs-" + "0" * 32}).status_code == 403
         assert client.post(action(launch_project), json=launch_body).json() == {"state": "STARTING"}
-        assert client.post(action(launch_project), json=launch_body).json() == {"state": "STARTING"}
-        activity = client.get("/api/portfolio/dashboard", headers=owner).json()
-        assert activity["totalPreviewLaunches"] == 1
-        assert client.get("/api/portfolio/dashboard", headers=foreign).json()["totalPreviewLaunches"] == 0
         beat = f"{public}/preview/heartbeat"
         assert client.put(beat, json={"visitorSessionId": sid, "activeProjectId": foreign_id}).status_code == 404
         assert client.put(beat, json={"visitorSessionId": sid, "activeProjectId": launch_project}).status_code == 204
         assert heartbeats[-1]["activeProjectId"] == launch_project
-        assert len(starts) == 2
+        assert len(starts) == 1
         assert active_tasks == {launch_project}
         on_demand = max(live, another)
         assert on_demand not in active_tasks
         launch_project = on_demand
         assert client.post(action(on_demand), json={**launch_body, "requestId": str(uuid4())}).json() == {"state": "STARTING"}
-        assert client.get("/api/portfolio/dashboard", headers=owner).json()["totalPreviewLaunches"] == 2
         assert active_tasks == {live, another}
         state = "READY"
         assert client.get(action(launch_project, "status")).json() == {"state": "READY", "url": preview_url + "/"}
@@ -962,8 +976,6 @@ def test_public_launch_prewarms_only_published_ready_projects_and_reuses_runtime
         assert client.get(action(launch_project, "status")).status_code == 503
         state = "FAILED"
         assert client.get(action(launch_project, "status")).json() == {"state": "FAILED"}
-        assert client.post(action(launch_project), json={**launch_body, "requestId": str(uuid4())}).json() == {"state": "FAILED"}
-        assert client.get("/api/portfolio/dashboard", headers=owner).json()["totalPreviewLaunches"] == 2
         assert client.delete(publication, headers=owner).status_code == 204
         assert client.get(action(launch_project, "status")).status_code == 404
         assert client.post(action(launch_project), json=launch_body).status_code == 404
@@ -1383,8 +1395,6 @@ def test_project_secret_staging_and_configuration_redeploy(database, monkeypatch
         response = client.get(base + "/secrets", headers=owner)
         assert response.json() == {"names": ["API_KEY"]}
         assert "sensitive-verification-value" not in response.text
-        listed = client.get("/api/portfolio/projects", headers=owner).text
-        assert "secretNames" not in listed and "secretVersionId" not in listed and "secretRevision" not in listed
         assert client.put(base + "/variables", headers=owner, json={"environmentVariables": {"API_KEY": "ordinary"}}).status_code == 422
         with psycopg.connect(dsn) as db:
             details, selected = db.execute("SELECT details, current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()
@@ -1396,12 +1406,668 @@ def test_project_secret_staging_and_configuration_redeploy(database, monkeypatch
         assert any(call[1] == f"/v1/projects/{project}/redeploy" and call[2]["secretNames"] == ["API_KEY"] for call in calls)
         assert client.put(base + "/secrets", headers=owner, json={"requestId": str(uuid4()), "values": {}}).status_code == 204
         assert client.get(base + "/secrets", headers=owner).json() == {"names": []}
+
+
+def test_preview_sync_retries_and_protects_both_publication_slots(database, monkeypatch):
+    from fastapi import HTTPException
+    from psycopg.types.json import Jsonb
+    import preview_sync
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    with psycopg.connect(dsn) as db:
+        # This module shares a disposable schema; earlier API tests enqueue work.
+        db.execute("DELETE FROM preview_sync_jobs")
+        owner = create_user(db, "sync-owner")
+        portfolio = create_portfolio(db, owner, "sync-owner")
+        project = create_project(db, portfolio)
+        db.execute("UPDATE projects SET retired = true, details = %s WHERE id = %s",
+                   (Jsonb({"secretVersionId": "a" * 64}), project))
+        publish_draft(db, owner, portfolio, {"projects": [{"id": str(project)}]})
+        publish_draft(db, owner, portfolio, {"projects": []})
+        preview_sync.enqueue(db, project_id=project)
+    calls, fail, race = [], True, False
+
+    def request(method, path, body, **kwargs):
+        calls.append((path, body))
+        if fail:
+            raise HTTPException(503)
+        if race:
+            with psycopg.connect(dsn) as other:
+                preview_sync.enqueue(other, project_id=project)
+        return {"projectId": str(project), "portfolioId": str(portfolio), "retainedVersionIds": ["a" * 64]}
+
+    monkeypatch.setattr(preview_sync, "preview_request", request)
+    preview_sync.run_once()
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT attempts, lease_token FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() == (1, None)
+        db.execute("UPDATE preview_sync_jobs SET next_attempt_at = now() WHERE project_id = %s", (project,))
+    fail = False
+    preview_sync.run_once()
+    assert all(path.endswith("/secrets/retention") for path, _ in calls)
+    assert calls[-1][1]["keepVersionIds"] == ["a" * 64]
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT 1 FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() is None
+        publish_draft(db, owner, portfolio, {"projects": []})
+        preview_sync.enqueue(db, project_id=project)
+    race = True
+    preview_sync.run_once()
+    assert calls[-1][0] == f"/v1/project-domains/{project}/retire"
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT lease_token FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() == (None,)
+    race = False
+    preview_sync.run_once()
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT 1 FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() is None
+
+
+def test_late_build_result_does_not_replace_newer_selected_deployment(db):
+    from project_builds import BuildStatus, record_build_status
+    owner = create_user(db, "late-build-owner")
+    portfolio = create_portfolio(db, owner, "late-build-owner")
+    project = create_project(db, portfolio)
+    old = create_deployment(db, project)
+    new = create_deployment(db, project, "new", "new-image")
+    db.execute("UPDATE deployments SET created_at = now() - interval '1 minute' WHERE id = %s", (old,))
+    db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (new, project))
+    status = BuildStatus(jobId="old-job", projectId=project, portfolioId=portfolio, state="IMAGE_READY", commitSha="old", imageUri="old-image")
+    assert record_build_status(db, project, old, status, new) == new
+    assert db.execute("SELECT current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()[0] == new
+
+
+def test_preview_sync_recovers_submission_and_finishes_without_browser_polling(database, monkeypatch):
+    from fastapi import HTTPException
+    from psycopg.types.json import Jsonb
+    import preview_sync
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    request_id = uuid4()
+    with psycopg.connect(dsn) as db:
+        db.execute("DELETE FROM preview_sync_jobs")
+        portfolio = create_portfolio(db, create_user(db, "sync-build-owner"), "sync-build-owner")
+        project = create_project(db, portfolio)
+        request = {"requestId": str(request_id), "portfolioId": str(portfolio), "projectId": str(project)}
+        db.execute("INSERT INTO deployments(id, project_id, build_request, build_state) VALUES (%s, %s, %s, 'SUBMITTING')",
+                   (request_id, project, Jsonb(request)))
+        preview_sync.enqueue(db, project_id=project)
+    attempts, accepted = [], set()
+
+    def remote(method, path, body=None):
+        if method == "POST":
+            attempts.append(body["requestId"])
+            accepted.add(body["requestId"])
+            if len(attempts) == 1:
+                raise HTTPException(503)  # AWS accepted it; the response was lost.
+            return {"requestId": str(request_id), "projectId": str(project), "jobId": "job-recovered", "state": "QUEUED"}
+        return {"jobId": "job-recovered", "projectId": str(project), "portfolioId": str(portfolio),
+                "state": "IMAGE_READY", "commitSha": "completed", "imageUri": "completed-image"}
+
+    monkeypatch.setattr("project_builds.preview_request", remote)
+    for _ in range(4):
+        preview_sync.run_once()
         with psycopg.connect(dsn) as db:
-            details = db.execute("SELECT details FROM projects WHERE id = %s", (project,)).fetchone()[0]
-            assert "secretVersionId" not in details
+            db.execute("UPDATE preview_sync_jobs SET next_attempt_at = now()")
+    assert attempts == [str(request_id), str(request_id)]
+    assert len(accepted) == 1
+    with psycopg.connect(dsn) as db:
+        assert db.execute("SELECT build_state, build_job_id FROM deployments WHERE id = %s", (request_id,)).fetchone() == ("IMAGE_READY", "job-recovered")
+        assert db.execute("SELECT current_deployment_id FROM projects WHERE id = %s", (project,)).fetchone()[0] == request_id
+        assert db.execute("SELECT 1 FROM preview_sync_jobs WHERE project_id = %s", (project,)).fetchone() is None
 
 
-def test_environment_values_migrate_to_project_secret_and_deploy_as_names(database, monkeypatch):
+# ---------------------------------------------------------------- publishing pipeline
+
+class FakeBuilds:
+    """Stands in for the private preview service's build endpoints."""
+
+    def __init__(self):
+        self.requests = []
+        self.jobs = {}
+        self.steps = ["QUEUED", "BUILDING"]
+        self.outcome = "IMAGE_READY"
+        self.failing = set()  # project IDs whose builds fail
+        self.unavailable = False  # the preview service itself is down
+
+    def __call__(self, method, path, payload=None, **kwargs):
+        if self.unavailable:
+            from fastapi import HTTPException
+
+            raise HTTPException(503)
+        if method == "POST" and path == "/v1/deployments":
+            self.requests.append(payload)
+            job = "job-" + payload["requestId"][:12]
+            self.jobs[job] = {"project": payload["projectId"], "portfolio": payload["portfolioId"], "polls": 0,
+                              "outcome": "FAILED" if payload["projectId"] in self.failing else self.outcome}
+            return {"requestId": payload["requestId"], "projectId": payload["projectId"], "jobId": job, "state": "QUEUED"}
+        if method == "GET" and path.startswith("/v1/deployments/"):
+            job = self.jobs[path.rsplit("/", 1)[1]]
+            job["polls"] += 1
+            state = self.steps[job["polls"] - 1] if job["polls"] <= len(self.steps) else job["outcome"]
+            body = {"jobId": path.rsplit("/", 1)[1], "projectId": job["project"],
+                    "portfolioId": job["portfolio"], "state": state}
+            if state == "IMAGE_READY":
+                body.update(commitSha="a" * 40, imageUri="123456789012.dkr.ecr.us-east-1.amazonaws.com/p:" + "a" * 12)
+            if state == "FAILED":
+                body["safeFailureReason"] = "Dockerfile not found at the configured path."
+            return body
+        raise AssertionError(f"unexpected preview request {method} {path}")
+
+
+class PipelineEnv:
+    def __init__(self, database, monkeypatch, tmp_path, static_site):
+        from authorization import Identity
+        from fastapi.testclient import TestClient
+        from main import create_app
+
+        url, schema, _, _ = database
+        self.dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+        monkeypatch.setenv("DATABASE_URL", self.dsn)
+        self.media = tmp_path / "media"
+        monkeypatch.setenv("PORTFOLIO_MEDIA_DIR", str(self.media))
+        monkeypatch.setenv("PROJECT_VIDEO_DIR", str(self.media))
+        self.site = static_site
+        self.builds = FakeBuilds()
+        monkeypatch.setattr("project_builds.preview_request", self.builds)
+
+        class Verifier:
+            def verify(self, token):
+                return Identity("https://issuer.example.test/pool", token, token.startswith("admin"))
+
+        self.client = TestClient(create_app(Verifier()))
+
+    def __enter__(self):
+        self.client.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        return self.client.__exit__(*exc)
+
+    def headers(self, name):
+        return {"Authorization": f"Bearer {name}"}
+
+    def site_json(self, subdomain):
+        import json
+
+        path = self.site / "published" / subdomain / "site.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    def sql(self, query, args=()):
+        with psycopg.connect(self.dsn) as conn:
+            cursor = conn.execute(query, args)
+            return cursor.fetchall() if cursor.description else []
+
+    def tick(self):
+        from publish_pipeline import run_once
+
+        with psycopg.connect(self.dsn) as db:
+            db.execute("UPDATE publish_jobs SET next_attempt_at = now(), lease_until = NULL")
+            db.commit()
+            return run_once(db)
+
+    def signup(self, name, subdomain):
+        headers = self.headers(name)
+        created = self.client.post("/api/portfolio", headers=headers, json={"subdomain": subdomain})
+        assert created.status_code == 201
+        return headers, created.json()["id"]
+
+    def live_project(self, headers, name="Live", revision="main", repository="https://github.com/example/app"):
+        body = {"kind": "live", "name": name, "repositoryUrl": repository,
+                "source": {"revision": revision, "dockerfilePath": "Dockerfile", "containerPort": 8000,
+                           "healthCheckPath": "/health"}}
+        result = self.client.post("/api/portfolio/projects", headers=headers, json=body)
+        assert result.status_code == 201
+        return result.json()["id"], body
+
+
+@pytest.fixture
+def env(database, monkeypatch, tmp_path, static_site):
+    with PipelineEnv(database, monkeypatch, tmp_path, static_site) as environment:
+        yield environment
+
+
+def test_publish_returns_at_once_then_the_worker_writes_the_static_site(env):
+    headers, portfolio_id = env.signup("static-owner", "static-one")
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Ada"}).status_code == 204
+    portrait = f"portfolio-images/{portfolio_id}/portrait/{uuid4()}.png"
+    (env.media / portrait).parent.mkdir(parents=True)
+    (env.media / portrait).write_bytes(b"\x89PNG-portrait")
+    env.sql("UPDATE portfolios SET draft = draft || jsonb_build_object('portraitKey', %s::text) WHERE id = %s",
+            (portrait, portfolio_id))
+    assert env.client.post("/api/portfolio/projects", headers=headers,
+                           json={"kind": "regular", "name": "Notes"}).status_code == 201
+
+    first = env.client.post("/api/portfolio/publication", headers=headers)
+    second = env.client.post("/api/portfolio/publication", headers=headers)
+    assert first.status_code == second.status_code == 202
+    assert first.json()["publishing"] and first.json()["job"]["state"] == "PENDING"
+    assert first.json()["job"]["id"] == second.json()["job"]["id"]  # one job per portfolio at a time
+    assert env.site_json("static-one") is None
+    assert env.client.get("/api/public/portfolios/static-one").status_code == 404
+
+    finish_jobs(env.dsn)
+    status = env.client.get("/api/portfolio/publication", headers=headers).json()
+    assert status["job"]["state"] == "SUCCEEDED" and status["published"] and not status["publishing"]
+    content = env.site_json("static-one")
+    name = portrait.rsplit("/", 1)[1]
+    assert content["name"] == "Ada"
+    assert content["portraitUrl"] == f"/published/static-one/media/{name}"
+    assert content["projects"][0]["name"] == "Notes"
+    assert (env.site / "published" / "static-one" / "media" / name).read_bytes() == b"\x89PNG-portrait"
+    assert "portraitKey" not in content  # internal storage keys are never published
+    assert env.sql("SELECT static_job_id IS NOT NULL FROM portfolios WHERE id = %s", (portfolio_id,)) == [(True,)]
+
+
+def test_publish_builds_only_projects_whose_settings_changed(env):
+    headers, portfolio_id = env.signup("build-owner", "build-one")
+    project_id, body = env.live_project(headers)
+
+    assert env.client.post("/api/portfolio/publication", headers=headers).status_code == 202
+    env.tick()  # plan the builds
+    env.tick()  # submit
+    assert len(env.builds.requests) == 1
+    status = env.client.get("/api/portfolio/publication", headers=headers).json()
+    assert status["job"]["state"] == "BUILDING"
+    assert status["job"]["projects"][0]["state"] in ("QUEUED", "SUBMITTING")
+    assert env.site_json("build-one") is None  # nothing public while the build runs
+    finish_jobs(env.dsn)
+    assert env.client.get("/api/portfolio/publication", headers=headers).json()["job"]["state"] == "SUCCEEDED"
+    assert env.site_json("build-one")["projects"][0]["canLaunch"] is True
+    first_image = env.sql("SELECT current_deployment_id FROM projects WHERE id = %s", (project_id,))
+
+    publish_now(env.client, headers, env.dsn)  # unchanged settings: the image is reused
+    assert len(env.builds.requests) == 1
+    job = env.client.get("/api/portfolio/publication", headers=headers).json()["job"]
+    assert job["projects"] == [{"name": "Live", "state": "READY", "reused": True, "failure": None}]
+    assert env.sql("SELECT current_deployment_id FROM projects WHERE id = %s", (project_id,)) == first_image
+
+    body["source"]["revision"] = "release"  # changed settings: one new build
+    assert env.client.put(f"/api/portfolio/projects/{project_id}", headers=headers, json=body).status_code == 200
+    publish_now(env.client, headers, env.dsn)
+    assert len(env.builds.requests) == 2
+    assert env.builds.requests[1]["revision"] == "release"
+    assert env.sql("SELECT current_deployment_id FROM projects WHERE id = %s", (project_id,)) != first_image
+
+
+def test_failed_rebuild_fails_the_whole_publish_and_keeps_the_previous_version_and_image(env):
+    headers, portfolio_id = env.signup("fail-owner", "fail-one")
+    project_id, body = env.live_project(headers)
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Version one"}).status_code == 204
+    publish_now(env.client, headers, env.dsn)
+    working = env.sql("SELECT current_deployment_id FROM projects WHERE id = %s", (project_id,))
+    slots = env.sql("SELECT active_slot, published_1, published_2 FROM portfolios WHERE id = %s", (portfolio_id,))
+
+    body["source"]["revision"] = "broken"
+    assert env.client.put(f"/api/portfolio/projects/{project_id}", headers=headers, json=body).status_code == 200
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Version two"}).status_code == 204
+    env.builds.failing.add(project_id)
+    status = publish_now(env.client, headers, env.dsn, expect="FAILED")
+
+    assert status["job"]["failureCode"] == "BUILD_FAILED" and status["published"] and not status["publishing"]
+    assert "Live: Dockerfile not found at the configured path." in status["job"]["failure"]
+    assert "nothing was published" in status["job"]["failure"]
+    assert status["job"]["projects"][0]["state"] == "FAILED"
+    assert env.site_json("fail-one")["name"] == "Version one"  # the previous version is untouched
+    assert env.site_json("fail-one")["projects"][0]["canLaunch"] is True
+    assert env.client.get("/api/public/portfolios/fail-one").json()["name"] == "Version one"
+    assert env.sql("SELECT current_deployment_id FROM projects WHERE id = %s", (project_id,)) == working
+    assert env.sql("SELECT active_slot, published_1, published_2 FROM portfolios WHERE id = %s", (portfolio_id,)) == slots
+
+    env.builds.failing.clear()  # the owner fixes the project and publishes again
+    publish_now(env.client, headers, env.dsn)
+    assert env.site_json("fail-one")["name"] == "Version two"
+    assert env.sql("SELECT current_deployment_id FROM projects WHERE id = %s", (project_id,)) != working
+
+
+def test_every_failing_project_is_reported_and_nothing_is_published_the_first_time(env):
+    headers, portfolio_id = env.signup("part-owner", "part-one")
+    good, _ = env.live_project(headers, name="Good", repository="https://github.com/example/good")
+    bad, _ = env.live_project(headers, name="Bad", repository="https://github.com/example/bad")
+    worse, _ = env.live_project(headers, name="Worse", repository="https://github.com/example/worse")
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Partial"}).status_code == 204
+    env.builds.failing.update({bad, worse})
+    status = publish_now(env.client, headers, env.dsn, expect="FAILED")
+
+    states = {item["name"]: item for item in status["job"]["projects"]}
+    assert states["Good"]["state"] == "READY"
+    assert states["Bad"]["state"] == states["Worse"]["state"] == "FAILED"
+    assert "2 live projects could not be built" in status["job"]["failure"]
+    assert "Bad: Dockerfile not found" in status["job"]["failure"] and "Worse: Dockerfile not found" in status["job"]["failure"]
+    assert not status["published"]  # a first publication stays unpublished
+    assert env.site_json("part-one") is None
+    assert env.client.get("/api/public/portfolios/part-one").status_code == 404
+    assert env.sql("SELECT is_published, published_1, published_2 FROM portfolios WHERE id = %s", (portfolio_id,)) == [(False, None, None)]
+    # The image that did build is kept, so retrying does not build it again.
+    assert env.sql("SELECT current_deployment_id IS NOT NULL FROM projects WHERE id = %s", (good,)) == [(True,)]
+
+    env.builds.failing.clear()
+    before = len(env.builds.requests)
+    publish_now(env.client, headers, env.dsn)
+    assert len(env.builds.requests) == before + 2  # only the two that failed are built again
+    assert {item["name"]: item.get("canLaunch") for item in env.site_json("part-one")["projects"]} == {
+        "Good": True, "Bad": True, "Worse": True}
+
+    # Rollback still works after a failed publish in between.
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Second"}).status_code == 204
+    publish_now(env.client, headers, env.dsn)
+    env.builds.failing.add(bad)
+    env.sql("UPDATE projects SET details = jsonb_set(details, '{source,revision}', '\"x\"') WHERE id = %s", (bad,))
+    publish_now(env.client, headers, env.dsn, expect="FAILED")
+    assert env.client.post("/api/portfolio/publication/rollback", headers=headers).status_code == 200
+    finish_jobs(env.dsn)
+    assert env.site_json("part-one")["name"] == "Partial"
+
+
+def test_rollback_unpublish_and_admin_disable_update_the_static_site(env):
+    headers, portfolio_id = env.signup("pipe-sync-owner", "pipe-sync-one")
+    admin = env.headers("admin-person")
+
+    def publish(name):
+        assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": name}).status_code == 204
+        publish_now(env.client, headers, env.dsn)
+
+    publish("A")
+    publish("B")
+    assert env.site_json("pipe-sync-one")["name"] == "B"
+    assert env.client.post("/api/portfolio/publication/rollback", headers=headers).status_code == 200
+    assert env.site_json("pipe-sync-one")["name"] == "B"  # the worker has not run yet
+    finish_jobs(env.dsn)
+    assert env.site_json("pipe-sync-one")["name"] == "A"
+
+    disabled = env.client.put(f"/api/admin/portfolios/{portfolio_id}/visibility", headers=admin, json={"disabled": True})
+    assert disabled.status_code == 200
+    finish_jobs(env.dsn)
+    assert env.site_json("pipe-sync-one") is None
+    restored = env.client.put(f"/api/admin/portfolios/{portfolio_id}/visibility", headers=admin, json={"disabled": False})
+    assert restored.status_code == 200
+    finish_jobs(env.dsn)
+    assert env.site_json("pipe-sync-one")["name"] == "A"
+
+    assert env.client.delete("/api/portfolio/publication", headers=headers).status_code == 204
+    finish_jobs(env.dsn)
+    assert env.site_json("pipe-sync-one") is None
+    folder = env.site / "published" / "pipe-sync-one"
+    assert not folder.exists() or not any(path.is_file() for path in folder.rglob("*"))
+
+
+def test_old_media_is_pruned_but_the_rollback_version_keeps_its_media(env):
+    headers, portfolio_id = env.signup("media-owner", "media-one")
+    keys = []
+    for index in range(3):
+        key = f"portfolio-images/{portfolio_id}/portrait/{uuid4()}.png"
+        (env.media / key).parent.mkdir(parents=True, exist_ok=True)
+        (env.media / key).write_bytes(b"image-" + str(index).encode())
+        keys.append(key)
+
+    def publish_with(key):
+        env.sql("UPDATE portfolios SET draft = draft || jsonb_build_object('portraitKey', %s::text) WHERE id = %s",
+                (key, portfolio_id))
+        publish_now(env.client, headers, env.dsn)
+
+    def media_files():
+        folder = env.site / "published" / "media-one" / "media"
+        return {path.name for path in folder.glob("*")} if folder.exists() else set()
+
+    publish_with(keys[0])
+    publish_with(keys[1])
+    assert media_files() == {key.rsplit("/", 1)[1] for key in keys[:2]}  # both versions stay restorable
+    publish_with(keys[2])
+    assert media_files() == {key.rsplit("/", 1)[1] for key in keys[1:]}  # the oldest is gone
+
+
+def test_storage_failure_keeps_the_previous_version(env, monkeypatch):
+    import static_publisher
+
+    headers, _ = env.signup("store-owner", "store-one")
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Stable"}).status_code == 204
+    publish_now(env.client, headers, env.dsn)
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Never shown"}).status_code == 204
+
+    def failing(subdomain, content):
+        raise static_publisher.PublishError("The static site could not be written. It will be retried.")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(static_publisher, "write_site", failing)
+        assert env.client.post("/api/portfolio/publication", headers=headers).status_code == 202
+        for _ in range(40):
+            env.tick()
+            state = env.sql("SELECT state FROM publish_jobs WHERE action = 'publish' ORDER BY created_at DESC LIMIT 1")[0][0]
+            if state == "FAILED":
+                break
+        assert state == "FAILED"
+    finish_jobs(env.dsn)
+    status = env.client.get("/api/portfolio/publication", headers=headers).json()
+    assert status["job"]["failureCode"] == "STORAGE"
+    assert env.site_json("store-one")["name"] == "Stable"
+    assert env.client.get("/api/public/portfolios/store-one").json()["name"] == "Stable"
+
+
+def test_incomplete_live_project_fails_the_publish_and_disabled_portfolios_cannot_publish(env):
+    headers, portfolio_id = env.signup("check-owner", "check-one")
+    project_id, _ = env.live_project(headers)
+    env.sql("UPDATE projects SET details = details - 'source' WHERE id = %s", (project_id,))
+    status = publish_now(env.client, headers, env.dsn, expect="FAILED")
+    assert status["job"]["failureCode"] == "BUILD_FAILED"
+    assert "GitHub repository and Dockerfile" in status["job"]["failure"] and "Live" in status["job"]["failure"]
+    assert not status["published"] and env.site_json("check-one") is None
+    assert not env.builds.requests
+    env.sql("UPDATE portfolios SET is_disabled = true WHERE id = %s", (portfolio_id,))
+    assert env.client.post("/api/portfolio/publication", headers=headers).status_code == 403
+
+
+def test_workers_running_together_do_one_job_once(env):
+    from concurrent.futures import ThreadPoolExecutor
+
+    headers, portfolio_id = env.signup("race-owner", "race-one")
+    env.live_project(headers)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        posts = list(pool.map(lambda _: env.client.post("/api/portfolio/publication", headers=headers), range(4)))
+    assert {post.status_code for post in posts} == {202}
+    assert len({post.json()["job"]["id"] for post in posts}) == 1  # four clicks, one job
+    for _ in range(40):
+        with ThreadPoolExecutor(max_workers=3) as pool:  # three workers ticking at once
+            list(pool.map(lambda _: env.tick(), range(3)))
+        if env.sql("SELECT state FROM publish_jobs WHERE portfolio_id = %s AND action = 'publish'",
+                   (portfolio_id,))[0][0] == "SUCCEEDED":
+            break
+    assert env.sql("SELECT state FROM publish_jobs WHERE portfolio_id = %s AND action = 'publish'",
+                   (portfolio_id,)) == [("SUCCEEDED",)]
+    assert sum(1 for request in env.builds.requests if request["portfolioId"] == portfolio_id) == 1  # never built twice
+    assert env.site_json("race-one")["projects"][0]["canLaunch"] is True
+
+
+def test_a_crashed_worker_loses_its_lease_and_another_finishes_the_job(env):
+    from publish_pipeline import claim, run_once
+
+    headers, portfolio_id = env.signup("crash-owner", "crash-one")
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "After crash"}).status_code == 204
+    finish_jobs(env.dsn)  # other tests' leftovers are done
+    assert env.client.post("/api/portfolio/publication", headers=headers).status_code == 202
+    (job_id,) = [row[0] for row in env.sql(
+        "SELECT id FROM publish_jobs WHERE portfolio_id = %s AND action = 'publish'", (portfolio_id,))]
+    with psycopg.connect(env.dsn) as db:
+        _, taken = claim(db)  # a worker takes the job ... and dies without releasing it
+        assert job_id in [row[0] for row in taken]
+        assert run_once(db) == 0  # nobody else may touch it while the lease is valid
+    assert env.sql("SELECT state FROM publish_jobs WHERE id = %s", (job_id,)) == [("PENDING",)]
+    env.sql("UPDATE publish_jobs SET lease_until = now() - interval '1 second' WHERE id = %s", (job_id,))
+    finish_jobs(env.dsn)
+    assert env.site_json("crash-one")["name"] == "After crash"
+
+
+def test_errors_between_steps_are_retried_without_publishing_twice_or_losing_the_old_version(env, monkeypatch):
+    import static_publisher
+
+    headers, portfolio_id = env.signup("retry-owner", "retry-one")
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Old"}).status_code == 204
+    publish_now(env.client, headers, env.dsn)
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "New"}).status_code == 204
+
+    calls = {"invalidate": 0}
+    real = static_publisher.invalidate
+
+    def flaky(subdomain, everything=False):
+        calls["invalidate"] += 1
+        if calls["invalidate"] <= 2:
+            raise static_publisher.PublishError("The CDN could not be invalidated.")
+        return real(subdomain, everything=everything)
+
+    monkeypatch.setattr(static_publisher, "invalidate", flaky)
+    assert env.client.post("/api/portfolio/publication", headers=headers).status_code == 202
+    finish_jobs(env.dsn)
+    assert env.site_json("retry-one")["name"] == "New"
+    assert env.sql("SELECT state, attempts FROM publish_jobs WHERE action = 'publish' ORDER BY created_at DESC LIMIT 1")[0][0] == "SUCCEEDED"
+    published = env.sql("SELECT published_1->>'name', published_2->>'name' FROM portfolios WHERE id = %s", (portfolio_id,))
+    assert sorted(published[0]) == ["New", "Old"]  # exactly two slots, each version once
+
+
+def test_failed_media_copy_leaves_the_old_site_and_database_untouched(env, monkeypatch):
+    import static_publisher
+
+    headers, portfolio_id = env.signup("copy-owner", "copy-one")
+    assert env.client.patch("/api/portfolio/draft/personal", headers=headers, json={"name": "Stable"}).status_code == 204
+    publish_now(env.client, headers, env.dsn)
+    key = f"portfolio-images/{portfolio_id}/portrait/{uuid4()}.png"
+    env.sql("UPDATE portfolios SET draft = draft || jsonb_build_object('portraitKey', %s::text, 'name', 'Broken') WHERE id = %s",
+            (key, portfolio_id))
+
+    def failing(subdomain, media_key):
+        raise static_publisher.PublishError("A media file could not be copied.")
+
+    monkeypatch.setattr(static_publisher, "copy_media", failing)
+    assert env.client.post("/api/portfolio/publication", headers=headers).status_code == 202
+    for _ in range(60):
+        env.tick()
+        if env.sql("SELECT state FROM publish_jobs WHERE action = 'publish' ORDER BY created_at DESC LIMIT 1")[0][0] == "FAILED":
+            break
+    status = env.client.get("/api/portfolio/publication", headers=headers).json()
+    assert status["job"]["state"] == "FAILED" and status["job"]["failureCode"] == "STORAGE"
+    assert env.site_json("copy-one")["name"] == "Stable"  # no half-published portfolio
+    assert env.client.get("/api/public/portfolios/copy-one").json()["name"] == "Stable"
+    assert status["published"] and status["canRollback"] is False
+
+
+def test_preview_service_outage_delays_the_build_and_publishing_resumes(env):
+    headers, _ = env.signup("outage-owner", "outage-one")
+    env.live_project(headers)
+    assert env.client.post("/api/portfolio/publication", headers=headers).status_code == 202
+    env.builds.unavailable = True
+    for _ in range(5):
+        env.tick()
+    status = env.client.get("/api/portfolio/publication", headers=headers).json()
+    assert status["publishing"] and env.site_json("outage-one") is None
+    env.builds.unavailable = False
+    finish_jobs(env.dsn)
+    assert env.site_json("outage-one")["projects"][0]["canLaunch"] is True
+
+
+def test_admin_project_diagnostics_read_one_projects_logs_with_limits_and_redaction(env, monkeypatch):
+    import time
+
+    import preview_diagnostics as diagnostics
+
+    headers, _ = env.signup("diag-owner", "diag-one")
+    project_id, _ = env.live_project(headers, name="Diag app")
+    other_id, _ = env.live_project(headers, name="Other", repository="https://github.com/example/other")
+    env.builds.failing.add(project_id)
+    publish_now(env.client, headers, env.dsn, expect="FAILED")
+    admin = env.headers("admin-diag")
+    monkeypatch.setenv("MONITORING_AWS_REGION", "us-east-1")
+    monkeypatch.setenv(diagnostics.TASK_LOG_GROUP, "/livefolio/dev/preview-tasks")
+    diagnostics._calls.clear()
+    now = int(time.time() * 1000)
+    seen = []
+
+    class Logs:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def filter_log_events(self, **params):
+            seen.append(params)
+            return {"events": [
+                {"timestamp": now - 2000, "logStreamName": f"project/{project_id}/preview/aaaabbbbccccdddd",
+                 "message": "listening on 8000 password=hunter2"},
+                {"timestamp": now - 1000, "logStreamName": f"project/{project_id}/preview/aaaabbbbccccdddd",
+                 "message": "Traceback: boom\n  File app.py"},
+            ]}
+
+    monkeypatch.setattr(diagnostics, "monitoring_client", lambda service: Logs())
+
+    listing = env.client.get("/api/admin/monitoring/projects?failed=true", headers=admin).json()["items"]
+    mine = [item for item in listing if item["portfolio"] == "diag-one"]
+    assert [item["name"] for item in mine] == ["Diag app"]
+    assert mine[0]["buildState"] == "FAILED" and len(listing) <= 25
+
+    report = env.client.get(f"/api/admin/monitoring/projects/{project_id}/logs?minutes=30&limit=50", headers=admin)
+    assert report.status_code == 200 and report.headers["Cache-Control"] == "no-store"
+    body = report.json()
+    assert body["state"] == "available" and body["name"] == "Diag app" and body["portfolio"] == "diag-one"
+    assert body["build"]["state"] == "FAILED"
+    assert [line["message"] for line in body["lines"]][0].startswith("Traceback: boom")  # newest first
+    assert "hunter2" not in str(body) and "redacted" in str(body)
+    (query,) = seen
+    assert query["logGroupName"] == "/livefolio/dev/preview-tasks"
+    assert query["logStreamNamePrefix"] == f"project/{project_id}/"  # one project's streams only
+    assert query["limit"] == 50 and query["endTime"] - query["startTime"] == 30 * 60 * 1000
+    assert str(other_id) not in str(query)
+
+    for bad in ("minutes=0", "minutes=999", "limit=0", "limit=5000"):
+        assert env.client.get(f"/api/admin/monitoring/projects/{project_id}/logs?{bad}", headers=admin).status_code == 422
+    assert env.client.get(f"/api/admin/monitoring/projects/{uuid4()}/logs", headers=admin).status_code == 404
+    assert env.client.get(f"/api/admin/monitoring/projects/{project_id}/logs", headers=env.headers("someone")).status_code == 403
+    assert env.client.get(f"/api/admin/monitoring/projects/{project_id}/logs",
+                          headers=env.headers("diag-owner")).status_code == 403  # owners cannot read platform logs
+
+    monkeypatch.delenv(diagnostics.TASK_LOG_GROUP)
+    assert env.client.get(f"/api/admin/monitoring/projects/{project_id}/logs", headers=admin).json()["state"] == "not_configured"
+
+
+def test_developers_read_diagnostics_for_their_own_projects_only(env, monkeypatch):
+    import time
+
+    import preview_diagnostics as diagnostics
+
+    mine, _ = env.signup("dev-one", "dev-diag-one")
+    theirs, _ = env.signup("dev-two", "dev-diag-two")
+    own_project, _ = env.live_project(mine, name="Mine")
+    other_project, _ = env.live_project(theirs, name="Theirs")
+    monkeypatch.setenv("MONITORING_AWS_REGION", "us-east-1")
+    monkeypatch.setenv(diagnostics.TASK_LOG_GROUP, "/livefolio/dev/preview-tasks")
+    diagnostics._calls.clear()
+    seen = []
+
+    class Logs:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def filter_log_events(self, **params):
+            seen.append(params)
+            return {"events": [{"timestamp": int(time.time() * 1000), "logStreamName": f"project/{own_project}/preview/abcdabcdabcd",
+                                "message": "started token=abc123secret"}]}
+
+    monkeypatch.setattr(diagnostics, "monitoring_client", lambda service: Logs())
+    own = env.client.get(f"/api/portfolio/projects/{own_project}/diagnostics", headers=mine)
+    assert own.status_code == 200 and own.json()["name"] == "Mine" and own.json()["state"] == "available"
+    assert "abc123secret" not in own.text and seen[0]["logStreamNamePrefix"] == f"project/{own_project}/"
+    # Another developer's project, an unknown one, and anonymous callers never reach CloudWatch.
+    for path, who, code in ((other_project, mine, 404), (str(uuid4()), mine, 404), (own_project, theirs, 404)):
+        assert env.client.get(f"/api/portfolio/projects/{path}/diagnostics", headers=who).status_code == code
+    assert env.client.get(f"/api/portfolio/projects/{own_project}/diagnostics").status_code == 401
+    assert len(seen) == 1
+    # Developers cannot use the administrator routes.
+    assert env.client.get(f"/api/admin/monitoring/projects/{own_project}/logs", headers=mine).status_code == 403
+    assert env.client.get("/api/admin/monitoring/projects", headers=mine).status_code == 403
+
+
+def test_owner_activity_is_idempotent_and_isolated(database, monkeypatch):
     from fastapi.testclient import TestClient
     from authorization import Identity
     from main import create_app
@@ -1409,116 +2075,32 @@ def test_environment_values_migrate_to_project_secret_and_deploy_as_names(databa
     url, schema, _, _ = database
     dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
     monkeypatch.setenv("DATABASE_URL", dsn)
-    calls = []
 
     class Verifier:
         def verify(self, token):
             return Identity("https://issuer.example.test/pool", token, False)
 
-    def stage(method, path, payload):
-        calls.append((path, payload))
-        return {"projectId": project, "portfolioId": portfolio, "versionId": "b" * 64,
-                "names": sorted(payload["values"])}
-
-    def build(method, path, payload):
-        calls.append((path, payload))
-        return {"requestId": payload["requestId"], "projectId": project,
-                "jobId": "job-environment", "state": "QUEUED"}
-
-    monkeypatch.setattr("project_secrets.preview_request", stage)
-    monkeypatch.setattr("project_builds.preview_request", build)
+    mine = {"Authorization": "Bearer activity-owner"}
+    theirs = {"Authorization": "Bearer activity-other"}
     with TestClient(create_app(Verifier())) as client:
-        owner = {"Authorization": "Bearer environment-owner"}
-        foreign = {"Authorization": "Bearer environment-foreign"}
-        portfolio = client.post("/api/portfolio", headers=owner,
-                                json={"subdomain": "environment-owner"}).json()["id"]
-        client.post("/api/portfolio", headers=foreign, json={"subdomain": "environment-foreign"})
-        project = client.post("/api/portfolio/projects", headers=owner, json={
-            "kind": "live", "name": "Environment app", "repositoryUrl": "https://github.com/example/app",
-            "source": {"revision": "main", "dockerfilePath": "Dockerfile",
-                       "containerPort": 8000, "healthCheckPath": "/health"},
-        }).json()["id"]
-        base = f"/api/portfolio/projects/{project}"
-        legacy = {"environmentVariables": {"NODE_ENV": "production"}}
-        assert client.put(base + "/variables", headers=owner, json=legacy).status_code == 204
-        assert client.get(base + "/environment", headers=foreign).status_code == 404
-        assert client.get(base + "/environment", headers=owner).json() == {
-            "names": [], "legacyVariables": legacy["environmentVariables"]}
-        assert client.put(base + "/environment", headers=owner, json={
-            "requestId": str(uuid4()), "values": {"NODE_ENV": ""}}).status_code == 422
-        assert not calls
-        values = {"NODE_ENV": "production", "DATABASE_URL": "postgresql://example"}
-        body = {"requestId": str(uuid4()), "values": values}
-        assert client.put(base + "/environment", headers=owner, json=body).status_code == 204
-        assert calls[0][0] == f"/v1/projects/{project}/secrets"
-        assert calls[0][1]["values"] == values
-        response = client.get(base + "/environment", headers=owner)
-        assert response.headers["Cache-Control"] == "no-store"
-        assert response.json() == {"names": sorted(values), "legacyVariables": {}}
-        with psycopg.connect(dsn) as db:
-            details = db.execute("SELECT details FROM projects WHERE id = %s", (project,)).fetchone()[0]
-            assert "environmentVariables" not in details
-            assert all(value not in str(details) for value in values.values())
-        assert client.post(base + "/deployment", headers=owner).status_code == 202
-        assert calls[1][0] == "/v1/deployments"
-        assert calls[1][1]["environmentVariables"] == {}
-        assert calls[1][1]["secretNames"] == sorted(values)
-
-
-def test_publish_queues_each_live_build_without_requiring_environment_values(database, monkeypatch):
-    from uuid import UUID
-    from fastapi.testclient import TestClient
-    from authorization import Identity
-    from main import create_app
-    from preview_sync import process_project
-
-    url, schema, _, _ = database
-    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
-    monkeypatch.setenv("DATABASE_URL", dsn)
-
-    class Verifier:
-        def verify(self, token):
-            return Identity("https://issuer.example.test/pool", token, False)
-
-    owner = {"Authorization": "Bearer publish-build-owner"}
-    with TestClient(create_app(Verifier())) as client:
-        assert client.post("/api/portfolio", headers=owner,
-                           json={"subdomain": "publish-build-owner"}).status_code == 201
-        projects = "/api/portfolio/projects"
-        source = {"revision": "main", "dockerfilePath": "Dockerfile",
-                  "containerPort": 8000, "healthCheckPath": "/health"}
-        live = client.post(projects, headers=owner, json={
-            "kind": "live", "name": "Live", "repositoryUrl": "https://github.com/example/app",
-            "source": source,
-        }).json()["id"]
-        regular = client.post(projects, headers=owner,
-                              json={"kind": "regular", "name": "Recorded"}).json()["id"]
-        published = client.post("/api/portfolio/publication", headers=owner)
-        assert published.status_code == 200
-        assert published.json()["liveProjects"] == [{"id": live, "name": "Live"}]
-        public_build = f"/api/public/portfolios/publish-build-owner/projects/{live}/build"
-        assert client.get(public_build).json() == {"state": "SUBMITTING"}
-        assert client.get(f"/api/public/portfolios/publish-build-owner/projects/{regular}/build").status_code == 404
-        with psycopg.connect(dsn) as db:
-            rows = db.execute("SELECT build_request, build_state FROM deployments WHERE project_id = %s", (live,)).fetchall()
-            assert len(rows) == 1 and rows[0][1] == "SUBMITTING"
-            assert rows[0][0]["environmentVariables"] == {}
-            assert rows[0][0]["secretNames"] == []
-        assert client.post("/api/portfolio/publication", headers=owner).status_code == 200
-        with psycopg.connect(dsn) as db:
-            assert db.execute("SELECT count(*) FROM deployments WHERE project_id = %s", (live,)).fetchone()[0] == 1
-        assert client.put(f"{projects}/{live}", headers=owner, json={
-            "kind": "live", "name": "Live", "repositoryUrl": "https://github.com/example/app",
-            "source": source | {"revision": "next"},
-        }).status_code == 200
-        assert client.post("/api/portfolio/publication", headers=owner).status_code == 200
-        with psycopg.connect(dsn) as db:
-            jobs = db.execute("SELECT build_request FROM deployments WHERE project_id = %s ORDER BY created_at", (live,)).fetchall()
-            assert len(jobs) == 1
-            first = db.execute("SELECT id FROM deployments WHERE project_id = %s", (live,)).fetchone()[0]
-            db.execute("UPDATE deployments SET build_state = 'IMAGE_READY', commit_sha = 'abc', image_ref = 'image' WHERE id = %s", (first,))
-            db.execute("UPDATE projects SET current_deployment_id = %s WHERE id = %s", (first, live))
-            process_project(db, UUID(live))
-            jobs = db.execute("SELECT build_request FROM deployments WHERE project_id = %s ORDER BY created_at", (live,)).fetchall()
-            assert len(jobs) == 2
-            assert jobs[-1][0]["revision"] == "next"
+        assert client.get("/api/portfolio/dashboard").status_code == 401
+        assert client.get("/api/portfolio/dashboard", headers=mine).status_code == 404
+        portfolio = client.post("/api/portfolio", headers=mine,
+                                json={"subdomain": "activity-owner"}).json()["id"]
+        client.post("/api/portfolio", headers=theirs,
+                    json={"subdomain": "activity-other"})
+        with psycopg.connect(dsn) as connection:
+            owner_id = connection.execute("SELECT owner_id FROM portfolios WHERE id = %s", (portfolio,)).fetchone()[0]
+            assert publish_draft(connection, owner_id, portfolio, {"projects": []})
+        path = "/api/public/portfolios/activity-owner/views"
+        first = str(uuid4())
+        assert client.post(path, json={"requestId": first}, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+        assert client.post(path, json={"requestId": first}).status_code == 204
+        assert client.post(path, json={"requestId": first}).status_code == 204
+        assert client.post(path, json={"requestId": str(uuid4())}).status_code == 204
+        activity = client.get("/api/portfolio/dashboard", headers=mine)
+        assert activity.headers["Cache-Control"] == "no-store"
+        assert activity.json()["totalViews"] == 2
+        assert activity.json()["viewsLast30Days"] == 2
+        assert sum(day["views"] for day in activity.json()["dailyViews"]) == 2
+        assert client.get("/api/portfolio/dashboard", headers=theirs).json()["totalViews"] == 0

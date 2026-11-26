@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://livefolio.example/contracts/preview-deployment-request.schema.json",
+  "title": "Proposed LiveFolio preview deployment request",
+  "description": "Review draft: one public GitHub repository, one Dockerfile, one application container.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "requestId", "portfolioDeploymentId", "portfolioId", "projectId", "repositoryUrl", "revision", "dockerfilePath", "containerPort", "healthCheckPath", "environmentVariables", "secretNames"],
+  "properties": {
+    "version": { "const": 1 },
+    "requestId": { "$ref": "#/$defs/id" },
+    "portfolioDeploymentId": { "$ref": "#/$defs/id" },
+    "portfolioId": { "$ref": "#/$defs/id" },
+    "projectId": { "$ref": "#/$defs/id" },
+    "repositoryUrl": { "type": "string", "format": "uri", "maxLength": 2048 },
+    "revision": { "type": "string", "minLength": 1, "maxLength": 255 },
+    "dockerfilePath": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "containerPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "healthCheckPath": { "type": "string", "pattern": "^/", "maxLength": 256 },
+    "environmentVariables": {
+      "type": "object", "maxProperties": 100,
+      "propertyNames": { "$ref": "#/$defs/environmentName" },
+      "additionalProperties": { "type": "string", "maxLength": 4096 }
+    },
+    "secretNames": {
+      "type": "array", "maxItems": 100, "uniqueItems": true,
+      "items": { "$ref": "#/$defs/environmentName" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$" },
+    "environmentName": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]*$", "maxLength": 128 }
+  }
+}

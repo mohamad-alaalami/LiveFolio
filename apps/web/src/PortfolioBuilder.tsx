@@ -31,7 +31,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
-  const { projects, error: projectsError, change, changeVideo, markDeployed, retry: retryProjects } = useProjects(accessToken);
+  const { projects, error: projectsError, change, changeVideo, retry: retryProjects } = useProjects(accessToken);
   const personal = usePersonalDraft(accessToken);
   const { fields, draft } = personal;
   const invalidPersonalFields = editablePersonalFields.some(field => fieldError(field, fields[field.key] ?? ''));
@@ -149,7 +149,6 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   </p>;
   const publishControls = accessToken && <div className="lf-publish-slot lf-legacy-context">
     <PublicationControls token={accessToken}
-      onProjectDeployed={markDeployed}
       blocked={invalidPersonalFields ? 'Fix invalid profile or link fields before publishing.' : undefined}
       pending={personal.status !== 'ready' || Boolean(personal.pending) ||
         Object.keys(recordEdits).length > 0 || Boolean(projectEdit)} />

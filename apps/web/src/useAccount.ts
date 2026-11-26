@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { adminSection } from './adminNavigation.js';
+import { adminSection, safeReturnPath } from './adminNavigation.js';
 import { authConfig, beginAuth, finishAuth, logoutUrl } from './auth.js';
 import { clearSession, readSession, saveSession, tabStorage } from './sessionStore.js';
 
@@ -9,13 +9,7 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
   // A session verified earlier in this tab survives a reload (see sessionStore.js).
   const [session, setSession] = useState<Awaited<ReturnType<typeof finishAuth>> | null>(() => readSession(tabStorage()));
   const [message, setMessage] = useState('');
-  // Cognito redirects to /. Set this before the first render so the public
-  // landing page does not appear while the authorization code is processed.
-  const [busy, setBusy] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    const query = new URLSearchParams(window.location.search);
-    return query.has('code') || query.has('error');
-  });
+  const [busy, setBusy] = useState(false);
   const processing = useRef(false);
 
   function config() {
@@ -28,22 +22,21 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
     if (processing.current || (!query.has('code') && !query.has('error'))) return;
     processing.current = true;
     const settings = config();
-    const returnPath = sessionStorage.getItem(returnPathKey);
+    const returnPath = safeReturnPath(sessionStorage.getItem(returnPathKey));
     sessionStorage.removeItem(returnPathKey);
     window.history.replaceState(null, '', window.location.pathname + window.location.hash);
     if (!settings) {
       setMessage('Account access is unavailable. Try again later.');
-      setBusy(false);
       return;
     }
     setBusy(true);
     finishAuth(settings, query, sessionStorage, fetch)
       .then(result => {
         setSession(result);
-        if (returnPath && (adminSection(returnPath) || returnPath === '/dashboard')) navigate(returnPath, true);
+        if (returnPath) navigate(returnPath, true);
         else if (result.role === 'admin') navigate('/admin', true);
       }, () => {
-        if (returnPath && (adminSection(returnPath) || returnPath === '/dashboard')) navigate(returnPath, true);
+        if (returnPath) navigate(returnPath, true);
         setMessage('Sign-in could not be completed. Please try again.');
       })
       .finally(() => setBusy(false));
@@ -97,7 +90,8 @@ export function useAccount(navigate: (path: string, replace?: boolean) => void) 
     try {
       const url = await beginAuth(settings, action, sessionStorage);
       const path = window.location.pathname;
-      if (action === 'login' && (adminSection(path) || path === '/dashboard')) sessionStorage.setItem(returnPathKey, path);
+      const returnPath = safeReturnPath(path);
+      if (action === 'login' && returnPath) sessionStorage.setItem(returnPathKey, returnPath);
       else sessionStorage.removeItem(returnPathKey);
       window.location.assign(url);
     } catch {

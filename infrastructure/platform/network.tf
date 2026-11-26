@@ -12,10 +12,10 @@
 # tests/check_network_plan.py refuses any resource that would connect them.
 #
 # Design choices:
-#   * No NAT gateway (about $33 a month each). Anything that needs the Internet
-#     (the backend: Cognito signing keys, ECR, S3, Secrets Manager, SSM, the preview
-#     API) runs in a public subnet with a public IP.
-#   * The private subnets have no route to the Internet at all. They exist for
+#   * No managed NAT gateway (about $33 a month). The backend runs in a private application
+#     subnet and reaches the Internet (Cognito signing keys, ECR, S3, Secrets Manager, SSM,
+#     the preview API) through one small NAT instance in a public subnet (nat.tf).
+#   * The isolated private subnets have no route to the Internet at all. They exist for
 #     RDS PostgreSQL, which needs no outbound access.
 #   * The VPC and subnets cost nothing. Charges start only when something is
 #     attached (a public IPv4 address is $0.005 an hour, an ALB, an instance).

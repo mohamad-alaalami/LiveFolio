@@ -10,6 +10,7 @@ from admin import router as admin_router
 from api_errors import install_error_handlers
 from authorization import CognitoTokenVerifier, Identity, authenticated_identity
 import monitoring  # Registers CloudWatch endpoints on the admin router.
+import preview_diagnostics  # Admin-only preview build status and redacted project logs.
 from personal_draft import router as personal_draft_router
 from portfolio_entry import router as portfolio_entry_router
 from image_assets import router as image_assets_router
@@ -26,15 +27,19 @@ from record_sections import router as record_sections_router
 def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app):
-        task = None
+        tasks = []
         if os.getenv("PREVIEW_SYNC_ENABLED") == "true":
             from preview_sync import serve
-            task = asyncio.create_task(serve())
+            tasks.append(asyncio.create_task(serve()))
+        if os.getenv("PUBLISH_WORKER_ENABLED") == "true":
+            from publish_worker import serve as serve_publishing
+            tasks.append(asyncio.create_task(serve_publishing()))
         try:
             yield
         finally:
-            if task:
+            for task in tasks:
                 task.cancel()
+            for task in tasks:
                 with suppress(asyncio.CancelledError):
                     await task
 
@@ -42,6 +47,7 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     app.state.token_verifier = token_verifier
     install_error_handlers(app)
     app.include_router(admin_router)
+    app.include_router(preview_diagnostics.owner_router)
     app.include_router(portfolio_entry_router)
     app.include_router(public_previews_router)
     app.include_router(owner_dashboard_router)

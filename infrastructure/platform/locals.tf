@@ -26,6 +26,8 @@ locals {
   # subnets always fit inside it.
   public_subnet_cidrs  = [for n in [0, 1] : cidrsubnet(var.vpc_cidr, 8, n)]
   private_subnet_cidrs = [for n in [10, 11] : cidrsubnet(var.vpc_cidr, 8, n)]
+  # Private application subnets (the backend): outbound through the NAT instance (nat.tf).
+  app_subnet_cidrs = [for n in [20, 21] : cidrsubnet(var.vpc_cidr, 8, n)]
 
   # Cognito managed login domain prefix (globally unique per region).
   cognito_domain_prefix = coalesce(var.cognito_domain_prefix, "${local.project}-${var.environment}-auth")
@@ -45,6 +47,7 @@ locals {
       "http://127.0.0.1:4173/",
       "http://localhost:4173/",
     ],
+    ["https://${aws_cloudfront_distribution.site.domain_name}/"],
     var.additional_callback_urls,
   ))
 
@@ -64,4 +67,15 @@ locals {
   preview_ssm_pattern    = "/${local.project}/*/previews/*"
   # His CodeBuild log group is /livefolio/<env>/preview-builds.
   preview_log_group_pattern = "/${local.project}/*/preview*"
+
+  # Preview log groups the admin monitoring pages may READ (and nothing else). Empty by default.
+  # Both the boundary carve-out and the backend role's identity policy are built from this list.
+  preview_readable_log_groups = compact([var.preview_operations_log_group, var.preview_task_log_group])
+  preview_readable_log_arns = flatten([
+    for group in local.preview_readable_log_groups : [
+      "arn:aws:logs:*:*:log-group:${group}",
+      "arn:aws:logs:*:*:log-group:${group}:*",
+    ]
+  ])
+  preview_log_read_actions = ["logs:DescribeLogStreams", "logs:FilterLogEvents", "logs:GetLogEvents"]
 }

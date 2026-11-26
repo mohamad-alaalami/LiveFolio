@@ -1,0 +1,26 @@
+{
+  "Statement": [
+    {
+      "Action": "execute-api:Invoke",
+      "Effect": "Allow",
+      "Resource": [
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/DELETE/v1/portfolios/*/visitor-sessions/*",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/GET/v1/deployments/*",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/GET/v1/previews/*",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/GET/v1/project-domains/*",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/GET/v1/runtime-policy",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/POST/v1/deployments",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/POST/v1/portfolio-visits",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/POST/v1/previews/start",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/POST/v1/previews/stop",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/POST/v1/project-domains/*/retire",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/POST/v1/projects/*/redeploy",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/POST/v1/projects/*/secrets/retention",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/PUT/v1/projects/*/secrets",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/PUT/v1/runtime-policy",
+        "arn:aws:execute-api:us-east-1:750544086628:yjnjp1r95b/dev/PUT/v1/visitor-sessions/heartbeat"
+      ]
+    }
+  ],
+  "Version": "2012-10-17"
+}

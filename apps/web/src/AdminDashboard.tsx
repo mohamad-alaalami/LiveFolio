@@ -244,6 +244,85 @@ function AdminMonitoring({ token }: { token: string }) {
           </ul>}
         </>}
     </section>
+    <ProjectDiagnostics token={token} />
+  </section>;
+}
+
+type ProjectRow = { projectId: string; name: string; portfolio: string; buildState: string; buildAt: string; hasWorkingImage: boolean };
+type ProjectLogs = {
+  state: 'available' | 'not_configured' | 'unavailable';
+  name: string;
+  portfolio: string;
+  build: { state: string | null; updatedAt: string | null; failureReason: string | null; hasWorkingImage: boolean; statusUnavailable?: boolean };
+  lines: { timestamp: number; stream: string; message: string }[];
+  truncated: boolean;
+};
+
+function ProjectDiagnostics({ token }: { token: string }) {
+  const [failedOnly, setFailedOnly] = useState(true);
+  const [rows, setRows] = useState<ProjectRow[]>();
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState('');
+  const [report, setReport] = useState<ProjectLogs>();
+  const [reportError, setReportError] = useState('');
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const request = new AbortController();
+    setError('');
+    setRows(undefined);
+    adminRequest<{ items: ProjectRow[] }>(token, '/monitoring/projects' + (failedOnly ? '?failed=true' : ''), { signal: request.signal })
+      .then(result => { if (!request.signal.aborted) setRows(result.items); })
+      .catch(failure => { if (!request.signal.aborted) setError(monitoringError(failure)); });
+    return () => request.abort();
+  }, [token, failedOnly, revision]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const request = new AbortController();
+    setReport(undefined);
+    setReportError('');
+    adminRequest<ProjectLogs>(token, `/monitoring/projects/${selected}/logs?minutes=60&limit=100`, { signal: request.signal })
+      .then(result => { if (!request.signal.aborted) setReport(result); })
+      .catch(failure => { if (!request.signal.aborted) setReportError(monitoringError(failure)); });
+    return () => request.abort();
+  }, [token, selected, revision]);
+
+  return <section className="admin-activity">
+    <h3>Live project diagnostics</h3>
+    <label><input type="checkbox" checked={failedOnly} onChange={event => { setSelected(''); setFailedOnly(event.target.checked); }} />
+      {' '}Only projects whose latest build failed</label>
+    {error ? <p role="alert">{error}</p> : !rows ? <p role="status">Loading projects…</p>
+      : rows.length === 0 ? <p>No matching live projects.</p> : <ul>
+        {rows.map(row => <li key={row.projectId}>
+          <strong>{row.name}</strong> · {row.portfolio} · build {row.buildState.toLowerCase().replace('_', ' ')}
+          {row.hasWorkingImage ? '' : ' · no working image'}
+          <time dateTime={row.buildAt}>{new Date(row.buildAt).toLocaleString()}</time>{' '}
+          <button type="button" onClick={() => { setSelected(row.projectId); setRevision(value => value + 1); }}>View logs</button>
+        </li>)}
+      </ul>}
+    {selected && <div aria-live="polite">
+      {reportError ? <p role="alert">{reportError}</p> : !report ? <p role="status">Loading logs…</p> : <>
+        <h4>{report.name} <small>({report.portfolio})</small></h4>
+        <p>Latest build: {report.build.state ?? 'none'}
+          {report.build.updatedAt && <> · <time dateTime={report.build.updatedAt}>{new Date(report.build.updatedAt).toLocaleString()}</time></>}
+          {report.build.hasWorkingImage ? ' · a working image is still available' : ' · no working image'}</p>
+        {report.build.failureReason && <p role="alert">Failure reason: {report.build.failureReason}</p>}
+        {report.build.statusUnavailable && <p>Live build status is unavailable.</p>}
+        {report.state === 'not_configured' ? <p role="status">Container logs are not configured.</p>
+          : report.state === 'unavailable' ? <p role="status">Container logs are unavailable.</p> : <>
+            <p>Last hour, newest first, at most 100 lines. Likely secrets are masked; masking is best effort.</p>
+            {report.truncated && <p>More lines exist than are shown.</p>}
+            {report.lines.length === 0 ? <p>No container output in this window.</p> : <ul className="admin-log-lines">
+              {report.lines.map((line, index) => <li key={index}>
+                <time dateTime={new Date(line.timestamp).toISOString()}>{new Date(line.timestamp).toLocaleTimeString()}</time>
+                {' '}<code>{line.stream}</code> {line.message}
+              </li>)}
+            </ul>}
+          </>}
+        <button type="button" onClick={() => setRevision(value => value + 1)}>Refresh logs</button>
+      </>}
+    </div>}
   </section>;
 }
 

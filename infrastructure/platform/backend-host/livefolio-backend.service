@@ -1,0 +1,17 @@
+[Unit]
+Description=LiveFolio backend container
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/run-backend.sh
+ExecStop=-/usr/bin/docker stop --time 20 livefolio-backend
+Restart=always
+RestartSec=30
+# Image pull and migrations happen before the container exists, so allow time.
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,33 @@
+version: 0.2
+
+env:
+  shell: bash
+  exported-variables:
+    - RESOLVED_COMMIT_SHA
+    - IMAGE_URI
+
+phases:
+  install:
+    commands:
+      - test -n "$REPOSITORY_URL" -a -n "$SOURCE_REVISION" -a -n "$DOCKERFILE_PATH" -a -n "$IMAGE_TAG"
+      - case "$REPOSITORY_URL" in https://github.com/*) ;; *) echo "Only public HTTPS GitHub repositories are supported"; exit 2;; esac
+      - case "$DOCKERFILE_PATH" in /*|*../*|../*|*\\*) echo "Dockerfile path must stay inside the repository"; exit 2;; esac
+  pre_build:
+    commands:
+      - SOURCE_DIR="$CODEBUILD_SRC_DIR/source"
+      - git clone --filter=blob:none -- "$REPOSITORY_URL" "$SOURCE_DIR"
+      - git -C "$SOURCE_DIR" fetch --depth=1 -- origin "$SOURCE_REVISION"
+      - git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
+      - RESOLVED_COMMIT_SHA=$(git -C "$SOURCE_DIR" rev-parse HEAD)
+      - test -f "$SOURCE_DIR/$DOCKERFILE_PATH"
+      - case "$(realpath "$SOURCE_DIR/$DOCKERFILE_PATH")" in "$SOURCE_DIR"/*) ;; *) echo "Dockerfile symlink escapes repository"; exit 2;; esac
+      - ECR_REGISTRY="${ECR_REPOSITORY_URI%%/*}"
+      - aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+  build:
+    commands:
+      - docker build --pull --file "$SOURCE_DIR/$DOCKERFILE_PATH" --tag "$ECR_REPOSITORY_URI:$IMAGE_TAG" "$SOURCE_DIR"
+      - docker push "$ECR_REPOSITORY_URI:$IMAGE_TAG"
+  post_build:
+    commands:
+      - IMAGE_URI="$ECR_REPOSITORY_URI:$IMAGE_TAG"
+      - printf '{"commitSha":"%s","imageUri":"%s"}\n' "$RESOLVED_COMMIT_SHA" "$IMAGE_URI"

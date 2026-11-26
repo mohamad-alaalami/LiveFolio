@@ -175,7 +175,7 @@ test('inline preview keeps the live project inside the portfolio page', async ()
     inline: true, project: { id: 'weather', name: 'Weather app' }, portfolioName: 'Sam',
     state: { state: 'READY', url: 'https://d123example.cloudfront.net/' },
   }));
-  assert.match(markup, /class="public-inline-preview"/);
+  assert.match(markup, /class="public-project-inline"/);
   assert.match(markup, />Full screen<\/button>/);
   assert.match(markup, /allowFullScreen=""/);
   assert.match(markup, /<iframe title="Weather app"[^>]+sandbox="allow-scripts allow-forms allow-same-origin"/);

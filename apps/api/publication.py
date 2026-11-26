@@ -7,7 +7,8 @@ from fastapi.responses import RedirectResponse
 from media_storage import media_response
 from personal_draft import PersonalDraft
 from portfolio_entry import Database, Owner, Subdomain
-from portfolio_storage import publish_draft, read_published_portfolio, rollback_publication
+from portfolio_storage import read_published_portfolio, rollback_publication
+from publish_pipeline import build_snapshot, enqueue_sync, job_status, published_live_projects, start_publish
 from record_sections import RecordSections
 
 router = APIRouter()
@@ -35,52 +36,21 @@ def publication_status(identity: Owner, db: Database, response: Response):
     response.headers.update(no_cache)
     row = owner_row(db, identity)
     published = row[3] and not row[4]
-    live_projects = []
-    if published:
-        selected = read_published_portfolio(db, row[2])
-        snapshot = selected[1] if selected else {}
-        entries = snapshot.get("projects", [])
-        ids = [entry.get("id") for entry in entries if isinstance(entry, dict) and entry.get("id")]
-        if ids:
-            live_ids = {str(project_id) for project_id, in db.execute("""
-                SELECT id FROM projects WHERE portfolio_id = %s AND kind = 'live' AND NOT retired
-                  AND id = ANY(%s::uuid[])
-            """, (row[0], ids))}
-            live_projects = [{"id": entry["id"], "name": entry.get("name", "Live project")}
-                             for entry in entries if isinstance(entry, dict) and entry.get("id") in live_ids]
+    job = job_status(db, row[0])
     return {"subdomain": row[2], "published": published, "canRollback": published and row[6],
-            "liveProjects": live_projects}
+            "job": job, "publishing": bool(job and job["state"] in ("PENDING", "BUILDING", "PUBLISHING"))}
 
 
-@router.post(private_path)
+@router.post(private_path, status_code=202)
 def publish(identity: Owner, db: Database, response: Response):
+    """Start publishing. Returns at once; the worker builds, uploads and flips the version.
+
+    Poll GET for progress. The live version changes only when the job succeeds.
+    """
     portfolio_id, owner_id, _, _, disabled, draft, _ = owner_row(db, identity, lock=True)
     if disabled:
         raise HTTPException(403)
-
-    # Copy presentation data only. Runtime settings and secret references stay private.
-    snapshot = {key: draft[key] for key in (
-        *PersonalDraft.model_fields, *RecordSections.model_fields, "portraitKey"
-    ) if key in draft}
-    snapshot["projects"] = []
-    live_projects = []
-    for project_id, repository_url, details, kind, working in db.execute("""
-        SELECT id, github_url, details, kind, current_deployment_id FROM projects
-        WHERE portfolio_id = %s AND NOT retired ORDER BY id FOR UPDATE
-    """, (portfolio_id,)):
-        snapshot["projects"].append({
-            "id": str(project_id), "repositoryUrl": repository_url, "kind": kind,
-            **{key: details[key] for key in (*project_fields, "imageKey", "videoKey") if key in details},
-        })
-        if kind == "live":
-            live_projects.append((project_id, repository_url, details, working))
-
-    publish_draft(db, owner_id, portfolio_id, snapshot)
-    from project_builds import queue_published_build
-    for project_id, repository_url, details, working in live_projects:
-        queue_published_build(db, portfolio_id, project_id, repository_url, details, working)
-    from preview_sync import enqueue
-    enqueue(db, portfolio_id=portfolio_id)
+    start_publish(db, portfolio_id, build_snapshot(db, portfolio_id, draft))
     response.headers.update(no_cache)
     return publication_status(identity, db, response)
 
@@ -94,6 +64,7 @@ def rollback(identity: Owner, db: Database, response: Response):
         raise HTTPException(409, headers=no_cache)
     from preview_sync import enqueue
     enqueue(db, portfolio_id=portfolio_id)
+    enqueue_sync(db, portfolio_id)
     return publication_status(identity, db, response)
 
 
@@ -103,6 +74,7 @@ def unpublish(identity: Owner, db: Database):
     db.execute("UPDATE portfolios SET is_published = false WHERE id = %s", (portfolio_id,))
     from preview_sync import enqueue
     enqueue(db, portfolio_id=portfolio_id)
+    enqueue_sync(db, portfolio_id)
     return Response(status_code=204, headers=no_cache)
 
 
@@ -115,32 +87,6 @@ def published_portfolio(db, subdomain):
     if row is None:
         raise HTTPException(404, headers=no_cache)
     return row
-
-
-def published_live_projects(db, portfolio_id, snapshot):
-    # Only snapshots that explicitly published a project as live can launch it.
-    projects = [project for project in snapshot.get("projects", []) if project.get("kind") == "live"]
-    if not projects:
-        return []
-    candidates = {
-        str(project_id): (repository_url, build_request)
-        for project_id, repository_url, build_request in db.execute("""
-            SELECT p.id, p.github_url, d.build_request
-            FROM projects p JOIN deployments d ON d.id = p.current_deployment_id
-            WHERE p.portfolio_id = %s AND p.kind = 'live'
-        """, (portfolio_id,))
-    }
-    eligible = []
-    for project in projects:
-        candidate = candidates.get(project["id"])
-        if candidate is None:
-            continue
-        repository_url, build_request = candidate
-        deployed_repo = (build_request or {}).get("repositoryUrl", repository_url)
-        if project.get("repositoryUrl") == deployed_repo:
-            eligible.append(project["id"])
-    # Hijazi’s visitor-session request accepts at most 100 IDs.
-    return eligible[:100]
 
 
 @router.get(public_path + "/{subdomain}")
@@ -167,22 +113,6 @@ def public_portfolio(subdomain: Subdomain, db: Database, response: Response):
             item["videoUrl"] = media + "/video"
         content["projects"].append(item)
     return content
-
-
-@router.get(public_path + "/{subdomain}/projects/{project_id}/build")
-def public_project_build(subdomain: Subdomain, project_id: UUID, db: Database, response: Response):
-    response.headers.update(no_cache)
-    portfolio_id, snapshot = published_portfolio(db, subdomain)
-    if not any(entry.get("id") == str(project_id) and entry.get("kind") == "live"
-               for entry in snapshot.get("projects", []) if isinstance(entry, dict)):
-        raise HTTPException(404, headers=no_cache)
-    row = db.execute("""
-        SELECT d.build_state FROM deployments d
-        JOIN projects p ON p.id = d.project_id
-        WHERE p.id = %s AND p.portfolio_id = %s
-        ORDER BY d.created_at DESC, d.id DESC LIMIT 1
-    """, (project_id, portfolio_id)).fetchone()
-    return {"state": row[0] if row else None}
 
 
 def published_media(key, video=False):

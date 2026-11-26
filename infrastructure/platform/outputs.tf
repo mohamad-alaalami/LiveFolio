@@ -106,3 +106,97 @@ output "database_security_group_id" {
   description = "Security group for the RDS PostgreSQL instance (accepts the backend group only)."
   value       = aws_security_group.database.id
 }
+
+# --- Backend hosting (RDS, ECR, EC2). None of these is a secret. ---
+
+output "backend_ecr_repository_url" {
+  description = "ECR repository the deploy script pushes the backend image to."
+  value       = aws_ecr_repository.backend.repository_url
+}
+
+output "backend_instance_id" {
+  description = "EC2 instance ID of the backend host (Session Manager target, MONITORING_EC2_INSTANCE_ID)."
+  value       = aws_instance.backend.id
+}
+
+output "backend_private_dns" {
+  description = "Private DNS name of the backend host. It has no public address; CloudFront reaches it through a VPC origin."
+  value       = aws_instance.backend.private_dns
+}
+
+output "backend_role_arn" {
+  description = "ARN of the backend instance role."
+  value       = aws_iam_role.backend.arn
+}
+
+output "backend_log_group_name" {
+  description = "CloudWatch log group of the backend (MONITORING_PLATFORM_LOG_GROUP)."
+  value       = aws_cloudwatch_log_group.backend.name
+}
+
+output "backend_config_ssm_path" {
+  description = "Parameter Store path holding the backend's non-secret configuration and image tag."
+  value       = local.backend_config_path
+}
+
+output "database_endpoint" {
+  description = "Hostname of the RDS instance (private; resolves only inside the VPC)."
+  value       = aws_db_instance.main.address
+}
+
+output "database_secret_arn" {
+  description = "Secrets Manager secret holding the generated database master credentials."
+  value       = aws_db_instance.main.master_user_secret[0].secret_arn
+}
+
+# --- Site delivery (S3 + CloudFront) ---
+
+output "site_url" {
+  description = "HTTPS address of the site. Register it with the preview stack's protected inventory (docs/backend-deployment.md)."
+  value       = "https://${aws_cloudfront_distribution.site.domain_name}/"
+}
+
+output "site_distribution_id" {
+  description = "CloudFront distribution ID (cache invalidation in deploy-frontend.ps1)."
+  value       = aws_cloudfront_distribution.site.id
+}
+
+output "site_distribution_arn" {
+  description = "ARN to give the preview stack's protected-platform-distribution list."
+  value       = aws_cloudfront_distribution.site.arn
+}
+
+output "frontend_bucket_name" {
+  description = "Private bucket holding the built frontend."
+  value       = aws_s3_bucket.frontend.bucket
+}
+
+output "media_bucket_name" {
+  description = "Private bucket for images and videos (PORTFOLIO_MEDIA_BUCKET and PROJECT_VIDEO_BUCKET)."
+  value       = aws_s3_bucket.media.bucket
+}
+
+output "alarm_topic_arn" {
+  description = "SNS topic that receives every platform alarm."
+  value       = aws_sns_topic.alarms.arn
+}
+
+output "published_bucket_name" {
+  description = "Private bucket holding every published portfolio (PUBLISHED_BUCKET)."
+  value       = aws_s3_bucket.published.bucket
+}
+
+output "nat_instance_id" {
+  description = "NAT instance for the private application subnets (Session Manager target)."
+  value       = aws_instance.nat.id
+}
+
+output "nat_public_ip" {
+  description = "Public address all outbound traffic from the backend appears to come from."
+  value       = aws_eip.nat.public_ip
+}
+
+output "app_subnet_ids" {
+  description = "Private application subnets (the backend). Outbound traffic goes through the NAT instance."
+  value       = aws_subnet.app[*].id
+}

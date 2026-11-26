@@ -72,7 +72,7 @@ try {
   });
   const [status] = await once(build, 'exit');
   assert.equal(status, 0, 'The browser test frontend build failed.');
-  start('.venv/bin/python', ['tests/e2e/run_api.py'], { A29_API_PORT: String(apiPort) });
+  start(process.env.E2E_PYTHON_PATH || '.venv/bin/python', ['tests/e2e/run_api.py'], { A29_API_PORT: String(apiPort) });
   start(process.execPath, ['../../node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1',
     '--port', String(webPort), '--strictPort', '--outDir', artifact], {
     LIVEFOLIO_DEV_API_ORIGIN: apiOrigin,
@@ -88,6 +88,7 @@ try {
   const address = origin + '/p/a29-portfolio';
   const publicApi = origin + '/api/public/portfolios/a29-portfolio';
   const publish = page.getByRole('button', { name: 'Publish', exact: true });
+  await page.getByRole('button', { name: 'Profile', exact: true }).click();
   await page.getByLabel('Display name').fill('A29 Developer');
   await page.getByText('Could not save your draft.', { exact: false }).waitFor();
   assert.equal(await publish.isDisabled(), true);
@@ -105,8 +106,7 @@ try {
   await page.getByLabel('Container port').fill('8000');
   await page.getByLabel('Health check path').fill('/health');
   await page.getByRole('button', { name: 'Save project' }).click();
-  await page.getByRole('button', { name: 'Deploy', exact: true }).click();
-  await page.getByText('Image ready', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Edit Weather app' }).waitFor();
   await page.getByRole('button', { name: 'Links', exact: true }).click();
   await page.getByLabel('Contact email').fill('invalid');
   await page.getByText('Fix invalid profile or link fields before publishing.').waitFor();
@@ -117,7 +117,29 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll('button')]
     .some(button => button.textContent === 'Publish' && !button.disabled));
   await publish.click();
-  await page.getByRole('link', { name: 'Open public portfolio' }).waitFor();
+  // One Publish action: the build, the static files and the version switch happen in the background.
+  await page.getByRole('link', { name: 'Open public portfolio' }).waitFor({ timeout: 60000 });
+  await page.getByRole('dialog', { name: 'Portfolio publication details' }).getByRole('button', { name: 'Close' }).click();
+  assert.deepEqual(await fetch(apiOrigin + '/__e2e/preview-counts').then(response => response.json()),
+    { builds: 1, configurationRedeploys: 0 });
+  assert.equal((await fetch(apiOrigin + '/__e2e/static/a29-portfolio')).status, 200);
+
+  // Secrets are staged, then applied by the next Publish without rebuilding the image.
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit Weather app' }).click();
+  const environment = page.getByRole('region', { name: 'Project environment variables' });
+  await environment.getByRole('button', { name: 'Add environment variable' }).click();
+  await environment.getByLabel('Name', { exact: true }).fill('DEMO_API_KEY');
+  await environment.getByLabel('Value', { exact: true }).fill('browser-secret-value');
+  await environment.getByRole('button', { name: 'Save environment variables' }).click();
+  await environment.getByText('Environment variables saved.', { exact: false }).waitFor();
+  assert.equal(await environment.getByLabel('Value', { exact: true }).inputValue(), '');
+  await page.getByRole('button', { name: 'Publish changes', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Portfolio publication details' }).getByText('Publishing your portfolio').waitFor();
+  await page.getByRole('dialog', { name: 'Portfolio publication details' }).getByText('Your portfolio is published').waitFor({ timeout: 60000 });
+  await page.getByRole('dialog', { name: 'Portfolio publication details' }).getByRole('button', { name: 'Close' }).click();
+  assert.deepEqual(await fetch(apiOrigin + '/__e2e/preview-counts').then(response => response.json()),
+    { builds: 1, configurationRedeploys: 1 });
 
   await page.getByRole('button', { name: 'Profile', exact: true }).click();
   await page.getByLabel('Display name').fill('Still a private draft');
@@ -144,12 +166,16 @@ try {
   await publicPage.goto(address);
   await publicPage.getByText('A29 Developer', { exact: true }).waitFor();
   await publicPage.getByRole('button', { name: 'Launch Weather app' }).click();
-  const dialog = publicPage.getByRole('dialog');
-  await dialog.getByText('Starting…', { exact: true }).waitFor();
-  const city = dialog.frameLocator('iframe').getByLabel('City');
+  const preview = publicPage.getByRole('region', { name: 'Weather app · A29 Developer' });
+  await preview.getByText('Starting…', { exact: true }).waitFor();
+  const city = preview.frameLocator('iframe').getByLabel('City');
   await city.fill('Beirut');
-  await dialog.getByRole('button', { name: 'Hide header' }).click();
-  await dialog.getByRole('button', { name: 'Show header' }).click();
+  await preview.getByRole('button', { name: 'Full screen' }).click();
+  await publicPage.waitForFunction(() => Boolean(document.fullscreenElement));
+  await preview.getByRole('button', { name: 'Exit full screen' }).click();
+  await publicPage.waitForFunction(() => !document.fullscreenElement);
+  await preview.getByRole('button', { name: 'Hide header' }).click();
+  await preview.getByRole('button', { name: 'Show header' }).click();
   assert.equal(await city.inputValue(), 'Beirut');
   assert.equal(publicPage.url(), address);
 

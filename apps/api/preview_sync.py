@@ -31,10 +31,10 @@ def process_project(db, project_id):
     if row is None:
         return False
     portfolio_id = row[0]
-    snapshots = db.execute("SELECT published_1, published_2, active_slot, is_published, is_disabled FROM portfolios WHERE id = %s FOR UPDATE",
+    snapshots = db.execute("SELECT published_1, published_2 FROM portfolios WHERE id = %s FOR UPDATE",
                            (portfolio_id,)).fetchone()
-    retired, details, working, repo, kind = db.execute("""
-        SELECT retired, details, current_deployment_id, github_url, kind FROM projects WHERE id = %s FOR UPDATE
+    retired, details, working = db.execute("""
+        SELECT retired, details, current_deployment_id FROM projects WHERE id = %s FOR UPDATE
     """, (project_id,)).fetchone()
     pending = db.execute("""
         SELECT id, build_request, build_job_id, build_state FROM deployments
@@ -46,15 +46,9 @@ def process_project(db, project_id):
         elif job[2]:
             status = fetch_build_status(portfolio_id, project_id, job[2])
             working = record_build_status(db, project_id, job[0], status, working)
-    active = snapshots[snapshots[2] - 1] if snapshots[3] and not snapshots[4] and snapshots[2] in (1, 2) else None
-    if not retired and kind == "live" and active and any(
-        str(project_id) == entry.get("id") for entry in active.get("projects", []) if isinstance(entry, dict)
-    ):
-        from project_builds import queue_published_build
-        queue_published_build(db, portfolio_id, project_id, repo, details, working)
     still_pending = db.execute("SELECT EXISTS(SELECT 1 FROM deployments WHERE project_id = %s AND build_state = ANY(%s))",
                                (project_id, list(Pending))).fetchone()[0]
-    referenced = any(str(project_id) == entry.get("id") for snapshot in snapshots[:2] if snapshot
+    referenced = any(str(project_id) == entry.get("id") for snapshot in snapshots if snapshot
                      for entry in snapshot.get("projects", []) if isinstance(entry, dict))
     if retired and not referenced and not still_pending:
         try:

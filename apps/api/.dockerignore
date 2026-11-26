@@ -21,5 +21,13 @@
 !publication.py
 !project_builds.py
 !project_variables.py
+!project_secrets.py
+!preview_sync.py
 !public_previews.py
 !monitoring.py
+!publish_pipeline.py
+!publish_worker.py
+!static_publisher.py
+!site_content.py
+!preview_diagnostics.py
+!owner_dashboard.py
