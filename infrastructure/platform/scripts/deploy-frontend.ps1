@@ -29,6 +29,10 @@ $platform = Join-Path $repoRoot "infrastructure/platform"
 
 function Invoke-Native {
     param([string]$Command, [string[]]$Arguments)
+    # In PowerShell, npm resolves to npm.ps1. Calling that shim from this wrapper
+    # can forward the wrapper's parameter names instead of the requested args.
+    # npm.cmd is the native Windows entry point and preserves argument splatting.
+    if ($Command -eq "npm") { $Command = "npm.cmd" }
     # Windows PowerShell 5.1 turns a native command's stderr (docker prints progress there)
     # into an error record when ErrorActionPreference is Stop, so only the exit code decides.
     $previous = $ErrorActionPreference
