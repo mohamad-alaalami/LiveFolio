@@ -14,6 +14,7 @@ import './design/entry.css';
 import './design/studio.css';
 import './design/editors.css';
 import './design/admin.css';
+import './design/bold-template.css';
 
 const label = publishedLabel(window.location.pathname, window.location.hostname, import.meta.env.VITE_PORTFOLIO_DOMAIN);
 createRoot(document.getElementById('root')).render(label !== null ? <PublicPortfolio key={label} label={label} /> : <App />);

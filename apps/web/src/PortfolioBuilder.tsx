@@ -57,7 +57,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     || Object.values(displayedRecords).some(entries => entries.some(entry => entry.name.trim()))
   );
   const exampleActive = section === 'Template' && showExample;
-  const selectedTemplate = draft.template === 'split' || draft.template === 'spotlight' ? draft.template : 'classic';
+  const selectedTemplate = draft.template === 'split' || draft.template === 'spotlight' || draft.template === 'bold' ? draft.template : 'classic';
   const displayedContent = exampleActive ? { ...templateSample, template: selectedTemplate } : previewContent;
   const unsaved = Boolean(personal.pending) || Object.keys(recordEdits).length > 0 || Boolean(projectEdit);
 
@@ -264,11 +264,12 @@ const templateChoices = [
   { id: 'classic', name: 'Classic', description: 'Identity across the top, then projects, experience, education and skills.' },
   { id: 'split', name: 'Split', description: 'Identity in a left column, with your work and experience on the right.' },
   { id: 'spotlight', name: 'Spotlight', description: 'A bold identity banner and prominent project cards above your experience.' },
+  { id: 'bold', name: 'Bold', description: 'Dark page, large headline, bright accents, and a featured project list.' },
 ] as const;
 
 export function TemplateSection({ selected, onSelect, exampleEnabled = false, onToggleExample }: {
   selected: string;
-  onSelect: (value: 'classic' | 'split' | 'spotlight') => void;
+  onSelect: (value: 'classic' | 'split' | 'spotlight' | 'bold') => void;
   exampleEnabled?: boolean;
   onToggleExample?: () => void;
 }) {

@@ -295,6 +295,24 @@
 .lf-admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lf-s-5) var(--lf-s-4); }
 .lf-admin-form-grid .lf-field + .lf-field { margin-top: 0; }
 .lf-admin-policy-summary { padding: var(--lf-s-4); border-radius: var(--lf-r-card); background: var(--lf-paper-2); }
+.lf-admin-explainer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--lf-s-3); }
+.lf-admin-explainer > div { display: grid; gap: 6px; padding: var(--lf-s-4); border: 1px solid var(--lf-line); border-radius: var(--lf-r-card); background: var(--lf-paper); }
+.lf-admin-explainer strong { font-size: var(--lf-t-14); }
+.lf-admin-explainer span { color: var(--lf-text-2); font-size: var(--lf-t-13); line-height: 1.5; }
+.lf-admin-form { padding: 0; border: 0; background: transparent; }
+.lf-admin-setting-group { display: grid; justify-items: start; gap: var(--lf-s-5); padding: clamp(20px, 3vw, 32px); border: 1px solid var(--lf-line); border-radius: var(--lf-r-panel); background: var(--lf-paper); }
+.lf-admin-setting-heading { display: flex; align-items: flex-start; gap: var(--lf-s-4); }
+.lf-admin-setting-number { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--lf-ink); color: white; font-size: var(--lf-t-12); font-weight: 700; }
+.lf-admin-setting-heading h3 { margin: 0; font-size: var(--lf-t-18); line-height: 1.25; }
+.lf-admin-setting-heading p, .lf-admin-field-help { max-width: 68ch; color: var(--lf-text-2); font-size: var(--lf-t-13); line-height: 1.5; }
+.lf-admin-setting-heading p { margin-top: 6px; }
+.lf-admin-setting-group .lf-admin-form-grid { width: 100%; }
+.lf-admin-setting-group > .lf-field { width: min(100%, 300px); }
+.lf-admin-setting-result { width: 100%; padding: var(--lf-s-3) var(--lf-s-4); border-radius: var(--lf-r-control); background: var(--lf-signal-soft); color: var(--lf-text); font-size: var(--lf-t-14); font-weight: 600; }
+.lf-admin-unit-input { display: flex; align-items: center; gap: var(--lf-s-3); }
+.lf-admin-unit-input .lf-input { width: 100px; }
+.lf-admin-unit-input > span { color: var(--lf-text-2); font-size: var(--lf-t-14); }
+.lf-admin-fieldset > .lf-admin-actions { padding: var(--lf-s-2) 0; }
 
 /* ---------- Admin sign-in gate ---------- */
 .lf-admin-gate { display: grid; place-items: center; min-height: calc(100dvh - var(--lf-header-h)); padding: var(--lf-s-6) var(--lf-s-4); }
@@ -346,6 +364,7 @@
   .lf-admin-title { font-size: var(--lf-t-30); }
 }
 @media (max-width: 640px) {
+  .lf-admin-explainer { grid-template-columns: minmax(0, 1fr); }
   .lf-admin-filters, .lf-admin-form-grid { grid-template-columns: minmax(0, 1fr); }
   .lf-admin-filters .lf-btn { justify-self: start; }
   .lf-admin-row:has(> .lf-admin-dot, > .lf-admin-avatar) { grid-template-columns: auto minmax(0, 1fr); }

@@ -15,7 +15,7 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState('');
-  const [template, setTemplate] = useState<'classic' | 'split' | 'spotlight'>('classic');
+  const [template, setTemplate] = useState<'classic' | 'split' | 'spotlight' | 'bold'>('classic');
   const [showExample, setShowExample] = useState(false);
 
   useEffect(() => {
@@ -72,6 +72,7 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
             <p>Choose a layout, see how it looks, then pick the address people will use to find your work.</p>
             <div className="lf-claim-preview-controls">
               <h2>Preview</h2>
+              <a className="lf-btn lf-btn--ghost lf-btn--sm" href="#subdomain">Skip preview</a>
               <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm"
                 aria-pressed={showExample} onClick={() => setShowExample(current => !current)}>
                 {showExample ? 'Show blank page' : 'Show filled example'}

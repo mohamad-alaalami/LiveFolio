@@ -20,7 +20,7 @@ const summaryCounts = [
 
 const buildLabels: Record<string, string> = {
   SUBMITTING: 'Submitting', QUEUED: 'Queued', VALIDATING: 'Validating', BUILDING: 'Building',
-  IMAGE_READY: 'Image ready', FAILED: 'Failed',
+  IMAGE_READY: 'Image ready to start', FAILED: 'Failed',
 };
 
 type Policy = {
@@ -383,8 +383,8 @@ function OverviewPolicy({ token, revision, follow }: {
     return () => request.abort();
   }, [token, revision]);
   const mode = {
-    PREWARM_ALL: 'Prewarm in display order', PREWARM_FIRST_N: 'Prewarm first N',
-    MANUAL: 'Launch on demand', DISABLED: 'Previews disabled',
+    PREWARM_ALL: 'Start projects when a portfolio opens', PREWARM_FIRST_N: 'Start selected number when a portfolio opens',
+    MANUAL: 'Visitors start previews manually', DISABLED: 'Previews disabled',
   }[policy?.activationMode ?? 'DISABLED'];
   return <section className="lf-admin-block lf-admin-overview-card">
     <div className="lf-admin-block-head"><h3 className="lf-admin-subtitle">Preview configuration</h3>
@@ -392,7 +392,7 @@ function OverviewPolicy({ token, revision, follow }: {
     {error ? <p role="status" className="lf-admin-empty">{error}</p> : !policy ? <Loading label="Loading preview settings…" />
       : <dl className="lf-admin-facts">
         <div><dt>Start mode</dt><dd>{mode}</dd></div>
-        <div><dt>Projects to prewarm</dt><dd>{policy.activationMode === 'PREWARM_FIRST_N' ? policy.prewarmProjectCount : '—'}</dd></div>
+        <div><dt>Projects to start automatically</dt><dd>{prewarmCount(policy) > 0 ? `Up to ${prewarmCount(policy)}` : 'None'}</dd></div>
         <div><dt>Soft container limit per portfolio</dt><dd>{policy.maxRunningContainersPerPortfolio}</dd></div>
         <div><dt>Stop after no active viewers</dt><dd>{policy.idleTimeoutMinutes} minutes</dd></div>
         <div><dt>Protect active previews beyond limit</dt><dd>{policy.allowActiveOverflow ? 'Yes' : 'No'}</dd></div>
@@ -633,8 +633,10 @@ function AdminDeployments({ token }: { token: string }) {
   }, [token, page, revision]);
 
   return <section className="lf-admin-panel">
-    <PanelHead title="Deployments" description="Build history for live projects. Open a build to check its status or retry it."
+    <PanelHead title="Deployments" description="Image build history for live projects. An image can be ready while its preview is stopped."
       action={<RefreshButton label="Refresh history" disabled={!history} onClick={() => setRevision(value => value + 1)} />} />
+    <div className="lf-admin-explainer"><div><strong>1. Image build</strong><span>The repository is built into a reusable container image. “Image ready” means visitors can start it.</span></div>
+      <div><strong>2. Running preview</strong><span>A separate ECS Fargate task starts when the portfolio policy or a visitor requests it. See Containers for tasks running now.</span></div></div>
     {error ? <Alert action={<button type="button" className="lf-btn lf-btn--secondary lf-btn--sm"
       onClick={() => setRevision(value => value + 1)}>Reload history</button>}>{error}</Alert>
       : !history ? <Loading label="Loading deployment history…" />
@@ -645,7 +647,7 @@ function AdminDeployments({ token }: { token: string }) {
           <div className="lf-admin-row-main">
             <p className="lf-admin-row-title">{entry.name || 'Untitled project'}</p>
             <p className="lf-admin-row-meta">{entry.portfolio} · {buildLabels[entry.state ?? ''] ?? 'Status unavailable'}
-              {entry.current && ' · Current image'}{entry.statusUnavailable && ' · Live status unavailable'}</p>
+              {entry.current && ' · Current image'}{entry.statusUnavailable && ' · Build status unavailable'}</p>
           </div>
           <div className="lf-admin-row-side">
             <time dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleString()}</time>
@@ -706,12 +708,13 @@ function DeploymentStatus({ token, id, onChange }: { token: string; id: string; 
         <Status tone={buildTone(details.state)}>{buildLabels[details.state ?? ''] ?? 'Status unavailable'}</Status>
         {details.current && 'Current image'}
       </p>
+      {details.state === 'IMAGE_READY' && <p className="lf-hint">The image is built. This does not mean a preview task is running; check Containers for current runtime status.</p>}
       {(details.commit || details.retryOf) && <dl className="lf-admin-facts">
         {details.commit && <div><dt>Commit</dt><dd><code>{details.commit.slice(0, 12)}</code></dd></div>}
         {details.retryOf && <div><dt>Retry of</dt><dd><code>{details.retryOf}</code></dd></div>}
       </dl>}
       {details.state === 'FAILED' && <p className="lf-admin-failure">{details.failureReason || 'The build failed.'}</p>}
-      {details.statusUnavailable && <p className="lf-hint">Live status unavailable. Showing the last recorded status.</p>}
+      {details.statusUnavailable && <p className="lf-hint">Build status unavailable. Showing the last recorded status.</p>}
     </> : !error && <Loading label="Checking deployment status…" />}
     {busy && <Loading label="Submitting retry…" />}
     {(details || error) && <div className="lf-admin-actions">
@@ -801,7 +804,7 @@ function AdminContainers({ token }: { token: string }) {
   }
 
   return <section className="lf-admin-panel">
-    <PanelHead title="Containers" description="Live previews running right now. Stopping one ends it for everyone viewing it."
+    <PanelHead title="Running previews" description="ECS Fargate tasks starting, serving, or stopping right now. These are separate from built images. Stopping one ends it for everyone viewing it."
       action={<RefreshButton label={loadError ? 'Retry' : 'Refresh'} disabled={busy || (!data && !loadError)} onClick={refresh} />} />
     {notice && <Notice>{notice}</Notice>}
     {stopError && <Alert>{stopError}</Alert>}
@@ -902,13 +905,15 @@ function PolicyEditor({ token }: { token: string }) {
 
   return <section className="lf-admin-panel">
     <PanelHead title="Preview settings"
-      description="How live previews start when people visit published portfolios. Changes apply to new visits without republishing." />
+      description="Choose when project previews start and when idle previews stop. Changes apply to new visits without republishing." />
     {loading ? <Loading label="Loading preview settings…" /> : draft ? (
       <form className="lf-admin-form" onSubmit={event => { event.preventDefault(); void save(draft); }}>
         <fieldset disabled={saving} className="lf-admin-fieldset">
           <legend className="lf-visually-hidden">Preview policy</legend>
+          <section className="lf-admin-setting-group" aria-labelledby="lf-start-heading">
+            <div className="lf-admin-setting-heading"><span className="lf-admin-setting-number">01</span><div><h3 id="lf-start-heading">When visitors open a portfolio</h3><p>Choose which live projects start automatically. Projects beyond the limit can still be opened by a visitor.</p></div></div>
           <div className="lf-admin-form-grid">
-          <label className="lf-field lf-span-2"><span className="lf-label">Activation mode</span><select className="lf-select" value={draft.activationMode}
+          <label className="lf-field lf-span-2"><span className="lf-label">Start previews</span><select className="lf-select" value={draft.activationMode}
             onChange={event => change({
               ...draft,
               activationMode: event.target.value as Policy['activationMode'],
@@ -916,36 +921,42 @@ function PolicyEditor({ token }: { token: string }) {
                 draft.prewarmProjectCount < 0 || draft.prewarmProjectCount > 100
                 ? (saved?.prewarmProjectCount ?? draft.prewarmProjectCount) : draft.prewarmProjectCount,
             })}>
-            <option value="PREWARM_ALL">Prewarm in display order</option>
-            <option value="PREWARM_FIRST_N">Prewarm the first N projects</option>
-            <option value="MANUAL">Launch on demand</option>
-            <option value="DISABLED">Disable previews</option>
+            <option value="PREWARM_ALL">Start projects automatically, up to the limit</option>
+            <option value="PREWARM_FIRST_N">Start a chosen number of projects</option>
+            <option value="MANUAL">Only start when a visitor presses Launch</option>
+            <option value="DISABLED">Turn off live previews</option>
           </select></label>
-          <label className="lf-field"><span className="lf-label">Projects to prewarm (N)</span>
+          {draft.activationMode === 'PREWARM_FIRST_N' && <label className="lf-field"><span className="lf-label">How many projects to start</span>
             <input className="lf-input" type="number" inputMode="numeric" required min={0} max={100} step={1}
-              disabled={draft.activationMode !== 'PREWARM_FIRST_N'}
               value={Number.isNaN(draft.prewarmProjectCount) ? '' : draft.prewarmProjectCount}
               onChange={event => change({ ...draft, prewarmProjectCount: event.target.valueAsNumber })} />
-          </label>
-          {([
-            ['maxRunningContainersPerPortfolio', 'Soft container limit per portfolio', 1, 100],
-            ['idleTimeoutMinutes', 'Idle timeout in minutes', 5, 10],
-          ] as const).map(([key, label, min, max]) => <label key={key} className="lf-field"><span className="lf-label">{label}</span>
-            <input className="lf-input" type="number" inputMode="numeric" required min={min} max={max} step={1}
-              value={Number.isNaN(draft[key]) ? '' : draft[key]}
-              onChange={event => change({ ...draft, [key]: event.target.valueAsNumber })} />
-          </label>)}
+            <span className="lf-admin-field-help">Projects start in the order shown on the portfolio. The running limit below still applies.</span>
+          </label>}
           </div>
-          <dl className="lf-admin-facts lf-admin-policy-summary">
-            <div><dt>Automatic starts per visit</dt><dd>{Number.isFinite(prewarmCount(draft)) ? `up to ${prewarmCount(draft)}` : 'Unavailable'}</dd></div>
-            <div><dt>Active previews may exceed the soft limit</dt><dd>{draft.allowActiveOverflow ? 'Yes' : 'No'}</dd></div>
-            <div><dt>When capacity is full</dt><dd>{draft.replacementPolicy === 'INACTIVE_LRU'
-              ? 'Stop the least recently used inactive preview' : draft.replacementPolicy}</dd></div>
-            <div><dt>Viewer heartbeat</dt><dd>Every {draft.heartbeatIntervalSeconds} seconds</dd></div>
-            <div><dt>Viewer session expires</dt><dd>After {draft.sessionExpirationSeconds} seconds</dd></div>
-            <div><dt>Startup timeout</dt><dd>{draft.startupTimeoutSeconds} seconds</dd></div>
-            <div><dt>Hard maximum runtime</dt><dd>Pending runtime support</dd></div>
-          </dl>
+          <p className="lf-admin-setting-result">{Number.isFinite(prewarmCount(draft))
+            ? prewarmCount(draft) > 0
+              ? `Opening a portfolio starts up to ${prewarmCount(draft)} project${prewarmCount(draft) === 1 ? '' : 's'} automatically.`
+              : 'Opening a portfolio does not start any projects automatically.'
+            : 'Automatic start count is unavailable.'}</p>
+          </section>
+          <section className="lf-admin-setting-group" aria-labelledby="lf-capacity-heading">
+            <div className="lf-admin-setting-heading"><span className="lf-admin-setting-number">02</span><div><h3 id="lf-capacity-heading">Running capacity</h3><p>This is a soft limit per portfolio, not a cap on images or published projects.</p></div></div>
+            <label className="lf-field"><span className="lf-label">Running previews per portfolio</span>
+              <input className="lf-input" type="number" inputMode="numeric" required min={1} max={100} step={1}
+                value={Number.isNaN(draft.maxRunningContainersPerPortfolio) ? '' : draft.maxRunningContainersPerPortfolio}
+                onChange={event => change({ ...draft, maxRunningContainersPerPortfolio: event.target.valueAsNumber })} />
+            </label>
+            <p className="lf-admin-field-help">When full, LiveFolio stops the least recently used preview with no active viewers. {draft.allowActiveOverflow ? 'If every preview has active viewers, another may start above this soft limit.' : 'Active previews are not allowed above this limit.'}</p>
+          </section>
+          <section className="lf-admin-setting-group" aria-labelledby="lf-idle-heading">
+            <div className="lf-admin-setting-heading"><span className="lf-admin-setting-number">03</span><div><h3 id="lf-idle-heading">When visitors leave</h3><p>Keep a preview available briefly after its last active viewer leaves.</p></div></div>
+            <label className="lf-field"><span className="lf-label">Stop after no active viewers for</span>
+              <span className="lf-admin-unit-input"><input className="lf-input" type="number" inputMode="numeric" required min={5} max={10} step={1}
+                value={Number.isNaN(draft.idleTimeoutMinutes) ? '' : draft.idleTimeoutMinutes}
+                onChange={event => change({ ...draft, idleTimeoutMinutes: event.target.valueAsNumber })} /><span>minutes</span></span>
+            </label>
+            <p className="lf-admin-field-help">A visitor’s page sends a heartbeat every {draft.heartbeatIntervalSeconds} seconds. Their session expires after {draft.sessionExpirationSeconds} seconds without one. Starting a preview can take up to {draft.startupTimeoutSeconds} seconds.</p>
+          </section>
           <div className="lf-admin-actions">
             <button className="lf-btn lf-btn--primary" disabled={!changed} aria-busy={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
             <button className="lf-btn lf-btn--ghost" type="button" disabled={!changed}

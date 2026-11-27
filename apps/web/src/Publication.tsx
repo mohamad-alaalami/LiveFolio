@@ -101,7 +101,6 @@ export function PublicationControls({ token, pending, blocked }: { token: string
       {state.published && <>
         {state.canRollback && <button type="button" className="button button-outline" disabled={busy || publishing}
           onClick={() => change('rollback')}>Rollback</button>}
-        <a href={publicUrl} target="_blank" rel="noreferrer">Open public portfolio</a>
         <button type="button" className="button button-outline" disabled={busy || publishing}
           onClick={() => change('unpublish')}>Unpublish</button>
       </>}
@@ -126,7 +125,8 @@ export function PublicationControls({ token, pending, blocked }: { token: string
             : failed ? state?.job?.failure || 'Publishing failed.'
               : state?.published ? 'Your portfolio is available at this link.' : 'Your portfolio is not published yet.'}</p>
         {state?.published && publicUrl && <div className="lf-publication-link"><span>Public portfolio link</span>
-          <a href={publicUrl} target="_blank" rel="noopener noreferrer">{publicUrl}</a></div>}
+          <a href={publicUrl} target="_blank" rel="noopener noreferrer">{publicUrl}</a>
+          <a className="lf-btn lf-btn--secondary" href={publicUrl} target="_blank" rel="noopener noreferrer">Open public portfolio</a></div>}
         {!!state?.job?.projects.length && <section className="lf-publication-builds"><h3>Live project builds</h3>
           <ul>{state.job.projects.map(project => <li key={project.name}><h4>{project.name}</h4>
             <p>{project.state}{project.failure ? `: ${project.failure}` : ''}</p></li>)}</ul></section>}

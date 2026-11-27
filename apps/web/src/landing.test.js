@@ -65,6 +65,15 @@ test('template choices show section placement and the selected layout', async ()
   assert.match(renderToStaticMarkup(createElement(PortfolioTemplate, {
     content: { template: 'split', name: 'Sam' },
   })), /portfolio-template--split/);
+  const boldChoices = renderToStaticMarkup(createElement(TemplateSection, { selected: 'bold', onSelect: () => {} }));
+  assert.match(boldChoices, /data-template="bold" aria-pressed="true"/);
+  const bold = renderToStaticMarkup(createElement(PortfolioTemplate, {
+    content: { template: 'bold', name: 'Sam', title: 'Developer',
+      projects: [{ id: 'one', name: 'Orbit', repositoryUrl: 'javascript:alert(1)' }] },
+  }));
+  assert.match(bold, /portfolio-template--bold/);
+  assert.match(bold, /Orbit/);
+  assert.doesNotMatch(bold, /javascript:/);
 });
 
 test('portfolio template renders all populated sections with text and media', async () => {

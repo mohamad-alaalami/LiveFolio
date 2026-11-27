@@ -23,7 +23,7 @@ class PersonalDraft(BaseModel):
     website: Link = ""
     github: Link = ""
     linkedin: Link = ""
-    template: Literal["classic", "split", "spotlight"] = "classic"
+    template: Literal["classic", "split", "spotlight", "bold"] = "classic"
 
     @field_validator("email")
     @classmethod

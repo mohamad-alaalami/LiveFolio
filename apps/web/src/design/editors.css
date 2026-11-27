@@ -362,6 +362,10 @@
 .lf-template-choice[data-template="split"] .lf-diagram-identity { grid-row: 1 / 4; background: #dfd0ef; }
 .lf-template-choice[data-template="spotlight"] .lf-diagram-identity { background: #251534; color: #fff; }
 .lf-template-choice[data-template="spotlight"] .lf-diagram-projects { min-height: 48px; background: #e9ddf5; }
+.lf-template-choice[data-template="bold"] .lf-template-diagram { background: #171514; color: #fff; }
+.lf-template-choice[data-template="bold"] .lf-diagram-identity { background: #fff; color: #171514; }
+.lf-template-choice[data-template="bold"] .lf-diagram-projects { background: #f26b39; color: #171514; }
+.lf-template-choice[data-template="bold"] .lf-diagram-experience { background: #c4ff43; color: #171514; }
 @media (max-width: 520px) { .lf-template-choice { grid-template-columns: 96px minmax(0, 1fr); } }
 @media (max-width: 520px) {
   .lf-project-main { grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--lf-s-3); }
