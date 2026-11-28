@@ -9,6 +9,12 @@ export function publicPortfolioUrl(subdomain: string) {
   return suffix ? `https://${subdomain}.${suffix}/` : site ? `${site}/${subdomain}` : `/p/${subdomain}`;
 }
 
+// A live project's own page inside the portfolio (projectRoutes.ts).
+export function publicProjectUrl(subdomain: string, slug?: string | null) {
+  const base = publicPortfolioUrl(subdomain);
+  return slug ? base.replace(/\/?$/, '/') + encodeURIComponent(slug) : base;
+}
+
 type ProjectProgress = { name: string; state: string; reused: boolean; failure?: string | null };
 type Job = {
   id: string;

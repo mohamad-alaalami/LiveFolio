@@ -3,9 +3,10 @@ import "@fontsource-variable/bricolage-grotesque/standard.css";
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './Landing';
-import { PublicPortfolio, publishedLabel } from './PublicPortfolio';
-import { publicPortfolioUrl } from './Publication';
+import { PublicPortfolio, publishedRoute } from './PublicPortfolio';
+import { publicProjectUrl } from './Publication';
 import './style.css';
+import './project-page.css';
 import './design/tokens.css';
 import './design/base.css';
 import './design/components.css';
@@ -28,10 +29,12 @@ const builder = import.meta.env.VITE_BUILDER_SITE ? new URL(import.meta.env.VITE
 const host = window.location.hostname;
 const onBuilderName = Boolean(builder) && (host === builder.hostname || host === 'www.' + builder.hostname);
 const path = onPortfolioSite ? '/p' + window.location.pathname : window.location.pathname;
-const label = publishedLabel(path, host, onBuilderName ? '' : import.meta.env.VITE_PORTFOLIO_DOMAIN);
-const current = label ? new URL(publicPortfolioUrl(label), window.location.href) : null;
+const route = publishedRoute(path, host, onBuilderName ? '' : import.meta.env.VITE_PORTFOLIO_DOMAIN);
+const label = route ? route.label : null;
+const current = label ? new URL(publicProjectUrl(label, route.project), window.location.href) : null;
 if (current && current.origin !== window.location.origin) window.location.replace(current.href);
 else if (label === null && builder && builder.origin !== window.location.origin) {
   const { pathname, search, hash } = window.location;
   window.location.replace(new URL(pathname + search + hash, builder).href);
-} else createRoot(document.getElementById('root')).render(label !== null ? <PublicPortfolio key={label} label={label} /> : <App />);
+} else createRoot(document.getElementById('root')).render(label !== null
+  ? <PublicPortfolio key={label} label={label} project={route.project} /> : <App />);

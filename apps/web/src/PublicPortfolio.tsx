@@ -1,42 +1,50 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { InlineProjectPreview } from './PublicProjectPreview';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PortfolioTemplate, type PortfolioContent } from './PortfolioTemplate';
+import { PublicProjectPage, type Configuration, type PageLink } from './ProjectPage';
+import { usePublicPreview } from './PublicProjectPreview';
+import { projectForSlug, projectSlugs } from './projectRoutes';
+import { publicProjectUrl } from './Publication';
 import { portfolioDataUrl } from './publishedData.js';
 
-function liveDemoId(projectId: string) { return `live-demo-${projectId}`; }
+const labelPattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
-function safeRepositoryUrl(value?: string | null) {
-  try {
-    const url = new URL(value ?? '');
-    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : undefined;
-  } catch {
-    return undefined;
+// A public address is a portfolio (<label>) and optionally one of its live projects:
+// <label>.<suffix>/<project> with a domain, /p/<label>/<project> without one.
+export function publishedRoute(path: string, hostname: string, suffix = '') {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  const domain = suffix.trim().toLowerCase().replace(/\.$/, '');
+  let candidate: string;
+  let rest: string;
+  if (domain && host.endsWith('.' + domain)) {
+    candidate = host.slice(0, -(domain.length + 1));
+    rest = path;
+  } else if (/^\/p(?:\/|$)/.test(path)) {
+    const [first = '', ...others] = path.replace(/^\/p\/?/, '').split('/');
+    candidate = first;
+    rest = others.join('/');
+  } else {
+    return null;
   }
+  const project = rest.replace(/^\/+|\/+$/g, '');
+  // An invalid public address still opens the unavailable page, without a lookup.
+  return { label: labelPattern.test(candidate) ? candidate : '', project: project || null };
 }
 
 export function publishedLabel(path: string, hostname: string, suffix = '') {
-  const host = hostname.toLowerCase().replace(/\.$/, '');
-  const domain = suffix.trim().toLowerCase().replace(/\.$/, '');
-  const candidate = domain && host.endsWith('.' + domain)
-    ? host.slice(0, -(domain.length + 1))
-    : /^\/p(?:\/|$)/.test(path) ? path.replace(/^\/p\/?|\/$/g, '') : null;
-
-  if (candidate === null) return null;
-  // An invalid public address still opens the unavailable page, without a lookup.
-  return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(candidate) ? candidate : '';
+  return publishedRoute(path, hostname, suffix)?.label ?? null;
 }
 
-export function PublicPortfolio({ label }: { label: string }) {
+export function PublicPortfolio({ label, project = null }: { label: string; project?: string | null }) {
   const viewId = useRef(crypto.randomUUID());
   const [content, setContent] = useState<PortfolioContent>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [configuration, setConfiguration] = useState<{ activationMode: string; autoStartProjectIds: string[] }>();
+  const [configuration, setConfiguration] = useState<Configuration>();
   const [configurationError, setConfigurationError] = useState(false);
   const unavailable = label === '' || error === 'unavailable';
 
   useEffect(() => {
-    if (!content?.projects?.some(project => project.canLaunch)) return;
+    if (!content?.projects?.some(item => item.canLaunch)) return;
     const controller = new AbortController();
     setConfigurationError(false);
     fetch('/api/public/portfolios/' + encodeURIComponent(label) + '/preview/configuration', {
@@ -75,47 +83,79 @@ export function PublicPortfolio({ label }: { label: string }) {
     return () => controller.abort();
   }, [label, attempt]);
 
+  if (content) return <PublishedPortfolioContent content={content} label={label} project={project}
+    refresh={setAttempt} configuration={configuration} configurationError={configurationError} />;
   return <main id="main" className="shell public-portfolio">
-    {content ? <PublishedPortfolioContent content={content} label={label} refresh={setAttempt}
-      configuration={configuration} configurationError={configurationError} /> : unavailable ? (
-      <h1>This portfolio is unavailable.</h1>
-    ) : error ? <>
+    {unavailable ? <h1>This portfolio is unavailable.</h1> : error ? <>
       <p role="alert">{error}</p>
       <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Try again</button>
     </> : <p role="status">Loading portfolio…</p>}
   </main>;
 }
 
-export function PublishedPortfolioContent({ content, label, refresh, configuration, configurationError }: {
-  content: PortfolioContent; label: string; refresh: React.Dispatch<React.SetStateAction<number>>;
-  configuration?: { activationMode: string; autoStartProjectIds: string[] }; configurationError?: boolean;
+function plainClick(event: React.MouseEvent<HTMLAnchorElement>) {
+  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+// The main page and the project pages are one app: moving between them keeps the visitor
+// session (and its warm projects) and the browser's back button still works.
+export function PublishedPortfolioContent({ content, label, project = null, refresh, configuration, configurationError }: {
+  content: PortfolioContent;
+  label: string;
+  project?: string | null;
+  refresh: React.Dispatch<React.SetStateAction<number>>;
+  configuration?: Configuration;
+  configurationError?: boolean;
 }) {
-  const liveProjects = content.projects?.filter(project => project.kind === 'live' && project.name?.trim()) ?? [];
-  return <>
-      <PortfolioTemplate content={content}
-        projectAction={project => project.kind === 'live' &&
-          <a className="public-demo-jump" href={`#${liveDemoId(project.id)}`}>View live demo</a>} />
-      {liveProjects.length > 0 && <section className="public-live-demos" aria-labelledby="public-live-demos-title">
-        <h2 id="public-live-demos-title">Live demos</h2>
-        <p>Explore the running projects below.</p>
-        <div className="public-live-demo-list">{liveProjects.map(project => <article
-          key={project.id} id={liveDemoId(project.id)} className="public-live-demo">
-          <div className="portfolio-project-heading">
-            <h3>{project.name}</h3>
-            <span className="public-project-build" data-state={project.canLaunch ? 'IMAGE_READY' : 'UNAVAILABLE'} role="status">
-              Live build: {project.canLaunch ? 'Image ready' : 'Unavailable'}
-            </span>
-          </div>
-          {project.description?.trim() && <p>{project.description}</p>}
-          {safeRepositoryUrl(project.repositoryUrl) && <a href={safeRepositoryUrl(project.repositoryUrl)}>Repository</a>}
-          {project.canLaunch ? configuration
-            ? <InlineProjectPreview label={label} portfolioName={content.name?.trim() || label}
-                project={project} autoStart={configuration.autoStartProjectIds.includes(project.id)}
-                disabled={configuration.activationMode === 'DISABLED'} />
-            : configurationError ? <button type="button" onClick={() => refresh(value => value + 1)}>Retry loading preview settings</button>
-              : <p role="status">Loading preview settings…</p>
-            : <p className="public-preview-wait">The live preview will appear here when its build is ready.</p>}
-        </article>)}</div>
-      </section>}
-    </>;
+  const [slug, setSlug] = useState<string | null>(project);
+  const slugs = useMemo(() => projectSlugs(content.projects), [content.projects]);
+  const runnable = Boolean(configuration && configuration.activationMode !== 'DISABLED'
+    && content.projects?.some(item => item.canLaunch));
+  const preview = usePublicPreview(label, runnable);
+
+  useEffect(() => {
+    history.scrollRestoration = 'manual';
+    history.replaceState({ ...history.state, project }, '');
+    const onPop = (event: PopStateEvent) => {
+      setSlug(event.state?.project ?? null);
+      requestAnimationFrame(() => window.scrollTo(0, event.state?.scroll ?? 0));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  function link(key: string, next: string | null, text: string): PageLink {
+    return {
+      key, label: text, href: publicProjectUrl(label, next),
+      onClick: event => {
+        if (!plainClick(event)) return;
+        event.preventDefault();
+        history.replaceState({ ...history.state, scroll: window.scrollY }, '');
+        history.pushState({ project: next, scroll: 0 }, '', event.currentTarget.href);
+        setSlug(next);
+        window.scrollTo(0, 0);
+      },
+    };
+  }
+
+  if (slug !== null) {
+    const current = projectForSlug(content.projects, slug);
+    const others = (content.projects ?? []).filter(item => item.id !== current?.id && slugs.has(item.id))
+      .map(item => link(item.id, slugs.get(item.id)!, item.name?.trim() || 'Project'));
+    return <PublicProjectPage key={slug} project={current} content={content} label={label}
+      configuration={configuration} configurationError={configurationError}
+      onRetrySettings={() => refresh(value => value + 1)} preview={preview}
+      back={link('portfolio', null, 'Back to portfolio')}
+      others={[...others, { ...link('portfolio', null, 'Full portfolio'), key: 'full-portfolio' }]} />;
+  }
+
+  return <main id="main" className="shell public-portfolio">
+    <PortfolioTemplate content={content} projectAction={item => {
+      const target = slugs.get(item.id);
+      if (!target) return null;
+      const { href, onClick } = link(item.id, target, '');
+      return <a className="public-demo-jump" href={href} onClick={onClick}
+        aria-label={`View live demo of ${item.name?.trim() || 'this project'}`}>View live demo<span aria-hidden="true"> →</span></a>;
+    }} />
+  </main>;
 }

@@ -154,7 +154,7 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, onP
       const { status, saved } = await change(method, project?.id, body);
       if (status >= 200 && status < 300) {
         onPreview(undefined);
-        if (saved?.kind === 'regular' && pendingVideo) {
+        if (saved && pendingVideo) {
           try {
             await changeVideo(saved.id, pendingVideo);
             setPendingVideo(undefined);
@@ -301,8 +301,8 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, onP
           <DraftSettingRows rows={draftEnvironment} onChange={editSettings}
             newId={() => nextSettingId.current++} />
         </section>}
-        {kind === 'regular' && <div className="lf-field">
-          <label className="lf-label" htmlFor="project-demo-video">Demo video (optional)</label>
+        <div className="lf-field">
+          <label className="lf-label" htmlFor="project-demo-video">{kind === 'live' ? 'Fallback demo video (optional)' : 'Demo video (optional)'}</label>
           <input id="project-demo-video" className="lf-input" type="file" accept="video/mp4,video/webm"
             onChange={event => {
               const file = event.target.files?.[0];
@@ -315,14 +315,14 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, onP
               setPendingVideo(file);
               setMessage('');
             }} />
-          <p className="lf-hint">MP4 or WebM, up to 500 MB. {pendingVideo ? `${pendingVideo.name} will upload when you save.` : project?.hasVideo ? 'A demo video is already uploaded.' : ''}</p>
+          <p className="lf-hint">{kind === 'live' ? 'Plays on the project’s page when the live demo can’t run, and while it starts. ' : ''}MP4 or WebM, up to 500 MB. {pendingVideo ? `${pendingVideo.name} will upload when you save.` : project?.hasVideo ? 'A demo video is already uploaded.' : ''}</p>
           {project?.hasVideo && <button type="button" className="lf-btn lf-btn--danger lf-btn--sm" onClick={() => {
             setPendingVideo(undefined);
             void updateVideo(project.id);
           }}>
             Remove uploaded video
           </button>}
-        </div>}
+        </div>
         {kind === 'live' && <fieldset className="lf-build-settings">
           <legend><Icon name="container" />Build settings</legend>
           <div className="lf-build-grid">
@@ -444,13 +444,15 @@ function ProjectCard({ project, busy, onEdit, onVideo }: {
       <button type="button" className="lf-icon-btn lf-project-edit" disabled={busy} onClick={onEdit} title="Edit project"
         aria-label={`Edit ${project.name || 'untitled project'}`}><Icon name="edit" /></button>
     </div>
-    {!live && <div className="lf-project-media">
-      <span className="lf-project-media-label"><Icon name="video" size={15} />{project.hasVideo ? 'Demo video added' : 'No demo video yet'}</span>
+    <div className="lf-project-media">
+      <span className="lf-project-media-label"><Icon name="video" size={15} />{live
+        ? project.hasVideo ? 'Fallback video added' : 'No fallback video yet'
+        : project.hasVideo ? 'Demo video added' : 'No demo video yet'}</span>
       <span className="lf-project-media-actions">
         <label className="lf-btn lf-btn--ghost lf-btn--sm lf-file">
-          <Icon name="upload" size={14} />{project.hasVideo ? 'Replace demo video' : 'Upload demo video'}
+          <Icon name="upload" size={14} />{project.hasVideo ? 'Replace video' : 'Upload video'}
           <input type="file" accept="video/mp4,video/webm" disabled={busy}
-            aria-label={`Upload demo video for ${project.name || 'untitled project'}`}
+            aria-label={`Upload ${live ? 'fallback' : 'demo'} video for ${project.name || 'untitled project'}`}
             onChange={event => {
               const file = event.target.files?.[0];
               event.target.value = '';
@@ -460,8 +462,8 @@ function ProjectCard({ project, busy, onEdit, onVideo }: {
         {project.hasVideo && <button type="button" className="lf-btn lf-btn--danger lf-btn--sm" disabled={busy}
           onClick={() => onVideo()}>Remove video</button>}
       </span>
-      <small className="lf-hint">MP4 or WebM. Up to 500 MB.</small>
-    </div>}
+      <small className="lf-hint">{live ? 'Shown on the project’s page when the live demo can’t run. ' : ''}MP4 or WebM. Up to 500 MB.</small>
+    </div>
     {live && <div className="lf-project-live">
       <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={onEdit}>
         <Icon name="plus" size={14} />Edit environment variables

@@ -129,7 +129,6 @@ test('public routes isolate host labels and reject invalid addresses', async () 
   assert.equal(publishedLabel('/', 'Hasan.Example.com.', 'example.com'), 'hasan');
   assert.equal(publishedLabel('/', 'malek.example.com', 'example.com'), 'malek');
   assert.equal(publishedLabel('/', 'nested.hasan.example.com', 'example.com'), '');
-  assert.equal(publishedLabel('/p/hasan/other', 'example.com', 'example.com'), '');
   assert.equal(publishedLabel('/p/', 'example.com', 'example.com'), '');
   assert.equal(publishedLabel('/p/hasan/', 'localhost'), 'hasan');
   const markup = renderToStaticMarkup(createElement(PublicPortfolio, { label: '' }));
@@ -137,80 +136,137 @@ test('public routes isolate host labels and reject invalid addresses', async () 
   assert.doesNotMatch(markup, /Loading portfolio|Log in/);
 });
 
-test('published CV links to live demos in a separate section below it', async () => {
+test('a project page address names the portfolio and one of its projects', async () => {
+  const { publishedRoute } = await vite.ssrLoadModule('/src/PublicPortfolio.tsx');
+  assert.deepEqual(publishedRoute('/weather-app', 'hasan.example.com', 'example.com'), { label: 'hasan', project: 'weather-app' });
+  assert.deepEqual(publishedRoute('/', 'hasan.example.com', 'example.com'), { label: 'hasan', project: null });
+  assert.deepEqual(publishedRoute('/p/hasan/weather-app/', 'localhost'), { label: 'hasan', project: 'weather-app' });
+  assert.deepEqual(publishedRoute('/p/hasan', 'localhost'), { label: 'hasan', project: null });
+  assert.equal(publishedRoute('/weather-app', 'example.com', 'example.com'), null);
+});
+
+test('project slugs come from names, stay unique and ignore regular projects', async () => {
+  const { projectSlugs, projectForSlug } = await vite.ssrLoadModule('/src/projectRoutes.ts');
+  const projects = [
+    { id: 'a', kind: 'live', name: 'Weather App' },
+    { id: 'b', kind: 'live', name: 'weather app!' },
+    { id: 'c', kind: 'regular', name: 'Weather App' },
+    { id: 'd', kind: 'live', name: 'Café Crème' },
+    { id: 'e', kind: 'live', name: 'تطبيق' },
+    { id: 'f', kind: 'live', name: '  ' },
+  ];
+  assert.deepEqual([...projectSlugs(projects)], [['a', 'weather-app'], ['b', 'weather-app-2'], ['d', 'cafe-creme'], ['e', 'project']]);
+  assert.equal(projectForSlug(projects, 'weather-app-2')?.id, 'b');
+  assert.equal(projectForSlug(projects, 'missing'), undefined);
+});
+
+test('the published page links each live project to its own page and shows no demos', async () => {
   const { PublishedPortfolioContent } = await vite.ssrLoadModule('/src/PublicPortfolio.tsx');
   const markup = renderToStaticMarkup(createElement(PublishedPortfolioContent, {
     label: 'sam', refresh: () => {},
     content: {
       name: 'Sam', about: 'Developer', experience: [{ name: 'Engineer' }],
       projects: [
-        { id: 'live-1', kind: 'live', name: 'Calculator', description: 'Add numbers', canLaunch: true },
-        { id: 'regular-1', kind: 'regular', name: 'Design study' },
+        { id: 'live-1', kind: 'live', name: 'Calculator', description: 'Add numbers', canLaunch: true, videoUrl: '/published/sam/media/a.mp4' },
+        { id: 'live-2', kind: 'live', name: 'Planner', canLaunch: false },
+        { id: 'regular-1', kind: 'regular', name: 'Design study', videoUrl: '/published/sam/media/b.mp4' },
       ],
     },
   }));
-  assert.ok(markup.indexOf('<h4>Projects</h4>') < markup.indexOf('<h4>Experience</h4>'));
-  assert.ok(markup.indexOf('<h4>Experience</h4>') < markup.indexOf('<h2 id="public-live-demos-title">Live demos</h2>'));
-  assert.match(markup, /href="#live-demo-live-1">View live demo<\/a>/);
-  assert.match(markup, /id="live-demo-live-1"/);
-  assert.equal(markup.match(/Add numbers/g)?.length, 2);
-  assert.equal(markup.match(/Live build:/g)?.length, 1);
-  assert.equal(markup.match(/class="public-live-demo"/g)?.length, 1);
+  assert.match(markup, /<a class="public-demo-jump" href="\/p\/sam\/calculator"[^>]*>View live demo/);
+  assert.match(markup, /<a class="public-demo-jump" href="\/p\/sam\/planner"[^>]*>View live demo/);
+  assert.equal(markup.match(/public-demo-jump/g)?.length, 2);
+  assert.doesNotMatch(markup, /Live demos|<iframe|Launch/);
+  assert.doesNotMatch(markup, /a\.mp4/, 'a live project video is its fallback, shown on its page');
+  assert.match(markup, /<video class="project-preview-image" src="\/published\/sam\/media\/b.mp4"/,
+    'static published media addresses are shown');
+  assert.equal(markup.match(/Add numbers/g)?.length, 1);
 });
 
-test('project preview shows the portfolio identity and retracts the header around the same iframe', async () => {
-  const { ProjectPreviewView } = await vite.ssrLoadModule('/src/PublicProjectPreview.tsx');
-  const props = {
-    project: { id: 'weather', name: 'Weather app' },
-    portfolioName: 'Sam Example',
-    state: { state: 'READY', url: 'https://d123example.cloudfront.net/' },
-  };
-  const expanded = renderToStaticMarkup(createElement(ProjectPreviewView, { ...props, collapsed: false }));
-  const retracted = renderToStaticMarkup(createElement(ProjectPreviewView, { ...props, collapsed: true }));
-  assert.match(expanded, /aria-label="Weather app · Sam Example"/);
-  assert.match(expanded, /Back to portfolio/);
-  assert.match(expanded, /role="status">Ready/);
-  assert.match(expanded, /aria-controls="[^"]+" aria-expanded="true">Hide header/);
-  assert.match(retracted, /class="public-project-header-content" hidden=""/);
-  assert.match(retracted, /aria-controls="[^"]+" aria-expanded="false">Show header/);
-  const frame = /<iframe[^>]+>/;
-  assert.equal(retracted.match(frame)?.[0], expanded.match(frame)?.[0]);
-  assert.match(expanded, /<iframe title="Weather app"[^>]+sandbox="allow-scripts allow-forms allow-same-origin"/);
-});
-
-test('inline preview keeps the live project inside the portfolio page', async () => {
-  const { ProjectPreviewView } = await vite.ssrLoadModule('/src/PublicProjectPreview.tsx');
-  const markup = renderToStaticMarkup(createElement(ProjectPreviewView, {
-    inline: true, project: { id: 'weather', name: 'Weather app' }, portfolioName: 'Sam',
-    state: { state: 'READY', url: 'https://d123example.cloudfront.net/' },
+const fakePreview = { launch: async () => ({}), heartbeat: async () => {}, check: async () => ({}), release: () => {} };
+async function projectPage(project, configuration, extra = {}) {
+  const { PublicProjectPage } = await vite.ssrLoadModule('/src/ProjectPage.tsx');
+  return renderToStaticMarkup(createElement(PublicProjectPage, {
+    project, label: 'sam', configuration, preview: fakePreview, onRetrySettings: () => {},
+    content: { name: 'Sam Example', projects: project ? [project] : [] },
+    back: { key: 'portfolio', label: 'Back to portfolio', href: '/p/sam' },
+    others: [{ key: 'x', label: 'Planner', href: '/p/sam/planner' }],
+    ...extra,
   }));
-  assert.match(markup, /class="public-project-inline"/);
-  assert.match(markup, />Full screen<\/button>/);
-  assert.match(markup, /allowFullScreen=""/);
-  assert.match(markup, /<iframe title="Weather app"[^>]+sandbox="allow-scripts allow-forms allow-same-origin"/);
-  assert.doesNotMatch(markup, /<dialog|showModal/);
+}
+const live = { id: 'weather', kind: 'live', name: 'Weather app', description: 'Forecasts', canLaunch: true,
+  repositoryUrl: 'https://github.com/sam/weather' };
+
+test('a project page has the bar: back, identity, GitHub and its status', async () => {
+  const view = await projectPage(live, { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.match(view, /<main id="main" class="project-page" data-theme="light" aria-label="Weather app · Sam Example">/);
+  assert.match(view, /href="\/p\/sam"[^>]*>.*Back to portfolio/);
+  assert.match(view, /href="https:\/\/github.com\/sam\/weather" target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(view, /Hide header|Show header/);
 });
 
-test('preview shows real runtime states and shows the app only when ready', async () => {
-  const { ProjectPreviewView } = await vite.ssrLoadModule('/src/PublicProjectPreview.tsx');
-  for (const [state, role, message, canRetry] of [
-    ['STARTING', 'status', 'Starting…', false],
-    ['HEALTH_CHECKING', 'status', 'Checking project health…', false],
-    ['STOPPED', 'alert', 'The preview has stopped.', true],
-    ['FAILED', 'alert', 'Could not launch this project.', true],
-    ['READY', 'alert', 'Could not launch this project.', true],
-  ]) {
-    const view = renderToStaticMarkup(createElement(ProjectPreviewView, {
-      project: { id: 'weather', name: 'Weather app' },
-      portfolioName: 'Sam Example',
-      state: { state },
-      collapsed: true,
-    }));
-    assert.ok(view.includes(`role="${role}">${message}`), state);
-    assert.equal(view.includes('Try launch again'), canRetry, state);
-    assert.match(view, /Back to portfolio/);
-    assert.doesNotMatch(view, /<iframe|Show header|Hide header/);
-  }
+test('the start setting decides whether a project starts or waits for Launch', async () => {
+  const manual = await projectPage(live, { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.match(manual, />Launch live demo</);
+  assert.match(manual, /role="status">Ready to launch/);
+  assert.doesNotMatch(manual, /progressbar/);
+  const automatic = await projectPage(live, { activationMode: 'PREWARM_ALL', autoStartProjectIds: ['weather'] });
+  assert.match(automatic, /role="progressbar" aria-label="Starting Weather app" aria-valuemin="0" aria-valuemax="100" aria-valuenow="\d+"/);
+  assert.match(automatic, /Reserving a server/);
+  assert.match(automatic, /Starting the app/);
+  assert.match(automatic, /Making sure it responds/);
+  assert.doesNotMatch(automatic, /Launch live demo/);
+});
+
+test('while starting, a fallback video is offered instead of waiting', async () => {
+  const view = await projectPage({ ...live, videoUrl: '/published/sam/media/demo.mp4' },
+    { activationMode: 'PREWARM_ALL', autoStartProjectIds: ['weather'] });
+  assert.match(view, /Watch the recorded demo while you wait/);
+});
+
+test('a demo that cannot run shows its video, or a page that still helps', async () => {
+  const preparing = await projectPage({ ...live, canLaunch: false }, { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.match(preparing, /This live demo isn’t available right now/);
+  assert.match(preparing, /Forecasts/);
+  assert.match(preparing, /More from Sam Example/);
+  assert.match(preparing, /href="\/p\/sam\/planner"/);
+  assert.match(preparing, /View the code/);
+  assert.doesNotMatch(preparing, /<video|Launch live demo/);
+
+  const paused = await projectPage(live, { activationMode: 'DISABLED', autoStartProjectIds: [] });
+  assert.match(paused, /Live demos are paused/);
+
+  const recorded = await projectPage({ ...live, canLaunch: false, videoUrl: '/published/sam/media/demo.mp4' },
+    { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.match(recorded, /<video src="\/published\/sam\/media\/demo.mp4" controls="" playsInline="" preload="metadata" aria-label="Recorded demo of Weather app"/);
+  assert.match(recorded, /Here’s a recorded demo instead/);
+  assert.match(recorded, /role="status">Recorded demo/);
+  assert.match(recorded, />Full screen</);
+
+  const unsafe = await projectPage({ ...live, canLaunch: false, videoUrl: 'javascript:alert(1)' },
+    { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.doesNotMatch(unsafe, /javascript:|<video/);
+
+  const settings = await projectPage(live, undefined, { configurationError: true });
+  assert.match(settings, /We couldn’t check this demo/);
+  assert.match(settings, />Try again</);
+});
+
+test('an unknown project address explains itself and offers a way back', async () => {
+  const view = await projectPage(undefined, { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.match(view, /This project isn’t here/);
+  assert.match(view, /Back to portfolio/);
+  assert.match(view, /href="\/p\/sam\/planner"/);
+});
+
+test('the bold template gives the project page the dark theme', async () => {
+  const { PublicProjectPage } = await vite.ssrLoadModule('/src/ProjectPage.tsx');
+  const view = renderToStaticMarkup(createElement(PublicProjectPage, {
+    project: live, label: 'sam', configuration: { activationMode: 'MANUAL', autoStartProjectIds: [] },
+    preview: fakePreview, onRetrySettings: () => {}, content: { name: 'Sam', template: 'bold', projects: [live] },
+    back: { key: 'portfolio', label: 'Back', href: '/p/sam' }, others: [],
+  }));
+  assert.match(view, /data-theme="dark"/);
 });
 
 test('admin routes support direct links and match only the admin path', async () => {

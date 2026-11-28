@@ -32,7 +32,7 @@ export type PortfolioContent = {
   }[];
 };
 
-function webUrl(value?: string | null) {
+export function webUrl(value?: string | null) {
   try {
     const url = new URL(value ?? '');
     if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
@@ -41,8 +41,9 @@ function webUrl(value?: string | null) {
   }
 }
 
-function mediaUrl(value?: string | null) {
-  return value?.startsWith('/api/public/portfolios/') ? value : webUrl(value);
+// Same-site media: the API locally, the static copy (/published/<name>/media/) in AWS.
+export function mediaUrl(value?: string | null) {
+  return value?.startsWith('/api/public/portfolios/') || value?.startsWith('/published/') ? value : webUrl(value);
 }
 
 function Timeline({ title, entries = [] }: { title: string; entries?: Detail[] }) {
@@ -116,7 +117,8 @@ function BoldPortfolio({ content, portrait, projectMedia, projectAction }: {
       <h4><span>Selected</span> projects</h4>
       <ul className="bold-project-list">{projects.map((project, index) => {
         const screenshot = mediaUrl(project.screenshotUrl);
-        const video = mediaUrl(project.videoUrl);
+        // A live project's video is its fallback demo, shown on the project's own page.
+        const video = project.kind === 'live' ? undefined : mediaUrl(project.videoUrl);
         const repo = webUrl(project.repositoryUrl);
         return <li key={project.id}>
           <div className="bold-project-visual">{screenshot ? <img src={screenshot} alt="" loading="lazy" />
@@ -193,7 +195,7 @@ export function PortfolioTemplate({ content, portrait, projectMedia, projectActi
           <ul className="portfolio-projects">
             {projects.map(project => {
               const repo = webUrl(project.repositoryUrl);
-              const video = mediaUrl(project.videoUrl);
+              const video = project.kind === 'live' ? undefined : mediaUrl(project.videoUrl);
               return <li key={project.id}>
                 <h5>{project.name}</h5>
                 {project.description?.trim() && <p>{project.description}</p>}

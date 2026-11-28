@@ -2,8 +2,10 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry, type Records } from './RecordSections';
 import { ProjectsEditor, DraftProjectMedia, useProjects, type Project } from './ProjectsEditor';
-import { PublicationControls, publicPortfolioUrl } from './Publication';
+import { PublicationControls, publicProjectUrl } from './Publication';
 import { PortfolioTemplate } from './PortfolioTemplate';
+import { DemoNotice, ProjectPageFrame } from './ProjectPage';
+import { projectSlugs } from './projectRoutes';
 import { templateSample } from './templateSample';
 import { useImageAsset } from './ImageAsset';
 import { useDraftAutosave } from './useDraftAutosave';
@@ -79,6 +81,11 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const selectedTemplate = draft.template === 'split' || draft.template === 'spotlight' || draft.template === 'bold' ? draft.template : 'classic';
   const displayedContent = exampleActive ? { ...templateSample, template: selectedTemplate } : previewContent;
   const unsaved = Boolean(personal.pending) || Object.keys(recordEdits).length > 0 || Boolean(projectEdit);
+  // Clicking "View live demo" in the preview shows that project's page, as visitors see it.
+  const [previewProjectId, setPreviewProjectId] = useState<string>();
+  const previewSlugs = projectSlugs(previewContent.projects);
+  const previewProject = exampleActive ? undefined
+    : displayedProjects?.find(project => project.id === previewProjectId && previewSlugs.has(project.id));
 
   const guide = portfolioGuide({
     draft, hasPortrait: Boolean(portrait.url), skills: displayedRecords.skills, projects: displayedProjects,
@@ -159,7 +166,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     resizeEditor(next, true);
   }
 
-  const address = publicPortfolioUrl(subdomain).replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const address = publicProjectUrl(subdomain, previewProject && previewSlugs.get(previewProject.id))
+    .replace(/^https?:\/\//, '').replace(/\/$/, '');
   const draftState = personal.status === 'loading' ? 'Loading draft…'
     : personal.status === 'error' ? 'Draft unavailable'
       : autosave.status === 'saving' ? 'Saving…'
@@ -250,13 +258,29 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
 
         <PreviewCanvas address={address} empty={!exampleActive && !hasPreviewContent}
           revision={contentRevision(displayedContent)}>
-          {(exampleActive || hasPreviewContent) && <PortfolioTemplate content={displayedContent}
-            portrait={!exampleActive && portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" width={80} height={80} /> : undefined}
-            projectMedia={(id) => {
-              if (exampleActive) return undefined;
-              const project = projects?.find(item => item.id === id);
-              return project ? <DraftProjectMedia project={project} accessToken={accessToken} /> : undefined;
-            }} />}
+          {previewProject ? <ProjectPageFrame as="div" template={displayedContent.template}
+            projectName={previewProject.name?.trim() || 'Project'} portfolioName={draft.name?.trim() || subdomain}
+            back={<button type="button" className="project-bar-back-link" onClick={() => setPreviewProjectId(undefined)}>
+              <span aria-hidden="true">←</span> Back to portfolio</button>}
+            repositoryUrl={previewProject.repositoryUrl} status={{ text: 'Preview', tone: 'idle' }}>
+            {previewProject.hasVideo
+              ? <div className="demo-video demo-video--draft"><DraftProjectMedia project={previewProject} accessToken={accessToken} /></div>
+              : <DemoNotice icon="play" title="Your live demo runs here">
+                <p>After you publish, visitors who open this page see the running project in this space, with a progress bar while it starts.</p>
+                <p className="demo-notice-hint">Add a fallback demo video to the project. It plays here when the live demo can’t run.</p>
+              </DemoNotice>}
+          </ProjectPageFrame>
+            : (exampleActive || hasPreviewContent) && <PortfolioTemplate content={displayedContent}
+              portrait={!exampleActive && portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" width={80} height={80} /> : undefined}
+              projectMedia={(id) => {
+                if (exampleActive) return undefined;
+                const project = projects?.find(item => item.id === id);
+                return project && project.kind !== 'live' ? <DraftProjectMedia project={project} accessToken={accessToken} /> : undefined;
+              }}
+              projectAction={project => !exampleActive && previewSlugs.has(project.id) &&
+                <button type="button" className="public-demo-jump" onClick={() => setPreviewProjectId(project.id)}
+                  aria-label={`View live demo of ${project.name?.trim() || 'this project'}`}>
+                  View live demo<span aria-hidden="true"> →</span></button>} />}
         </PreviewCanvas>
       </div>
       </div>

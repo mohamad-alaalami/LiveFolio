@@ -92,11 +92,6 @@
 .bold-contact a { color: var(--bold-orange); font-family: "Bricolage Grotesque Variable", sans-serif; font-size: clamp(2rem, 6cqi, 3.5rem); font-weight: 800; letter-spacing: -.05em; }
 .public-portfolio > .portfolio-template--bold { padding: clamp(18px, 4cqi, 42px); border-radius: 12px; background: #141313; }
 body:has(.public-portfolio > .portfolio-template--bold) { background: #141313; }
-.public-portfolio:has(> .portfolio-template--bold) .public-live-demos { margin-top: 0; border-top: 1px solid #393635; border-radius: 0 0 12px 12px; background: #141313; color: white; }
-.public-portfolio:has(> .portfolio-template--bold) > .portfolio-template--bold:has(+ .public-live-demos) { border-radius: 12px 12px 0 0; }
-.public-portfolio:has(> .portfolio-template--bold) .public-live-demos > h2 { font-family: "Bricolage Grotesque Variable", sans-serif; font-size: clamp(2rem, 6cqi, 3.5rem); font-weight: 800; letter-spacing: -.05em; text-transform: uppercase; }
-.public-portfolio:has(> .portfolio-template--bold) .public-live-demo { border-color: #514b48; }
-.public-portfolio:has(> .portfolio-template--bold) .public-live-demos > p { color: #aaa5a2; }
 .lf-canvas-page:has(> .portfolio-template--bold) { padding: 0; background: #141313; }
 .lf-claim-template-preview:has(> .portfolio-template--bold) { background: #141313; }
 @container (max-width: 520px) {

@@ -1,0 +1,118 @@
+/* "View live demo" on the main page opens the project's own page. */
+.public-demo-jump { display: inline-flex; align-items: center; margin-top: 12px; padding: 0; border: 0; background: none; color: inherit; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* Live project page (ProjectPage.tsx): a slim bar on top, the project fills the rest. */
+.project-page {
+  --page-bg: #f4f1ec; --bar-bg: #fff; --bar-ink: var(--ink); --bar-muted: var(--muted); --bar-line: var(--line); --card-bg: #fff;
+  display: flex; flex-direction: column; height: 100dvh; background: var(--page-bg); color: var(--bar-ink);
+}
+.project-page[data-theme="dark"] { --page-bg: #141313; --bar-bg: #1d1b1a; --bar-ink: #f6f1ea; --bar-muted: #aaa5a2; --bar-line: #393635; --card-bg: #1d1b1a; }
+.project-page[data-theme="dark"] .button-primary { background: #f6f1ea; color: #141313; }
+.project-page[data-theme="dark"] .button-outline { border-color: #6b6460; color: #f6f1ea; }
+.project-page[data-theme="dark"] .button-outline:hover { background: #2a2726; }
+.project-page .button { gap: 8px; text-decoration: none; }
+.project-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px;
+  padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--bar-line); background: var(--bar-bg);
+}
+.project-bar-back { flex: none; }
+.project-bar-back-link, .project-bar-button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px;
+  border: 1px solid var(--bar-line); border-radius: 9px; background: transparent; color: inherit;
+  font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.project-bar-back-link:hover, .project-bar-button:hover { background: color-mix(in srgb, var(--bar-ink) 7%, transparent); }
+.project-bar-identity { display: grid; flex: 1 1 10rem; min-width: 0; line-height: 1.25; }
+.project-bar-identity strong, .project-bar-identity span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-bar-identity span { color: var(--bar-muted); font-size: .85rem; }
+.project-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.project-bar-status {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bar-ink) 8%, transparent); font-size: .8rem; font-weight: 700; white-space: nowrap;
+}
+.project-bar-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .55; }
+.project-bar-status[data-tone="live"] { background: #e5f5d0; color: #315620; }
+.project-bar-status[data-tone="live"]::before { background: #3c9a1f; opacity: 1; }
+.project-bar-status[data-tone="busy"]::before { opacity: 1; animation: project-pulse 1.2s ease-in-out infinite; }
+.project-bar-status[data-tone="video"] { background: #eee5f7; color: #50346d; }
+.project-bar-status[data-tone="off"] { background: #fbe5e7; color: #922d42; }
+.project-bar-error { padding: 8px 16px; background: #fbe5e7; color: #922d42; }
+.project-stage { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; background: var(--page-bg); }
+.project-stage > iframe { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; }
+.project-stage:fullscreen { background: #000; }
+.project-stage-exit {
+  position: absolute; z-index: 1; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
+  min-height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: rgb(20 19 19 / .82); color: #fff; font-weight: 700; cursor: pointer;
+}
+
+/* Starting: real steps from the runtime, and a bar that keeps moving between updates. */
+.launch-progress, .demo-notice { display: grid; place-items: center; flex: 1; min-height: 0; padding: clamp(16px, 4vw, 40px); overflow: auto; }
+.launch-progress-card, .demo-notice-card {
+  width: min(100%, 520px); padding: clamp(22px, 5vw, 40px); border: 1px solid var(--bar-line); border-radius: 18px;
+  background: var(--card-bg); box-shadow: 0 18px 40px -28px rgb(37 21 52 / .45);
+}
+.launch-progress-eyebrow { color: var(--accent); font-size: .78rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.project-page[data-theme="dark"] .launch-progress-eyebrow { color: #c9a8f0; }
+.launch-progress h1, .demo-notice h1 { margin-top: 6px; font-size: clamp(1.4rem, 3.5vw, 1.9rem); line-height: 1.15; overflow-wrap: anywhere; }
+.launch-progress-bar { height: 10px; margin-top: 22px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--bar-ink) 10%, transparent); }
+.launch-progress-bar > span {
+  position: relative; display: block; height: 100%; overflow: hidden; border-radius: inherit;
+  background: linear-gradient(90deg, #6e42a5, #c86dd7); transition: width .25s linear;
+}
+.launch-progress-bar > span::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .45), transparent); animation: launch-shimmer 1.6s ease-in-out infinite;
+}
+.launch-steps { display: grid; gap: 10px; margin: 20px 0 0; padding: 0; list-style: none; }
+.launch-steps li { display: flex; align-items: center; gap: 10px; color: var(--bar-muted); }
+.launch-steps li[data-state="current"] { color: var(--bar-ink); font-weight: 700; }
+.launch-steps li[data-state="done"] { color: var(--bar-ink); }
+.launch-step-mark {
+  display: inline-grid; flex: none; place-items: center; width: 24px; height: 24px;
+  border: 1.5px solid var(--bar-line); border-radius: 50%; font-size: .75rem; font-weight: 800;
+}
+[data-state="done"] > .launch-step-mark { border-color: #3c9a1f; background: #3c9a1f; color: #fff; }
+[data-state="current"] > .launch-step-mark { border-color: var(--accent); color: var(--accent); animation: launch-ring 1.6s ease-out infinite; }
+.launch-progress-note { margin-top: 18px; color: var(--bar-muted); font-size: .9rem; }
+.launch-progress-card > .button { margin-top: 18px; }
+
+/* When the demo can't run: what happened, what to try, where else to go. */
+.demo-notice-icon { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: #eee5f7; color: #50346d; }
+.demo-notice[data-tone="warning"] .demo-notice-icon { background: #fdf0dc; color: #8a5300; }
+.demo-notice h1 { margin-top: 16px; }
+.demo-notice-body { display: grid; gap: 10px; margin-top: 10px; color: var(--bar-muted); }
+.demo-notice-body p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.demo-notice-description { color: var(--bar-ink); }
+.demo-notice-hint { font-size: .88rem; }
+.demo-notice-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.demo-notice-more { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--bar-line); }
+.demo-notice-more h2 { color: var(--bar-muted); font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }
+.demo-notice-more ul { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
+.demo-notice-more a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; font-weight: 700; text-decoration: none; }
+.demo-notice-more a:hover { background: color-mix(in srgb, var(--bar-ink) 7%, transparent); }
+
+/* The uploaded demo video, in the same space as the live project. */
+.demo-video { display: flex; flex: 1; flex-direction: column; min-height: 0; background: #000; }
+.demo-video-note {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px;
+  border-bottom: 1px solid var(--bar-line); background: var(--bar-bg); color: var(--bar-ink);
+}
+.demo-video-note > span { flex: 1 1 14rem; }
+.demo-video-note .button { min-height: 36px; padding: 6px 14px; }
+.demo-video > video { flex: 1; width: 100%; min-height: 0; object-fit: contain; background: #000; }
+.demo-video--draft { display: grid; place-items: center; padding: 24px; background: var(--page-bg); }
+.demo-loading { display: flex; flex: 1; align-items: center; justify-content: center; gap: 10px; color: var(--bar-muted); }
+.demo-loading-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: project-pulse 1.2s ease-in-out infinite; }
+
+/* In the studio's preview frame the page is as tall as the frame, edge to edge. */
+.lf-studio[data-section] .lf-canvas-page:has(> .project-page) { width: 100%; max-width: none; margin: 0; padding: 0; border-radius: 0; background: none; }
+.lf-canvas-page > .project-page { height: auto; min-height: 520px; }
+
+@keyframes project-pulse { 50% { opacity: .25; } }
+@keyframes launch-shimmer { to { transform: translateX(100%); } }
+@keyframes launch-ring { from { box-shadow: 0 0 0 0 rgb(110 66 165 / .35); } to { box-shadow: 0 0 0 8px rgb(110 66 165 / 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .launch-progress-bar > span { transition: none; }
+  .launch-progress-bar > span::after, .project-bar-status::before, .demo-loading-dot, [data-state="current"] > .launch-step-mark { animation: none; }
+}
