@@ -91,6 +91,7 @@
 .bold-contact > span { color: var(--bold-muted); font-size: .85rem; }
 .bold-contact a { color: var(--bold-orange); font-family: "Bricolage Grotesque Variable", sans-serif; font-size: clamp(2rem, 6cqi, 3.5rem); font-weight: 800; letter-spacing: -.05em; }
 .public-portfolio > .portfolio-template--bold { padding: clamp(18px, 4cqi, 42px); border-radius: 12px; background: #141313; }
+html:has(.public-portfolio > .portfolio-template--bold),
 body:has(.public-portfolio > .portfolio-template--bold) { background: #141313; }
 .lf-canvas-page:has(> .portfolio-template--bold) { padding: 0; background: #141313; }
 .lf-claim-template-preview:has(> .portfolio-template--bold) { background: #141313; }

@@ -24,8 +24,17 @@ const markup = renderToStaticMarkup(createElement(App));
 
 test('public landing renders without an account or API response', () => {
   assert.match(markup, /Build a portfolio that brings your work to life/);
-  assert.match(markup, /Maya Chen/);
-  assert.match(markup, /Alex Rivera/);
+});
+
+test('the three example portfolios are videos the visitor can replay', () => {
+  for (const [person, label] of [['joe', 'Joe Haidar'], ['omar', 'Omar Khoury'], ['rami', 'Rami Saad']]) {
+    assert.match(markup, new RegExp(`<button type="button" class="lf-demo"[^>]*aria-label="Video: ${label}’s portfolio`));
+    assert.match(markup, new RegExp(`poster="/landing/${person}\\.jpg"`));
+    assert.match(markup, new RegExp(`<video src="/landing/${person}\.mp4"`));
+  }
+  // Muted and inline, or phones refuse to start it; it loads only when it comes into view.
+  assert.equal(markup.match(/<video src="[^"]+" muted="" playsinline="" preload="none"/gi)?.length, 3);
+  assert.doesNotMatch(markup, /Maya Chen|Alex Rivera/);
 });
 
 test('section links point to available targets', () => {
@@ -66,14 +75,15 @@ test('builder exposes every editor section and starts with an empty preview', as
 test('template choices show section placement and the selected layout', async () => {
   const { TemplateSection } = await vite.ssrLoadModule('/src/PortfolioBuilder.tsx');
   const { PortfolioTemplate } = await vite.ssrLoadModule('/src/PortfolioTemplate.tsx');
-  const choices = renderToStaticMarkup(createElement(TemplateSection, { selected: 'split', onSelect: () => {} }));
+  const choices = renderToStaticMarkup(createElement(TemplateSection, { selected: 'console', onSelect: () => {} }));
   for (const label of ['Identity', 'Projects', 'Experience', 'Education · Skills']) {
     assert.match(choices, new RegExp(label));
   }
-  assert.match(choices, /data-template="split" aria-pressed="true"/);
+  assert.match(choices, /data-template="console" aria-pressed="true"/);
+  assert.doesNotMatch(choices, /data-template="(classic|split|spotlight)"/);
   assert.match(renderToStaticMarkup(createElement(PortfolioTemplate, {
-    content: { template: 'split', name: 'Sam' },
-  })), /portfolio-template--split/);
+    content: { template: 'console', name: 'Sam' },
+  })), /class="tpl tpl-console"/);
   const boldChoices = renderToStaticMarkup(createElement(TemplateSection, { selected: 'bold', onSelect: () => {} }));
   assert.match(boldChoices, /data-template="bold" aria-pressed="true"/);
   const bold = renderToStaticMarkup(createElement(PortfolioTemplate, {
@@ -103,11 +113,12 @@ test('portfolio template renders all populated sections with text and media', as
       }],
     },
   }));
-  for (const label of ['About', 'Projects', 'Experience', 'Education', 'Skills']) {
+  assert.match(populated, /class="tpl tpl-index"/, 'a portfolio without a template shows Index');
+  for (const label of ['Selected work', 'Experience', 'Education', 'Skills']) {
     assert.match(populated, new RegExp(`<h4>${label}</h4>`));
   }
-  assert.ok(populated.indexOf('<h4>Projects</h4>') < populated.indexOf('<h4>Experience</h4>'));
-  for (const value of ['Sam Example', 'Software Engineer', 'Computer Science', 'Python', 'Orbit', 'orbit.mp4', 'portrait.png']) {
+  assert.ok(populated.indexOf('<h4>Selected work</h4>') < populated.indexOf('<h4>Experience</h4>'));
+  for (const value of ['Sam Example', 'Software Engineer', 'I build web apps.', 'Computer Science', 'Python', 'Orbit', 'orbit.mp4', 'portrait.png']) {
     assert.ok(populated.includes(value), value);
   }
   assert.doesNotMatch(populated, /orbit\.png/);
@@ -187,7 +198,7 @@ test('the published page links each live project to its own page and shows no de
   assert.equal(markup.match(/public-demo-jump/g)?.length, 2);
   assert.doesNotMatch(markup, /Live demos|<iframe|Launch/);
   assert.doesNotMatch(markup, /a\.mp4/, 'a live project video is its fallback, shown on its page');
-  assert.match(markup, /<video class="project-preview-image" src="\/published\/sam\/media\/b.mp4"/,
+  assert.match(markup, /<video src="\/published\/sam\/media\/b.mp4"/,
     'static published media addresses are shown');
   assert.equal(markup.match(/Add numbers/g)?.length, 1);
 });
@@ -286,8 +297,7 @@ test('the template list matches the templates the API accepts, and retired ones 
     const accepted = source.match(/template: Literal\[([^\]]+)\]/)[1].match(/"([a-z]+)"/g).map(value => value.slice(1, -1));
     assert.deepEqual([...accepted].sort(), templateChoices.map(choice => choice.id).sort(), file);
   }
-  assert.equal(templateId('spotlight'), 'classic');
-  assert.equal(templateId(undefined), 'classic');
+  for (const retired of ['spotlight', 'classic', 'split', undefined]) assert.equal(templateId(retired), 'index');
   assert.equal(templateId('console'), 'console');
   assert.equal(darkTemplate('console'), true);
   assert.equal(darkTemplate('index'), false);
@@ -322,6 +332,20 @@ test('each new template shows the owner, their work and the live demo action', a
     assert.doesNotMatch(markup, /fallback\.mp4/, `${template}: a live project's video stays on its page`);
     assert.doesNotMatch(markup, /javascript:/, template);
   }
+});
+
+test('every template ends with the Made with LiveFolio credit, and demo pages do not', async () => {
+  const { PortfolioTemplate } = await vite.ssrLoadModule('/src/PortfolioTemplate.tsx');
+  const { templateChoices } = await vite.ssrLoadModule('/src/templates.ts');
+  for (const { id } of templateChoices) {
+    for (const content of [{ ...richContent, template: id }, { template: id }]) {
+      const markup = renderToStaticMarkup(createElement(PortfolioTemplate, { content }));
+      assert.match(markup, /<footer class="lf-credit"><a href="https:\/\/livefolio.site\/\?ref=portfolio"><svg class="lf-brand-mark"[^]*?<span>Made with LiveFolio<\/span><\/a><\/footer><\/article>$/, id);
+      assert.equal(markup.match(/Made with LiveFolio/g).length, 1, id);
+    }
+  }
+  const page = await projectPage(live, { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.doesNotMatch(page, /Made with LiveFolio/);
 });
 
 test('the new templates look finished with very little content', async () => {

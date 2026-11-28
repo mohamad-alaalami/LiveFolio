@@ -2,6 +2,7 @@ import React, { type ReactNode } from 'react';
 import {
   mediaUrl, period, portfolioParts, projectVideo, webUrl, type PortfolioContent, type PortfolioProject,
 } from './portfolioContent';
+import { LiveFolioCredit } from './LiveFolioCredit';
 
 // The four layouts added in 2026-11: Index, Showcase, Console and Bento (styles in
 // design/templates.css). Each fills the width it is given, from a phone to a wide
@@ -120,6 +121,7 @@ export function IndexPortfolio({ content, portrait, projectMedia, projectAction 
     {email && <footer className="tpl-index-footer">
       <p>Have something in mind? <a href={`mailto:${encodeURIComponent(email)}`}>{email}</a></p>
     </footer>}
+    <LiveFolioCredit />
   </article>;
 }
 
@@ -184,6 +186,7 @@ export function ShowcasePortfolio({ content, portrait, projectMedia, projectActi
         </p>)}
       </section>}
     </div>}
+    <LiveFolioCredit />
   </article>;
 }
 
@@ -268,6 +271,7 @@ export function ConsolePortfolio({ content, portrait, projectMedia, projectActio
     {email && <footer className="tpl-console-footer">
       <p><span aria-hidden="true">$</span> echo "let’s talk" → <a href={`mailto:${encodeURIComponent(email)}`}>{email}</a></p>
     </footer>}
+    <LiveFolioCredit />
   </article>;
 }
 
@@ -357,5 +361,6 @@ export function BentoPortfolio({ content, portrait, projectMedia, projectAction 
       <h4 className="tpl-bento-label">Elsewhere</h4>
       {links.map(([label, url]) => <a key={label} href={url}>{label}<span aria-hidden="true">↗</span></a>)}
     </nav>}
+    <LiveFolioCredit />
   </article>;
 }

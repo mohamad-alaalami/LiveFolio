@@ -25,7 +25,7 @@ class CreatePortfolio(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     subdomain: Subdomain
-    template: Literal["classic", "split", "bold", "index", "showcase", "console", "bento"] = "classic"
+    template: Literal["index", "showcase", "console", "bento", "bold"] = "index"
 
 
 def portfolio_db():

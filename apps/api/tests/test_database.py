@@ -220,39 +220,60 @@ def test_migration_downgrade_and_upgrade(database):
         assert connection.exec_driver_sql("SELECT count(*) FROM portfolios").scalar_one() == 0
 
 
-def test_retiring_spotlight_moves_its_portfolios_to_classic(database):
+def test_retired_templates_move_to_their_replacements(database):
+    # 0010 moves Spotlight to Classic; 0011 then moves Classic and Split to Index.
     _, _, engine, config = database
     with engine.connect() as connection:
         config.attributes["connection"] = connection
         command.downgrade(config, "0009_refresh_published_types")
-        owner = connection.exec_driver_sql(
-            "INSERT INTO users (cognito_issuer, cognito_subject) "
-            "VALUES ('https://issuer.example.test/pool', 'spotlight-owner') RETURNING id").scalar_one()
-        portfolio = connection.exec_driver_sql("""
-            INSERT INTO portfolios (owner_id, subdomain, draft, published_1, active_slot, is_published)
-            VALUES (%(owner)s, 'spotlight-site', '{"template": "spotlight", "name": "Ada"}',
-                    '{"template": "spotlight", "name": "Ada"}', 1, true)
-            RETURNING id""", {"owner": owner}).scalar_one()
+        owners, portfolios = [], {}
+        for template in ("spotlight", "split"):
+            owner = connection.exec_driver_sql(
+                "INSERT INTO users (cognito_issuer, cognito_subject) "
+                "VALUES ('https://issuer.example.test/pool', %(subject)s) RETURNING id",
+                {"subject": f"{template}-owner"}).scalar_one()
+            owners.append(owner)
+            snapshot = f'{{"template": "{template}", "name": "Ada"}}'
+            portfolios[template] = connection.exec_driver_sql("""
+                INSERT INTO portfolios (owner_id, subdomain, draft, published_1, active_slot, is_published)
+                VALUES (%(owner)s, %(subdomain)s, %(snapshot)s, %(snapshot)s, 1, true)
+                RETURNING id""", {"owner": owner, "subdomain": f"{template}-site", "snapshot": snapshot}).scalar_one()
         connection.exec_driver_sql("""
             INSERT INTO publish_jobs (portfolio_id, action, state, snapshot)
-            VALUES (%(portfolio)s, 'publish', 'PENDING', '{"template": "spotlight"}')""", {"portfolio": portfolio})
+            VALUES (%(portfolio)s, 'publish', 'PENDING', '{"template": "spotlight"}')""",
+            {"portfolio": portfolios["spotlight"]})
         connection.commit()
-        try:
-            command.upgrade(config, "head")
+
+        def templates(portfolio):
             draft, published = connection.exec_driver_sql(
                 "SELECT draft, published_1 FROM portfolios WHERE id = %(id)s", {"id": portfolio}).one()
-            assert draft == {"template": "classic", "name": "Ada"}
-            assert published == {"template": "classic", "name": "Ada"}
-            jobs = connection.exec_driver_sql(
-                "SELECT action, snapshot FROM publish_jobs WHERE portfolio_id = %(id)s ORDER BY action",
-                {"id": portfolio}).all()
-            assert [(action, (snapshot or {}).get("template")) for action, snapshot in jobs] == [
-                ("publish", "classic"), ("sync", None)]
+            assert draft["name"] == published["name"] == "Ada"
+            return draft["template"], published["template"]
+
+        try:
+            command.upgrade(config, "0010_retire_spotlight")
+            assert templates(portfolios["spotlight"]) == ("classic", "classic")
+            assert templates(portfolios["split"]) == ("split", "split")
+            connection.commit()
+            command.upgrade(config, "head")
+            for portfolio in portfolios.values():
+                assert templates(portfolio) == ("index", "index")
+                actions = connection.exec_driver_sql(
+                    "SELECT action FROM publish_jobs WHERE portfolio_id = %(id)s AND state = 'PENDING'",
+                    {"id": portfolio}).scalars().all()
+                assert "sync" in actions
+            pending = connection.exec_driver_sql(
+                "SELECT snapshot->>'template' FROM publish_jobs WHERE portfolio_id = %(id)s AND action = 'publish'",
+                {"id": portfolios["spotlight"]}).scalar_one()
+            assert pending == "index"
         finally:
             connection.rollback()
-            connection.exec_driver_sql("DELETE FROM portfolios WHERE id = %(id)s", {"id": portfolio})
-            connection.exec_driver_sql("DELETE FROM users WHERE id = %(id)s", {"id": owner})
+            for portfolio in portfolios.values():
+                connection.exec_driver_sql("DELETE FROM portfolios WHERE id = %(id)s", {"id": portfolio})
+            for owner in owners:
+                connection.exec_driver_sql("DELETE FROM users WHERE id = %(id)s", {"id": owner})
             connection.commit()
+            command.upgrade(config, "head")
 
 
 def test_two_slot_sequence_keeps_only_current_and_previous(db):
@@ -648,7 +669,7 @@ def test_publication_copies_only_saved_data_and_preserves_reservation(database, 
         assert client.get(public).status_code == 404
         assert client.post("/api/portfolio", headers=other, json={"subdomain": "publish-owner"}).status_code == 409
         publish_now(client, owner, dsn)
-        assert client.get(public).json() == {"name": "New draft", "template": "classic", "projects": []}
+        assert client.get(public).json() == {"name": "New draft", "template": "index", "projects": []}
         with psycopg.connect(dsn) as conn:
             conn.execute("UPDATE portfolios SET is_disabled = true WHERE subdomain = 'publish-owner'")
         assert client.get(public).status_code == 404

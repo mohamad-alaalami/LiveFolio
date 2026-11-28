@@ -77,85 +77,38 @@
   font-family: var(--lf-font-code);
   font-size: 11.5px;
 }
-.lf-hs-page { padding: clamp(18px, 2.4vw, 30px); display: grid; gap: var(--lf-s-4); }
-.lf-hs-profile, .lf-example-profile { display: flex; align-items: center; gap: var(--lf-s-3); }
-.lf-hs-profile > span:last-child, .lf-example-profile > span:last-child { display: grid; }
-.lf-hs-profile strong, .lf-example-profile strong {
-  font-family: var(--lf-font-display);
-  font-stretch: 88%;
-  font-size: var(--lf-t-21);
-  font-weight: 700;
-  letter-spacing: -.02em;
-  line-height: 1.1;
+/* A filmed portfolio (public/landing): plays once, the whole box replays it. */
+.lf-demo {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 0;
+  background: var(--lf-studio);
+  cursor: pointer;
 }
-.lf-hs-profile span span, .lf-example-profile span span { color: var(--lf-text-3); font-size: var(--lf-t-13); }
-.lf-hs-avatar, .lf-example-avatar {
+.lf-demo video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lf-demo:focus-visible { outline: 3px solid #6e42a5; outline-offset: -3px; }
+.lf-demo-replay {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
   display: grid;
   place-items: center;
-  width: 46px;
-  height: 46px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: #e7d9fa;
-  color: #4b2c6d;
-  font-weight: 750;
-  font-size: var(--lf-t-14);
-}
-.lf-hs-about { color: var(--lf-text-2); }
-.lf-hs-project { overflow: hidden; border: 1px solid var(--lf-line); border-radius: var(--lf-r-card); }
-.lf-hs-art, .lf-example-art {
-  position: relative;
-  height: clamp(128px, 14vw, 196px);
-  overflow: hidden;
-  background: radial-gradient(ellipse at 55% 70%, #6e4798, #28163d 76%);
-}
-.lf-hs-running {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px 5px 8px;
-  border-radius: var(--lf-r-pill);
-  background: rgb(20 10 30 / .55);
+  background: rgb(20 10 30 / .72);
   color: #fff;
-  font-size: var(--lf-t-12);
-  font-weight: 650;
-  backdrop-filter: blur(6px);
-  animation: lf-rise 400ms var(--lf-ease) 2000ms both;
+  box-shadow: 0 4px 14px rgb(0 0 0 / .25);
+  opacity: 0;
+  transition: opacity 200ms var(--lf-ease);
 }
-.lf-hs-project-copy {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--lf-s-3);
-  padding: var(--lf-s-3) var(--lf-s-4);
-}
-.lf-hs-project-copy > span:first-child { display: grid; }
-.lf-hs-project-copy strong { font-weight: 700; }
-.lf-hs-project-copy span span { color: var(--lf-text-3); font-size: var(--lf-t-13); }
-.lf-hs-launch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--lf-ink);
-  color: #fff;
-  font-weight: 650;
-  font-size: var(--lf-t-13);
-}
-
-.lf-orbit { position: absolute; inset: 0; }
-.lf-orbit-ring, .lf-orbit-core { position: absolute; top: 50%; left: 50%; translate: -50% -50%; }
-.lf-orbit-ring { width: 62%; height: 45%; border: 1px solid #e8c9ffb5; border-radius: 50%; }
-.lf-orbit-ring--a { rotate: -22deg; }
-.lf-orbit-ring--b { rotate: 20deg; }
-.lf-orbit-core { width: 58px; height: 58px; border-radius: 50%; background: linear-gradient(145deg, #f6d5ff, #9260cd 65%, #513679); }
-.lf-hs-art .lf-orbit-ring--a { animation: lf-orbit-settle-a 1400ms var(--lf-ease) 1600ms both; }
-.lf-hs-art .lf-orbit-ring--b { animation: lf-orbit-settle-b 1400ms var(--lf-ease) 1600ms both; }
-@keyframes lf-orbit-settle-a { from { rotate: -60deg; opacity: .3; } to { rotate: -22deg; opacity: 1; } }
-@keyframes lf-orbit-settle-b { from { rotate: 70deg; opacity: .3; } to { rotate: 20deg; opacity: 1; } }
+.lf-demo[data-state="waiting"] .lf-demo-replay,
+.lf-demo[data-state="ended"] .lf-demo-replay,
+.lf-demo:hover .lf-demo-replay,
+.lf-demo:focus-visible .lf-demo-replay { opacity: 1; }
 
 .lf-hs-pipeline {
   position: absolute;
@@ -311,54 +264,7 @@
   background: var(--lf-paper);
   box-shadow: var(--lf-shadow-object);
 }
-.lf-example-page { display: grid; gap: var(--lf-s-4); padding: clamp(18px, 2.6vw, 32px); }
-.lf-example-summary { color: var(--lf-text-2); }
-.lf-example-project { overflow: hidden; border: 1px solid var(--lf-line); border-radius: var(--lf-r-card); }
-.lf-example-project-copy { display: grid; gap: 6px; padding: var(--lf-s-4); }
-.lf-example-project-copy > p:nth-child(2) { color: var(--lf-text-2); font-size: var(--lf-t-14); }
-.lf-example-project-title { display: flex; align-items: center; justify-content: space-between; gap: var(--lf-s-3); }
-.lf-example-project-title strong { font-weight: 700; font-size: var(--lf-t-16); }
-.lf-example-stack { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.lf-example-stack li {
-  padding: 3px 10px;
-  border-radius: var(--lf-r-pill);
-  background: var(--lf-studio);
-  color: var(--lf-text-2);
-  font-size: var(--lf-t-12);
-  font-weight: 600;
-}
 .lf-example figcaption { margin-top: var(--lf-s-4); max-width: 44ch; color: var(--lf-text-2); font-size: var(--lf-t-14); }
-.lf-example[data-theme="mint"] .lf-example-art { background: radial-gradient(ellipse at 55% 70%, #458c78, #142f2c 76%); }
-.lf-example[data-theme="mint"] .lf-orbit-core,
-.lf-example[data-theme="mint"] .lf-example-avatar { background: #c5edde; color: #1f4b40; }
-.lf-example[data-theme="mint"] .lf-orbit-ring { border-color: #d2fdeb; }
-
-/* Fieldnote: a contour map with an observation pin. */
-.lf-contour { position: absolute; inset: 0; }
-.lf-contour i {
-  position: absolute;
-  top: 50%;
-  left: 42%;
-  translate: -50% -50%;
-  border: 1px solid rgb(210 253 235 / .42);
-  border-radius: 58% 42% 52% 48% / 46% 58% 42% 54%;
-}
-.lf-contour i:nth-child(1) { width: 26%; height: 30%; }
-.lf-contour i:nth-child(2) { width: 46%; height: 52%; rotate: 8deg; }
-.lf-contour i:nth-child(3) { width: 68%; height: 76%; rotate: -6deg; }
-.lf-contour i:nth-child(4) { width: 92%; height: 104%; rotate: 4deg; border-color: rgb(210 253 235 / .22); }
-.lf-contour-pin {
-  position: absolute;
-  top: 38%;
-  left: 62%;
-  width: 18px;
-  height: 18px;
-  border-radius: 50% 50% 50% 0;
-  rotate: -45deg;
-  background: #c5edde;
-  box-shadow: 0 0 0 6px rgb(197 237 222 / .25);
-}
-
 .lf-landing > .lf-closing {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -350,6 +350,25 @@ body:has(.public-portfolio > .tpl-bento) { background: #ecebe7; }
   .tpl-bento > * { grid-column: 1 / -1 !important; }
 }
 
+/* -------------------------------------------- "Made with LiveFolio" credit */
+/* LiveFolioCredit.tsx: the same small line at the end of every template, in its colours. */
+
+.lf-credit { display: flex; justify-content: center; padding: 4px 16px 20px; }
+.lf-credit a {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 10px;
+  border: 1px solid transparent; border-radius: 999px; font-size: .8rem; font-weight: 600; text-decoration: none;
+}
+.lf-credit a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.lf-credit .lf-brand-mark { flex: none; }
+.tpl-index > .lf-credit, .tpl-console > .lf-credit { margin-top: calc(-1 * clamp(20px, 4cqi, 48px)); }
+.tpl-index .lf-credit a { color: var(--ix-muted); }
+.tpl-showcase .lf-credit a { background: var(--sc-card); color: var(--sc-muted); }
+.tpl-console .lf-credit a { color: var(--cn-muted); font-family: var(--cn-mono); font-weight: 500; text-transform: lowercase; }
+.tpl-console .lf-credit a:hover { color: var(--cn-accent); }
+.tpl-bento > .lf-credit { grid-column: 1 / -1; }
+.tpl-bento .lf-credit a { background: var(--bn-tile); color: var(--bn-muted); }
+.portfolio-template--bold .lf-credit a { border-color: #393635; background: #22201f; color: #c0bbb8; }
+
 @media (prefers-reduced-motion: reduce) {
   .tpl-console .tpl-console-cursor { animation: none; }
 }

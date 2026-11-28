@@ -1,30 +1,11 @@
 import React, { type ReactNode } from 'react';
 
-import { mediaUrl, webUrl, type Detail, type PortfolioContent } from './portfolioContent';
+import { mediaUrl, webUrl, type PortfolioContent } from './portfolioContent';
 import { BentoPortfolio, ConsolePortfolio, IndexPortfolio, ShowcasePortfolio } from './templateLayouts';
 import { templateId } from './templates';
+import { LiveFolioCredit } from './LiveFolioCredit';
 
 export { mediaUrl, webUrl, type PortfolioContent } from './portfolioContent';
-
-function Timeline({ title, entries = [] }: { title: string; entries?: Detail[] }) {
-  const visible = entries.filter(entry => entry.name?.trim());
-  if (!visible.length) return null;
-  return (
-    <section className="portfolio-section">
-      <h4>{title}</h4>
-      <ul className="portfolio-timeline">
-        {visible.map((entry, index) => (
-          <li key={index}>
-            <strong>{entry.name}</strong>
-            {entry.organization?.trim() && <span> · {entry.organization}</span>}
-            {entry.start && <p className="portfolio-dates">{entry.start}{entry.end ? ` – ${entry.end}` : ''}</p>}
-            {entry.description?.trim() && <p>{entry.description}</p>}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
 
 function BoldPortfolio({ content, portrait, projectMedia, projectAction }: {
   content: PortfolioContent;
@@ -115,6 +96,7 @@ function BoldPortfolio({ content, portrait, projectMedia, projectAction }: {
     </section>}
     {content.email?.trim() && <footer className="bold-contact"><span>Have something in mind?</span>
       <a href={`mailto:${encodeURIComponent(content.email.trim())}`}>Let’s talk ↗</a></footer>}
+    <LiveFolioCredit />
   </article>;
 }
 
@@ -124,60 +106,7 @@ export function PortfolioTemplate({ content, portrait, projectMedia, projectActi
   projectMedia?: (id: string) => ReactNode;
   projectAction?: (project: NonNullable<PortfolioContent["projects"]>[number]) => ReactNode;
 }) {
-  const template = templateId(content.template);
-  const Layout = { bold: BoldPortfolio, index: IndexPortfolio, showcase: ShowcasePortfolio,
-    console: ConsolePortfolio, bento: BentoPortfolio }[template as string];
-  if (Layout) return <Layout content={content} portrait={portrait} projectMedia={projectMedia} projectAction={projectAction} />;
-  const name = content.name?.trim();
-  const email = content.email?.trim();
-  const portraitUrl = mediaUrl(content.portraitUrl);
-  const links = [
-    ['GitHub', webUrl(content.github)], ['LinkedIn', webUrl(content.linkedin)],
-  ];
-  const skills = content.skills?.filter(entry => entry.name?.trim()) ?? [];
-  const projects = content.projects?.filter(project => project.name?.trim()) ?? [];
-
-  return (
-    <article className={`portfolio-template portfolio-template--${template === 'split' ? 'split' : 'classic'}`}>
-      <header className="portfolio-template-header">
-        {portrait ?? (portraitUrl && <img className="builder-portrait" src={portraitUrl} alt="" />)}
-        <h3>{name || 'Developer portfolio'}</h3>
-        {content.title?.trim() && <p className="portfolio-title">{content.title}</p>}
-        {(email || links.some(([, url]) => url)) && (
-          <ul className="builder-contact" aria-label="Contact links">
-            {email && <li><a href={`mailto:${encodeURIComponent(email)}`}>{email}</a></li>}
-            {links.map(([label, url]) => url && <li key={label}><a href={url}>{label}</a></li>)}
-          </ul>
-        )}
-      </header>
-      {content.about?.trim() && <section className="portfolio-section"><h4>About</h4><p>{content.about}</p></section>}
-      {projects.length > 0 && (
-        <section className="portfolio-section portfolio-project-section">
-          <h4>Projects</h4>
-          <ul className="portfolio-projects">
-            {projects.map(project => {
-              const repo = webUrl(project.repositoryUrl);
-              const video = project.kind === 'live' ? undefined : mediaUrl(project.videoUrl);
-              return <li key={project.id}>
-                <h5>{project.name}</h5>
-                {project.description?.trim() && <p>{project.description}</p>}
-                {repo && <a href={repo}>Repository</a>}
-                {video && <video className="project-preview-image" src={video} controls playsInline preload="none" aria-label={`Demo of ${project.name}`} />}
-                {projectMedia?.(project.id)}
-                {projectAction?.(project)}
-              </li>;
-            })}
-          </ul>
-        </section>
-      )}
-      <Timeline title="Experience" entries={content.experience} />
-      <Timeline title="Education" entries={content.education} />
-      {skills.length > 0 && (
-        <section className="portfolio-section">
-          <h4>Skills</h4>
-          <ul className="portfolio-skills">{skills.map((skill, index) => <li key={index}>{skill.name}</li>)}</ul>
-        </section>
-      )}
-    </article>
-  );
+  const Layout = { index: IndexPortfolio, showcase: ShowcasePortfolio, console: ConsolePortfolio,
+    bento: BentoPortfolio, bold: BoldPortfolio }[templateId(content.template)];
+  return <Layout content={content} portrait={portrait} projectMedia={projectMedia} projectAction={projectAction} />;
 }

@@ -58,12 +58,12 @@ export function Icon({ name, size = 16, className }: { name: IconName; size?: nu
 }
 
 export function BrandMark({ size = 28 }: { size?: number }) {
-  // A folio sheet with a live signal: the product in one glyph.
+  // A folio page with a heartbeat across it: a portfolio that is live. Same drawing as public/favicon.svg.
   return (
     <svg className="lf-brand-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" rx="9" fill="#251534" />
-      <path d="M10.5 9.5h11.25L19 22.5H7.75z" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
-      <circle cx="23.5" cy="9" r="3.25" fill="#d8f35d" />
+      <rect width="32" height="32" rx="9" fill="#d8f35d" />
+      <rect x="8.5" y="7" width="15" height="18" rx="2.5" fill="#251534" />
+      <path d="M8.5 16.5h3.3l2.1-4.6 3.5 8.2 2.1-3.6h4" fill="none" stroke="#d8f35d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

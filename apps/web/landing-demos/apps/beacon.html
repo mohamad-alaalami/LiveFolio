@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beacon</title>
+<!-- Omar Khoury's sample live project, only used to film the landing page video. -->
+<style>
+  :root { --bg: #0f1419; --panel: #161d24; --line: #24303b; --text: #e6edf3; --muted: #8b98a5; --ok: #3fb950; --bad: #f85149; --warn: #d29922; --accent: #58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 "Geist Variable", "DM Sans Variable", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--line); }
+  .mark { width: 12px; height: 12px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgb(63 185 80 / .2); }
+  h1 { margin: 0; font-size: 16px; }
+  header small { color: var(--muted); font-family: "Geist Mono Variable", ui-monospace, monospace; }
+  .grow { flex: 1; }
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 7px; padding: 6px 12px; font: 600 13px inherit; cursor: pointer; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 18px 24px 6px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .tile span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+  .tile strong { display: block; margin-top: 4px; font: 700 26px "Geist Mono Variable", ui-monospace, monospace; transition: color .3s; }
+  table { width: calc(100% - 48px); margin: 14px 24px; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  tr:last-child td { border-bottom: 0; }
+  td code { font-family: "Geist Mono Variable", ui-monospace, monospace; font-size: 13px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 99px; font: 600 12px "Geist Mono Variable", ui-monospace, monospace; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pill.ok { color: var(--ok); background: rgb(63 185 80 / .12); } .pill.bad { color: var(--bad); background: rgb(248 81 73 / .12); } .pill.wait { color: var(--warn); background: rgb(210 153 34 / .12); }
+  .ms { font-family: "Geist Mono Variable", ui-monospace, monospace; }
+  .spark { display: flex; align-items: flex-end; gap: 2px; height: 22px; }
+  .spark i { width: 4px; border-radius: 1px; background: #2f6fb8; }
+  .spark i.bad { background: var(--bad); }
+  tr.failing { background: rgb(248 81 73 / .06); }
+</style>
+</head>
+<body>
+<header><span class="mark"></span><h1>Beacon</h1><small>6 checks · every 60 s</small><span class="grow"></span><button class="btn">+ Add check</button></header>
+<div class="tiles">
+  <div class="tile"><span>Uptime (30 days)</span><strong id="uptime">99.94%</strong></div>
+  <div class="tile"><span>Average latency</span><strong id="avg">182 ms</strong></div>
+  <div class="tile"><span>Open incidents</span><strong id="incidents" style="color:var(--bad)">1</strong></div>
+</div>
+<table>
+  <thead><tr><th>Endpoint</th><th>Status</th><th>Latency</th><th>Last hour</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+  const checks = [
+    ['GET /v1/accounts', 200, 124], ['POST /v1/payments', 503, 0], ['GET /v1/invoices', 200, 211],
+    ['GET /health', 200, 38], ['POST /v1/webhooks', 200, 176], ['GET /v1/reports', 200, 342],
+  ].map(([path, status, ms], index) => ({ path, status, ms, index, waiting: false }));
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const rows = document.getElementById('rows');
+  function spark(check) {
+    return Array.from({ length: 18 }, (_, i) => {
+      const bad = check.status !== 200 && i > 13;
+      return `<i class="${bad ? 'bad' : ''}" style="height:${bad ? 22 : 6 + Math.round(random() * 14)}px"></i>`;
+    }).join('');
+  }
+  function render() {
+    rows.innerHTML = '';
+    for (const check of checks) {
+      const row = document.createElement('tr');
+      if (check.status !== 200 && !check.waiting) row.className = 'failing';
+      const pill = check.waiting ? '<span class="pill wait">checking…</span>'
+        : `<span class="pill ${check.status === 200 ? 'ok' : 'bad'}">${check.status} ${check.status === 200 ? 'OK' : 'Unavailable'}</span>`;
+      row.innerHTML = `<td><code></code></td><td>${pill}</td><td class="ms">${check.status === 200 && !check.waiting ? check.ms + ' ms' : '—'}</td>
+        <td><span class="spark">${spark(check)}</span></td><td><button class="btn" data-run="${check.index}">Run check</button></td>`;
+      row.querySelector('code').textContent = check.path;
+      row.querySelector('button').addEventListener('click', () => run(check));
+      rows.append(row);
+    }
+    const healthy = checks.filter(check => check.status === 200);
+    document.getElementById('avg').textContent = Math.round(healthy.reduce((sum, check) => sum + check.ms, 0) / healthy.length) + ' ms';
+  }
+  function run(check) {
+    check.waiting = true; render();
+    setTimeout(() => {
+      check.waiting = false; check.status = 200; check.ms = 214; render();
+      const incidents = document.getElementById('incidents');
+      incidents.textContent = '0'; incidents.style.color = 'var(--ok)';
+      document.getElementById('uptime').textContent = '99.95%';
+      document.querySelector('.mark').style.background = 'var(--ok)';
+    }, 1300);
+  }
+  render();
+  // Latency moves a little on its own, like a dashboard that is really polling.
+  setInterval(() => {
+    for (const check of checks) if (check.status === 200 && !check.waiting) check.ms = Math.max(20, check.ms + Math.round((random() - .5) * 24));
+    document.querySelectorAll('td.ms').forEach((cell, index) => {
+      const check = checks[index];
+      if (check.status === 200 && !check.waiting) cell.textContent = check.ms + ' ms';
+    });
+  }, 700);
+</script>
+</body>
+</html>

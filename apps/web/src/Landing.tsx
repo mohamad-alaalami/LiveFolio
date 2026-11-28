@@ -9,33 +9,17 @@ import { studioHeaderSlotId } from './studio/sections';
 
 const domain = import.meta.env.VITE_PORTFOLIO_DOMAIN || 'livefolio.site';
 
+// The landing page videos (public/landing/<id>.*), filmed by landing-demos/record.mjs from
+// the real templates. Each plays once when it comes into view; pressing the box replays it.
+const demos = {
+  joe: 'Joe Haidar’s portfolio in the Bold template. A visitor opens his live project Taskline, launches it, and adds a task.',
+  omar: 'Omar Khoury’s portfolio in the Console template. A visitor opens his live project Beacon, launches it, and reruns a failing check.',
+  rami: 'Rami Saad’s portfolio in the Showcase template, with the demo video of his project Hue playing.',
+} as const;
+
 const examples = [
-  {
-    id: 'maya',
-    name: 'Maya Chen',
-    initials: 'MC',
-    role: 'Full-stack developer',
-    summary: 'I build tools that make complex work feel simple.',
-    project: 'Orbit',
-    detail: 'A shared workspace for planning and tracking product releases.',
-    stack: ['React', 'FastAPI', 'PostgreSQL'],
-    live: true,
-    theme: 'plum',
-    caption: 'Maya leads with a live project visitors can launch from the page.',
-  },
-  {
-    id: 'alex',
-    name: 'Alex Rivera',
-    initials: 'AR',
-    role: 'Creative developer',
-    summary: 'I build simple interfaces for exploring data.',
-    project: 'Fieldnote',
-    detail: 'A visual notebook for collecting and mapping field observations.',
-    stack: ['TypeScript', 'Python', 'MapLibre'],
-    live: false,
-    theme: 'mint',
-    caption: 'Alex opens with a visual project and a demo video.',
-  },
+  { id: 'omar', caption: 'Omar leads with a live project. Visitors launch Beacon and use it right on the page.' },
+  { id: 'rami', caption: 'Rami’s projects aren’t live, so he shows them with demo videos.' },
 ] as const;
 
 const steps = [
@@ -56,49 +40,61 @@ const steps = [
   },
 ];
 
-function OrbitArt() {
+function DemoVideo({ id, onPlay }: { id: keyof typeof demos; onPlay?: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [state, setState] = useState<'waiting' | 'playing' | 'ended'>('waiting');
+
+  function play() {
+    const element = video.current;
+    if (!element) return;
+    element.currentTime = 0;
+    setState('playing');
+    onPlay?.();
+    void element.play().catch(() => setState('ended'));
+  }
+
+  // Starts once, when at least half of it is on screen. With reduced motion it waits for a press.
+  useEffect(() => {
+    const element = video.current;
+    if (!element || typeof IntersectionObserver === 'undefined'
+      || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      play();
+    }, { threshold: .5 });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <span className="lf-orbit" aria-hidden="true">
-      <span className="lf-orbit-ring lf-orbit-ring--a" />
-      <span className="lf-orbit-ring lf-orbit-ring--b" />
-      <span className="lf-orbit-core" />
-    </span>
+    <button type="button" className="lf-demo" data-state={state} onClick={play}
+      aria-label={`Video: ${demos[id]} Press to play it${state === 'waiting' ? '' : ' again'}.`}>
+      <video ref={video} src={`/landing/${id}.mp4`} muted playsInline preload="none" poster={`/landing/${id}.jpg`}
+        onEnded={() => setState('ended')} aria-hidden="true" tabIndex={-1} />
+      <span className="lf-demo-replay" aria-hidden="true"><Icon name={state === 'ended' ? 'retry' : 'play'} size={16} /></span>
+    </button>
   );
 }
 
 function HeroStudio() {
+  // The build cards replay with the video, so the story starts over each time.
+  const [run, setRun] = useState(0);
   return (
-    <div className="lf-hero-stage" role="img"
-      aria-label="A LiveFolio portfolio in the studio: a live project finishes building and starts running.">
+    <div className="lf-hero-stage">
       <div className="lf-hs-window">
-        <div className="lf-hs-bar"><Icon name="lock" size={11} /><span>maya.{domain}</span></div>
-        <div className="lf-hs-page">
-          <div className="lf-hs-profile">
-            <span className="lf-hs-avatar">MC</span>
-            <span><strong>Maya Chen</strong><span>Full-stack developer</span></span>
-          </div>
-          <p className="lf-hs-about">I build tools that make complex work feel simple.</p>
-          <div className="lf-hs-project">
-            <div className="lf-hs-art">
-              <OrbitArt />
-              <span className="lf-hs-running"><span className="lf-signal-dot" data-active="true" />Running</span>
-            </div>
-            <div className="lf-hs-project-copy">
-              <span><strong>Orbit</strong><span>Release planning for product teams</span></span>
-              <span className="lf-hs-launch"><Icon name="play" size={11} />Launch</span>
-            </div>
-          </div>
-        </div>
+        <div className="lf-hs-bar" aria-hidden="true"><Icon name="lock" size={11} /><span>joe.{domain}</span></div>
+        <DemoVideo id="joe" onPlay={() => setRun(value => value + 1)} />
       </div>
-      <div className="lf-hs-pipeline">
+      <div key={`build-${run}`} className="lf-hs-pipeline" aria-hidden="true">
         <p className="lf-hs-pipeline-title"><Icon name="container" size={14} />Live build</p>
         <ol>
           {['Queue', 'Validate', 'Build', 'Ready'].map(step => <li key={step}><span /><em>{step}</em></li>)}
         </ol>
       </div>
-      <div className="lf-hs-guide">
+      <div key={`guide-${run}`} className="lf-hs-guide" aria-hidden="true">
         <p className="lf-hs-guide-title"><span className="lf-signal-dot" />Next steps</p>
-        <p>Add a demo video to Orbit</p>
+        <p>Add a demo video to Menu Board</p>
       </div>
     </div>
   );
@@ -106,33 +102,10 @@ function HeroStudio() {
 
 function ExamplePortfolio({ example }: { example: typeof examples[number] }) {
   return (
-    <figure className="lf-example" data-theme={example.theme}>
+    <figure className="lf-example">
       <div className="lf-example-window">
-        <div className="lf-example-bar"><Icon name="lock" size={11} /><span>{example.id}.{domain}</span></div>
-        <div className="lf-example-page">
-          <div className="lf-example-profile">
-            <span className="lf-example-avatar" aria-hidden="true">{example.initials}</span>
-            <span><strong>{example.name}</strong><span>{example.role}</span></span>
-          </div>
-          <p className="lf-example-summary">{example.summary}</p>
-          <div className="lf-example-project">
-            <div className="lf-example-art">{example.theme === 'mint'
-              ? <span className="lf-contour" aria-hidden="true"><i /><i /><i /><i /><span className="lf-contour-pin" /></span>
-              : <OrbitArt />}</div>
-            <div className="lf-example-project-copy">
-              <p className="lf-example-project-title">
-                <strong>{example.project}</strong>
-                {example.live
-                  ? <span className="lf-badge" data-tone="signal"><Icon name="play" size={10} />Launch</span>
-                  : <span className="lf-badge"><Icon name="video" size={12} />Demo</span>}
-              </p>
-              <p>{example.detail}</p>
-              <ul className="lf-example-stack" aria-label="Built with">
-                {example.stack.map(item => <li key={item}>{item}</li>)}
-              </ul>
-            </div>
-          </div>
-        </div>
+        <div className="lf-example-bar" aria-hidden="true"><Icon name="lock" size={11} /><span>{example.id}.{domain}</span></div>
+        <DemoVideo id={example.id} />
       </div>
       <figcaption>{example.caption}</figcaption>
     </figure>

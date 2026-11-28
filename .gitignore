@@ -19,3 +19,6 @@ backend.hcl
 tfplan
 plan.json
 crash.log
+
+# Landing video recording scratch files
+apps/web/landing-demos/out/

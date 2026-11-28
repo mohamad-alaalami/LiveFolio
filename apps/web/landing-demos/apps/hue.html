@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hue</title>
+<!-- Rami Saad's sample project (not live). Filmed with no pointer: with ?play the palettes
+     change on their own, which becomes the demo video shown in his portfolio. -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; background: #faf8f5; color: #1c1b1a; font: 15px/1.4 "Manrope Variable", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 12px; padding: 18px 28px; }
+  h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+  header small { color: #77716a; }
+  .grow { flex: 1; }
+  .generate { border: 0; border-radius: 10px; padding: 10px 18px; background: #1c1b1a; color: #fff; font: 700 14px inherit; transition: transform .15s; }
+  .generate[data-press] { transform: scale(.94); }
+  .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 0 28px; }
+  .swatch { border-radius: 14px; display: flex; flex-direction: column; justify-content: flex-end; padding: 14px; transition: background-color .6s ease, color .6s ease; }
+  .swatch code { font: 700 15px "JetBrains Mono Variable", ui-monospace, monospace; }
+  .swatch span { font-size: 12px; opacity: .75; }
+  .preview { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; padding: 18px 28px 26px; }
+  .card { border-radius: 14px; padding: 22px; transition: background-color .6s ease, color .6s ease; }
+  .card h2 { margin: 0 0 6px; font-size: 22px; }
+  .card p { margin: 0 0 14px; opacity: .85; }
+  .card b { display: inline-block; padding: 8px 14px; border-radius: 8px; transition: background-color .6s ease, color .6s ease; }
+  .checks { background: #fff; border: 1px solid #ebe6df; border-radius: 14px; padding: 18px; display: grid; gap: 10px; align-content: start; }
+  .checks h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #77716a; }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+  .badge { padding: 2px 10px; border-radius: 99px; background: #e3f5ec; color: #1f7a52; font: 700 12px "JetBrains Mono Variable", ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header><h1>Hue</h1><small>Readable palettes, every time</small><span class="grow"></span><button class="generate">Generate</button></header>
+<div class="swatches" id="swatches"></div>
+<div class="preview">
+  <div class="card" id="card"><h2>Spring workshop</h2><p>Three evenings of hands-on design sessions, open to everyone.</p><b id="cta">Save my seat</b></div>
+  <div class="checks"><h3>Contrast</h3>
+    <div class="row"><span>Body text</span><span class="badge" id="c1"></span></div>
+    <div class="row"><span>Button</span><span class="badge" id="c2"></span></div>
+    <div class="row"><span>Headline</span><span class="badge" id="c3"></span></div>
+  </div>
+</div>
+<script>
+  const palettes = [
+    { name: ['Ink', 'Clay', 'Sand', 'Sage', 'Mist'], colours: ['#1f2a44', '#c8553d', '#f2d0a4', '#7d9d8c', '#eef1f0'], ratios: ['12.4:1', '4.9:1', '9.8:1'] },
+    { name: ['Night', 'Plum', 'Rose', 'Peach', 'Cream'], colours: ['#231942', '#5e548e', '#be95c4', '#f4b6a6', '#fdf0e6'], ratios: ['13.1:1', '5.6:1', '10.2:1'] },
+    { name: ['Forest', 'Moss', 'Lime', 'Lake', 'Ice'], colours: ['#132a13', '#31572c', '#c5e063', '#4f772d', '#ecf39e'], ratios: ['14.0:1', '7.3:1', '11.6:1'] },
+    { name: ['Navy', 'Ocean', 'Teal', 'Coral', 'Shell'], colours: ['#0b2545', '#13315c', '#2a9d8f', '#ef8354', '#f8f4e3'], ratios: ['15.2:1', '4.6:1', '12.8:1'] },
+  ];
+  const swatches = document.getElementById('swatches');
+  const textOn = hex => { const v = parseInt(hex.slice(1), 16); return ((v >> 16) * .299 + (v >> 8 & 255) * .587 + (v & 255) * .114) > 150 ? '#1c1b1a' : '#fff'; };
+  for (let i = 0; i < 5; i++) swatches.insertAdjacentHTML('beforeend', '<div class="swatch"><code></code><span></span></div>');
+  function show(index) {
+    const palette = palettes[index % palettes.length];
+    [...swatches.children].forEach((swatch, i) => {
+      swatch.style.backgroundColor = palette.colours[i];
+      swatch.style.color = textOn(palette.colours[i]);
+      swatch.querySelector('code').textContent = palette.colours[i].toUpperCase();
+      swatch.querySelector('span').textContent = palette.name[i];
+    });
+    const card = document.getElementById('card');
+    card.style.backgroundColor = palette.colours[0]; card.style.color = palette.colours[4];
+    const cta = document.getElementById('cta');
+    cta.style.backgroundColor = palette.colours[3]; cta.style.color = textOn(palette.colours[3]);
+    ['c1', 'c2', 'c3'].forEach((id, i) => document.getElementById(id).textContent = `AA ${palette.ratios[i]}`);
+  }
+  show(0);
+  if (new URLSearchParams(location.search).has('play')) {
+    // Repaint a faint 2px corner every frame so the screencast keeps sending frames (record.mjs).
+    const tick = document.createElement('i');
+    tick.style.cssText = 'position:fixed;top:0;left:0;width:2px;height:2px';
+    let odd = false;
+    (function repaint() { odd = !odd; tick.style.background = odd ? 'rgb(128 128 128 / .02)' : 'rgb(128 128 128 / .03)'; requestAnimationFrame(repaint); })();
+    document.body.append(tick);
+    let index = 0;
+    const button = document.querySelector('.generate');
+    setInterval(() => {
+      button.setAttribute('data-press', '');
+      setTimeout(() => button.removeAttribute('data-press'), 160);
+      show(++index);
+    }, 1500);
+  }
+</script>
+</body>
+</html>

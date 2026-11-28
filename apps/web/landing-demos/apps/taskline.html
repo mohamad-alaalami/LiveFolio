@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taskline</title>
+<!-- Joe Haidar's sample live project, only used to film the landing page video. -->
+<style>
+  :root { --bg: #f5f6f8; --card: #fff; --ink: #1d2330; --muted: #6b7385; --line: #e3e6ec; --blue: #3a6df0; --amber: #e8a23b; --green: #2f9e6e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.4 "DM Sans Variable", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--blue); color: #fff; font-weight: 800; }
+  h1 { margin: 0; font-size: 17px; }
+  .week { color: var(--muted); }
+  .grow { flex: 1; }
+  .progress { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+  .bar { width: 140px; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--green); transition: width .5s ease; }
+  .people { display: flex; }
+  .people b { display: grid; place-items: center; width: 28px; height: 28px; margin-left: -6px; border-radius: 50%; border: 2px solid #fff; font-size: 11px; color: #fff; }
+  main { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 20px 24px; }
+  section { background: #eceef2; border-radius: 12px; padding: 12px; display: grid; align-content: start; gap: 10px; min-height: 420px; }
+  h2 { margin: 2px 4px 4px; display: flex; justify-content: space-between; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .card { background: var(--card); border-radius: 10px; padding: 12px; box-shadow: 0 1px 2px rgb(0 0 0 / .06); display: grid; gap: 8px; }
+  .card.fresh { animation: in .35s ease both; }
+  .card p { margin: 0; font-weight: 600; }
+  .meta { display: flex; align-items: center; gap: 8px; }
+  .tag { padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; }
+  .tag.api { background: #e6edff; color: #2c55c4; } .tag.ui { background: #fdf1de; color: #a5640d; } .tag.ops { background: #e3f5ec; color: #1f7a52; } .tag.blocked { background: #fde6e6; color: #b42323; }
+  .who { margin-left: auto; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; }
+  .move { border: 0; background: #f0f2f6; color: var(--muted); border-radius: 6px; width: 26px; height: 22px; font: inherit; cursor: pointer; }
+  .add { border: 1.5px dashed #c6cbd6; background: transparent; border-radius: 10px; padding: 10px; color: var(--muted); font: 600 13px inherit; text-align: left; cursor: pointer; }
+  .new input { width: 100%; border: 0; outline: 0; font: 600 14px "DM Sans Variable", system-ui, sans-serif; }
+  .done p { color: var(--muted); text-decoration: line-through; }
+  @keyframes in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="logo">T</span><h1>Taskline</h1><span class="week">Week 48 · Product team</span>
+  <span class="grow"></span>
+  <span class="progress"><span id="count">5 of 11 done</span><span class="bar"><span id="fill" style="width:45%"></span></span></span>
+  <span class="people"><b style="background:#3a6df0">JH</b><b style="background:#e8a23b">LN</b><b style="background:#2f9e6e">KS</b></span>
+</header>
+<main>
+  <section data-column="0"><h2>To do <span></span></h2></section>
+  <section data-column="1"><h2>In progress <span></span></h2></section>
+  <section data-column="2"><h2>Done <span></span></h2></section>
+</main>
+<script>
+  const colours = { JH: '#3a6df0', LN: '#e8a23b', KS: '#2f9e6e' };
+  const tasks = [
+    ['Invite flow for new members', 'ui', 'LN', 0], ['Rate-limit the public API', 'api', 'JH', 0], ['Nightly database backup check', 'ops', 'KS', 0],
+    ['Calendar sync', 'api', 'JH', 1], ['Dark mode for the board', 'ui', 'LN', 1], ['Payment webhook retries', 'blocked', 'KS', 1],
+    ['Drag cards between columns', 'ui', 'JH', 2], ['Weekly summary email', 'api', 'KS', 2], ['Search across boards', 'api', 'JH', 2],
+    ['Onboarding checklist', 'ui', 'LN', 2], ['Move hosting to containers', 'ops', 'KS', 2],
+  ].map(([title, tag, who, column]) => ({ title, tag, who, column }));
+  const sections = [...document.querySelectorAll('section')];
+  let changed = null;  // only the card that just moved or appeared animates
+
+  function render() {
+    for (const section of sections) section.querySelectorAll('.card, .add').forEach(node => node.remove());
+    tasks.forEach((task, index) => {
+      const card = document.createElement('div');
+      card.className = 'card' + (task.column === 2 ? ' done' : '') + (task === changed ? ' fresh' : '');
+      card.dataset.task = task.title;
+      card.innerHTML = `<p></p><div class="meta"><span class="tag ${task.tag}">${task.tag === 'blocked' ? 'blocked' : task.tag.toUpperCase()}</span>
+        <span class="who" style="background:${colours[task.who]}">${task.who}</span>${task.column < 2 ? '<button class="move" aria-label="Move forward">→</button>' : ''}</div>`;
+      card.querySelector('p').textContent = task.title;
+      card.querySelector('.move')?.addEventListener('click', () => { task.column += 1; changed = task; render(); });
+      sections[task.column].append(card);
+    });
+    const add = document.createElement('button');
+    add.className = 'add'; add.textContent = '+ Add task';
+    add.addEventListener('click', () => {
+      const card = document.createElement('div');
+      card.className = 'card new';
+      card.innerHTML = '<input placeholder="Task name" aria-label="Task name">';
+      add.replaceWith(card);
+      const input = card.querySelector('input');
+      input.focus();
+      input.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && input.value.trim()) { changed = { title: input.value.trim(), tag: 'ui', who: 'JH', column: 0 }; tasks.unshift(changed); render(); }
+      });
+    });
+    sections[0].append(add);
+    sections.forEach((section, column) => section.querySelector('h2 span').textContent = tasks.filter(task => task.column === column).length);
+    const done = tasks.filter(task => task.column === 2).length;
+    document.getElementById('count').textContent = `${done} of ${tasks.length} done`;
+    document.getElementById('fill').style.width = `${Math.round(done / tasks.length * 100)}%`;
+  }
+  render();
+</script>
+</body>
+</html>

@@ -358,8 +358,6 @@
 .lf-template-choice-status { color: #593784; font-weight: 700; }
 .lf-template-diagram { display: grid; gap: 5px; min-height: 156px; padding: 9px; border: 1px solid var(--lf-line); border-radius: 5px; background: #fff; font-size: 8px; line-height: 1.2; }
 .lf-template-diagram > span { display: flex; align-items: center; padding: 5px; border-radius: 3px; background: #f3eef8; }
-.lf-template-choice[data-template="split"] .lf-template-diagram { grid-template-columns: 1fr 1.4fr; }
-.lf-template-choice[data-template="split"] .lf-diagram-identity { grid-row: 1 / 4; background: #dfd0ef; }
 .lf-template-choice[data-template="index"] .lf-template-diagram { background: #fcfcfb; }
 .lf-template-choice[data-template="index"] .lf-template-diagram > span { padding-inline: 2px; border-radius: 0; background: none; border-bottom: 1px solid #111214; }
 .lf-template-choice[data-template="index"] .lf-diagram-identity { min-height: 40px; align-items: flex-end; font-size: 13px; font-weight: 700; letter-spacing: -.02em; }

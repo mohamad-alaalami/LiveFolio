@@ -6,7 +6,8 @@
     "dev": "vite --strictPort",
     "build": "vite build",
     "test": "node --test",
-    "preview": "vite preview --strictPort"
+    "preview": "vite preview --strictPort",
+    "record:landing": "node landing-demos/record.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
