@@ -226,20 +226,6 @@
   box-shadow: var(--lf-shadow-object);
 }
 .lf-device[data-device="phone"] { max-width: 392px; border-radius: 30px; }
-.lf-device-bar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 var(--lf-s-3);
-  border-bottom: 1px solid var(--lf-line);
-  background: var(--lf-paper-2);
-  color: var(--lf-text-3);
-  font-family: var(--lf-font-code);
-  font-size: 11.5px;
-}
 .lf-device-address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lf-device-refresh { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; }
 .lf-device-refresh::after {
@@ -435,49 +421,101 @@
   .lf-template-publish { padding-inline: var(--lf-s-4); }
 }
 
-/* Shared editor layout: top navigation and a resizable editor/preview split. */
-.lf-studio[data-section] { grid-template-rows: auto auto auto minmax(0, 1fr); }
-.lf-studio[data-section] .lf-studio-bar { min-height: 50px; }
-.lf-top-navigation {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  background: var(--lf-paper);
-  border-bottom: 1px solid var(--lf-line);
+/*
+ * Shared editor layout. The only bar is the app header: the studio renders its title,
+ * save status and Publish into it (PortfolioBuilder.tsx portal). Below it: a vertical
+ * section rail, then a resizable editor/preview split.
+ */
+.lf-studio[data-section] { display: flex; flex-direction: column; }
+.lf-studio-body { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+
+/* Fallback bar, used only when the builder renders without the app header. */
+.lf-studio[data-section] .lf-studio-bar { flex-wrap: nowrap; min-height: 50px; }
+
+/* Studio controls inside the app header (Landing.tsx). */
+.lf-header:has(.lf-header-studio) { position: relative; }
+.lf-header-studio { display: flex; flex: 1 1 auto; align-items: center; gap: var(--lf-s-4); min-width: 0; align-self: stretch; }
+.lf-header-studio .lf-studio-title {
+  padding-left: var(--lf-s-4);
+  border-left: 1px solid var(--lf-line);
+  font-size: var(--lf-t-16);
+  white-space: nowrap;
 }
-.lf-studio[data-section] .lf-nav {
-  display: flex;
-  flex: 1 1 auto;
-  gap: 4px;
-  min-width: 0;
+.lf-studio-actions { display: flex; align-items: center; gap: var(--lf-s-4); min-width: 0; margin-left: auto; }
+.lf-studio-actions .lf-draft-state { flex: none; white-space: nowrap; }
+.lf-studio-actions .lf-publish-slot { min-width: 0; }
+.lf-studio-actions .record-actions { flex-wrap: nowrap; align-items: center; gap: var(--lf-s-2); min-width: 0; margin: 0; }
+.lf-studio-actions .record-actions > * { flex: none; }
+.lf-studio-actions .record-actions .button { min-height: 36px; padding: 6px 14px; font-size: var(--lf-t-14); }
+/* Publish sits last, next to the account menu; the publication status reads first. */
+.lf-studio-actions .record-actions .button-primary { order: 2; }
+.lf-studio-actions .record-actions p[role="status"] {
+  order: -1;
+  flex: 0 1 auto;
+  max-width: 26ch;
+  margin: 0 var(--lf-s-2) 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--lf-t-13);
+}
+/* A publication error would not fit in the header row: show it as a callout under it. */
+.lf-studio-actions .record-actions p[role="alert"] {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 8px);
+  right: clamp(16px, 4vw, 56px);
+  width: max-content;
+  max-width: min(440px, calc(100vw - 32px));
   margin: 0;
-  padding: var(--lf-s-2) var(--lf-s-3);
-  overflow-x: auto;
-  scrollbar-width: thin;
-  mask-image: none;
-  border: 0;
-  background: var(--lf-paper);
+  padding: var(--lf-s-3) var(--lf-s-4);
+  border: 1px solid var(--lf-danger);
+  border-radius: var(--lf-r-control);
+  background: var(--lf-danger-soft);
+  color: var(--lf-danger);
+  font-size: var(--lf-t-13);
+  white-space: normal;
+  box-shadow: 0 12px 30px rgb(37 21 52 / .14);
 }
-.lf-studio[data-section] .lf-nav-group,
-.lf-studio[data-section] .lf-nav ul { display: flex; gap: 4px; flex: none; }
-.lf-studio[data-section] .lf-nav-group-label,
-.lf-studio[data-section] .lf-nav-meta { display: none; }
-.lf-studio[data-section] .lf-nav-button { min-height: 36px; padding: 0 12px 0 34px; }
-.lf-studio[data-section] .lf-nav-icon { left: 11px; }
-.lf-top-actions {
+
+/* Section rail: icon over label, one column. */
+.lf-studio[data-section] .lf-section-rail {
   display: flex;
   flex: none;
-  align-items: center;
+  flex-direction: column;
   gap: var(--lf-s-3);
-  max-width: 48%;
-  padding: var(--lf-s-2) var(--lf-s-4);
-  border-left: 1px solid var(--lf-line);
+  width: 76px;
+  margin: 0;
+  padding: var(--lf-s-2) 6px;
+  overflow-y: auto;
+  mask-image: none;
+  background: var(--lf-paper);
+  border: 0;
+  border-right: 1px solid var(--lf-line);
 }
-.lf-top-actions .lf-draft-state { white-space: nowrap; }
-.lf-top-actions .lf-publish-slot { max-width: min(42vw, 570px); overflow-x: auto; }
-.lf-top-actions .record-actions { flex-wrap: nowrap; align-items: center; margin: 0; }
-.lf-top-actions .record-actions > * { flex: none; }
-.lf-top-actions .record-actions p { white-space: nowrap; }
+.lf-studio[data-section] .lf-section-rail .lf-nav-group { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.lf-studio[data-section] .lf-section-rail .lf-nav-button {
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 54px;
+  padding: 0 2px 7px;
+  border-radius: var(--lf-r-control);
+  background: transparent;
+  color: var(--lf-text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: none;
+}
+.lf-studio[data-section] .lf-section-rail .lf-nav-button:hover { background: rgb(37 21 52 / .06); color: var(--lf-text); }
+.lf-studio[data-section] .lf-section-rail .lf-nav-button[aria-pressed="true"] {
+  background: var(--lf-studio);
+  color: var(--lf-ink);
+  font-weight: 700;
+}
+.lf-studio[data-section] .lf-section-rail .lf-nav-icon { top: 9px; left: 50%; translate: -50% 0; color: var(--lf-text-3); }
+.lf-studio[data-section] .lf-section-rail .lf-nav-button[aria-pressed="true"] + .lf-nav-icon { color: var(--lf-ink); }
+.lf-studio[data-section] .lf-section-rail .lf-nav-meta { display: none; }
 .lf-publication-dialog {
   width: min(560px, calc(100vw - 32px));
   max-height: min(85dvh, 820px);
@@ -507,6 +545,7 @@
 .lf-studio[data-section] .lf-view-switch { display: none; }
 .lf-studio[data-section] .lf-workspace {
   display: grid;
+  flex: 1 1 auto;
   grid-template-columns: clamp(260px, var(--lf-editor-width), calc(100% - 328px)) 8px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   grid-template-areas: "inspector divider canvas";
@@ -515,10 +554,34 @@
 }
 .lf-studio[data-section] .lf-inspector { grid-area: inspector; display: flex; overflow-y: auto; border-right: 0; }
 .lf-studio[data-section] .lf-canvas { grid-area: canvas; display: grid; }
-.lf-studio[data-section] .lf-canvas-stage { overflow: auto; padding-inline: var(--lf-s-3); }
-.lf-studio[data-section] .lf-device { max-width: none; }
+
+/* Preview: one toolbar row (status, address, width), then the page itself. */
+.lf-studio[data-section] .lf-canvas-toolbar { gap: var(--lf-s-3); padding: var(--lf-s-2) var(--lf-s-3); }
+.lf-canvas-title { flex: none; }
+.lf-canvas-address {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 4px 12px;
+  border: 1px solid var(--lf-line);
+  border-radius: var(--lf-r-pill);
+  background: var(--lf-paper);
+  color: var(--lf-text-3);
+  font-family: var(--lf-font-code);
+  font-size: 11.5px;
+}
+.lf-canvas-address .lf-icon { flex: none; }
+.lf-studio[data-section] .lf-canvas-stage { overflow: auto; padding: 0 var(--lf-s-3) var(--lf-s-3); }
+.lf-device { position: relative; }
+.lf-studio[data-section] .lf-device { max-width: none; box-shadow: 0 1px 2px rgb(37 21 52 / .06); }
 .lf-studio[data-section] .lf-device[data-device="phone"] { width: min(100%, 392px); max-width: 392px; border-radius: 30px; }
 .lf-studio[data-section] .lf-canvas-page { max-width: 1000px; }
+/* The frame shows the published page's own backdrop, so the portfolio card reads as it does live. */
+.lf-device-viewport { background: #f4f1ec; }
+.lf-device-viewport:has(.portfolio-template--bold) { background: #141313; }
+.lf-device-refresh { z-index: 1; top: 0; bottom: auto; }
 .lf-resize-divider {
   grid-area: divider;
   position: relative;
@@ -570,8 +633,25 @@
 .lf-studio[data-section] .lf-guide-body { display: none; padding: var(--lf-s-3); }
 .lf-studio[data-section] .lf-guide[data-expanded="true"] .lf-guide-body { display: grid; }
 
+/* Header row: give up the least useful text first as the window narrows. */
+@media (max-width: 1279px) {
+  .lf-header-studio .lf-studio-title {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+}
+@media (max-width: 1100px) {
+  .lf-studio-actions .record-actions p[role="status"] { max-width: 14ch; }
+}
+
+@media (min-width: 700px) {
+  .lf-studio[data-section] { height: calc(100dvh - var(--lf-header-h)); min-height: 520px; }
+}
+
 @media (max-width: 1000px) {
-  .lf-top-actions .lf-draft-state { display: none; }
+  /* Keep the save signal; the words stay available to screen readers. */
+  .lf-studio-actions .lf-draft-text {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
   .lf-studio[data-section] .lf-inspector-head { padding: var(--lf-s-5) var(--lf-s-4) var(--lf-s-3); }
   .lf-studio[data-section] .lf-inspector-body { padding-inline: var(--lf-s-4); }
   .lf-studio[data-section] .lf-guide { margin-inline: var(--lf-s-4); }
@@ -590,6 +670,35 @@
   .lf-studio[data-section][data-view="preview"] .lf-inspector { display: none; }
   .lf-studio[data-section] .lf-canvas-stage { overflow: visible; }
   .lf-resize-divider { display: none; }
-  .lf-top-actions { max-width: 42%; padding-inline: var(--lf-s-2); }
-  .lf-top-actions .lf-publish-slot { max-width: 40vw; }
+  .lf-studio-body { flex-direction: column; }
+
+  /* The header gets a second line for the studio controls. */
+  .lf-header--app:has(.lf-header-studio) { flex-wrap: wrap; height: auto; padding-block: var(--lf-s-2); row-gap: var(--lf-s-2); }
+  .lf-header-studio { order: 3; flex-basis: 100%; }
+  .lf-studio-actions { flex-wrap: nowrap; align-items: flex-start; gap: var(--lf-s-2); width: 100%; margin-left: 0; }
+  .lf-studio-actions .lf-draft-state { margin-top: 14px; }
+  .lf-studio-actions .lf-publish-slot { flex: 1 1 0; justify-content: flex-start; }
+  .lf-studio-actions .record-actions { flex-wrap: wrap; }
+  /* Publish first, so the main action is never pushed off a narrow screen. */
+  .lf-studio-actions .record-actions .button-primary { order: -2; }
+  .lf-studio-actions .record-actions .button { padding-inline: 12px; }
+  .lf-studio-actions .record-actions p[role="status"] { order: 3; flex-basis: 100%; max-width: none; margin: 0; }
+  .lf-studio-actions .record-actions p[role="alert"] { right: 16px; }
+
+  /* Sections become one scrollable strip. */
+  .lf-studio[data-section] .lf-section-rail {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex-direction: row;
+    width: auto;
+    overflow-x: auto;
+    overflow-y: visible;
+    scrollbar-width: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--lf-line);
+  }
+  .lf-studio[data-section] .lf-section-rail .lf-nav-group { display: flex; }
+  .lf-studio[data-section] .lf-section-rail .lf-nav-button { min-width: 64px; }
+  .lf-studio[data-section][data-view="preview"] .lf-section-rail { display: none; }
 }

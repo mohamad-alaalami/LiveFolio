@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry, type Records } from './RecordSections';
 import { ProjectsEditor, DraftProjectMedia, useProjects, type Project } from './ProjectsEditor';
 import { PublicationControls, publicPortfolioUrl } from './Publication';
@@ -9,7 +10,7 @@ import { useDraftAutosave } from './useDraftAutosave';
 import { usePersonalDraft } from './usePersonalDraft';
 import { fieldError, personalFields } from './personalFields.js';
 import { Icon } from './ui/Icon';
-import { sectionFromSearch, sectionGroups, sectionMeta, type Section } from './studio/sections';
+import { sectionFromSearch, sectionGroups, sectionMeta, studioHeaderSlotId, type Section } from './studio/sections';
 import { portfolioGuide } from './studio/guide';
 import { StudioGuide } from './studio/StudioGuide';
 import { PreviewCanvas, contentRevision } from './studio/PreviewCanvas';
@@ -19,15 +20,33 @@ const editablePersonalFields = Object.values(personalFields).flat();
 const minEditorWidth = 260;
 const minPreviewWidth = 320;
 const dividerWidth = 8;
+const defaultEditorWidth = 320;
+const editorWidthKey = 'livefolio:studio-editor-width:v1';
+
+function savedEditorWidth() {
+  try {
+    const value = Number(window.localStorage.getItem(editorWidthKey));
+    return Number.isFinite(value) && value >= minEditorWidth ? value : defaultEditorWidth;
+  } catch {
+    return defaultEditorWidth;  // Storage blocked: use the default.
+  }
+}
+
+function rememberEditorWidth(width: number) {
+  try { window.localStorage.setItem(editorWidthKey, String(Math.round(width))); } catch { /* not essential */ }
+}
 
 export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string; accessToken?: string }) {
   const [section, setSection] = useState<Section>(() =>
     typeof window === 'undefined' ? 'Template' : sectionFromSearch(window.location.search));
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const [showExample, setShowExample] = useState(false);
-  const [editorWidth, setEditorWidth] = useState(360);
+  const [editorWidth, setEditorWidth] = useState(() => typeof window === 'undefined' ? defaultEditorWidth : savedEditorWidth());
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const draggingDivider = useRef(false);
+  // Before paint, so the fallback bar never flashes when the app header has a slot.
+  useLayoutEffect(() => setHeaderSlot(document.getElementById(studioHeaderSlotId)), []);
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
@@ -105,8 +124,10 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     return Math.max(minEditorWidth, availableWidth - minPreviewWidth - dividerWidth);
   }
 
-  function resizeEditor(width: number) {
-    setEditorWidth(Math.min(editorWidthLimit(), Math.max(minEditorWidth, width)));
+  function resizeEditor(width: number, remember = false) {
+    const next = Math.min(editorWidthLimit(), Math.max(minEditorWidth, width));
+    setEditorWidth(next);
+    if (remember) rememberEditorWidth(next);
   }
 
   function startResize(event: React.PointerEvent<HTMLDivElement>) {
@@ -122,6 +143,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   }
 
   function stopResize(event: React.PointerEvent<HTMLDivElement>) {
+    if (draggingDivider.current) rememberEditorWidth(editorWidth);
     draggingDivider.current = false;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
@@ -134,18 +156,18 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
           : event.key === 'End' ? editorWidthLimit() : null;
     if (next === null) return;
     event.preventDefault();
-    resizeEditor(next);
+    resizeEditor(next, true);
   }
 
   const address = publicPortfolioUrl(subdomain).replace(/^https?:\/\//, '').replace(/\/$/, '');
-  const draftState = personal.status === 'loading' ? 'Loading draft'
+  const draftState = personal.status === 'loading' ? 'Loading draft…'
     : personal.status === 'error' ? 'Draft unavailable'
       : autosave.status === 'saving' ? 'Saving…'
         : unsaved ? 'Unsaved changes' : 'All changes saved';
-  const draftStatus = <p className="lf-draft-state" data-state={personal.status !== 'ready' ? personal.status
+  const draftStatus = <p className="lf-draft-state" aria-live="polite" data-state={personal.status !== 'ready' ? personal.status
     : autosave.status === 'saving' ? 'saving' : unsaved ? 'unsaved' : 'saved'}>
     <span className="lf-signal-dot" data-active={autosave.status === 'saving' || personal.status === 'loading'} />
-    {draftState}
+    <span className="lf-draft-text">{draftState}</span>
   </p>;
   const publishControls = accessToken && <div className="lf-publish-slot lf-legacy-context">
     <PublicationControls token={accessToken}
@@ -154,37 +176,37 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
         Object.keys(recordEdits).length > 0 || Boolean(projectEdit)} />
   </div>;
 
+  // Title, save status and Publish live in the app header (one row of chrome). Without a
+  // header slot, as in tests that render the builder alone, they keep a bar of their own.
+  const studioChrome = <>
+    <h1 className="lf-studio-title">Edit your portfolio</h1>
+    <div className="lf-studio-actions">{draftStatus}{publishControls}</div>
+  </>;
+
   return (
     <div className="lf-studio" data-view={view} data-section={section}>
-      <header className="lf-studio-bar">
-        <h1 className="lf-studio-title">Edit your portfolio</h1>
-      </header>
-
-      <div className="lf-top-navigation">
-        <nav aria-label="Editor sections" className="lf-nav">
-          {sectionGroups.map(group => (
-            <div key={group.label} className="lf-nav-group">
-              <p className="lf-nav-group-label" aria-hidden="true">{group.label}</p>
-              <ul>
-                {group.items.map(item => (
-                  <li key={item} className="lf-nav-item">
-                    <button type="button" className="lf-nav-button" aria-controls="portfolio-editor"
-                      aria-pressed={section === item} onClick={() => navigate(item)}>{item}</button>
-                    <Icon name={sectionMeta[item].icon} className="lf-nav-icon" />
-                    {counts[item] ? <span className="lf-nav-meta" aria-hidden="true">{counts[item]}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
-        <div className="lf-top-actions">{draftStatus}{publishControls}</div>
-      </div>
+      {headerSlot ? createPortal(studioChrome, headerSlot) : <header className="lf-studio-bar">{studioChrome}</header>}
 
       <div className="lf-view-switch lf-segmented" role="group" aria-label="Studio view">
         <button type="button" aria-pressed={view === 'edit'} onClick={() => setView('edit')}><Icon name="edit" size={14} />Edit</button>
         <button type="button" aria-pressed={view === 'preview'} onClick={() => setView('preview')}><Icon name="monitor" size={14} />Preview</button>
       </div>
+
+      <div className="lf-studio-body">
+      <nav aria-label="Editor sections" className="lf-nav lf-section-rail">
+        {sectionGroups.map(group => (
+          <ul key={group.label} className="lf-nav-group" aria-label={group.label}>
+            {group.items.map(item => (
+              <li key={item} className="lf-nav-item">
+                <button type="button" className="lf-nav-button" aria-controls="portfolio-editor"
+                  aria-pressed={section === item} onClick={() => navigate(item)}>{item}</button>
+                <Icon name={sectionMeta[item].icon} className="lf-nav-icon" />
+                {counts[item] ? <span className="lf-nav-meta" aria-hidden="true">{counts[item]}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ))}
+      </nav>
 
       <div className="lf-workspace" ref={workspaceRef}
         style={{ '--lf-editor-width': `${editorWidth}px` } as React.CSSProperties}>
@@ -224,18 +246,19 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
           aria-valuemin={minEditorWidth} aria-valuemax={Math.round(editorWidthLimit())}
           aria-valuenow={Math.round(Math.min(editorWidth, editorWidthLimit()))}
           onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={stopResize}
-          onPointerCancel={stopResize} onKeyDown={resizeWithKeyboard} onDoubleClick={() => resizeEditor(360)} />
+          onPointerCancel={stopResize} onKeyDown={resizeWithKeyboard} onDoubleClick={() => resizeEditor(defaultEditorWidth, true)} />
 
         <PreviewCanvas address={address} empty={!exampleActive && !hasPreviewContent}
           revision={contentRevision(displayedContent)}>
           {(exampleActive || hasPreviewContent) && <PortfolioTemplate content={displayedContent}
-            portrait={!exampleActive && portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" /> : undefined}
+            portrait={!exampleActive && portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" width={80} height={80} /> : undefined}
             projectMedia={(id) => {
               if (exampleActive) return undefined;
               const project = projects?.find(item => item.id === id);
               return project ? <DraftProjectMedia project={project} accessToken={accessToken} /> : undefined;
             }} />}
         </PreviewCanvas>
+      </div>
       </div>
     </div>
   );

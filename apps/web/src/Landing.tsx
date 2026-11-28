@@ -5,6 +5,7 @@ import { OwnerDashboard } from './OwnerDashboard';
 import { PortfolioEntry } from './PortfolioEntry';
 import { useAccount } from './useAccount';
 import { BrandMark, Icon } from './ui/Icon';
+import { studioHeaderSlotId } from './studio/sections';
 
 const domain = import.meta.env.VITE_PORTFOLIO_DOMAIN || 'livefolio.com';
 
@@ -198,6 +199,7 @@ export function App() {
   const authenticating = !session && busy;
   const landing = !section && path !== '/dashboard' && (showHome || (!session && !authenticating));
   const homeUrl = session ? '/?home' : '/';
+  const editing = Boolean(session) && !showHome && !section && path !== '/dashboard';
 
   return (
     <>
@@ -211,6 +213,7 @@ export function App() {
           <a href="#how-it-works">How it works</a>
           <a href="#examples">Examples</a>
         </nav>}
+        {editing && <div id={studioHeaderSlotId} className="lf-header-studio" />}
         <div className="lf-header-actions">
           {session ? (
             <div className="lf-account-menu" ref={accountMenu}>

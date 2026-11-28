@@ -6,6 +6,10 @@ export const sections = [
 
 export type Section = typeof sections[number];
 
+// The app header renders an empty element with this ID on the editor route. The studio
+// fills it (title, save status, Publish) through a portal, so the editor needs no extra rows.
+export const studioHeaderSlotId = 'lf-studio-header';
+
 // The open section lives in the URL (?section=projects) so a reload returns to it.
 export function sectionFromSearch(search: string): Section {
   const value = new URLSearchParams(search).get('section')?.toLowerCase();

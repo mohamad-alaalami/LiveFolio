@@ -18,6 +18,10 @@ export function PreviewCanvas({ address, empty, revision, children }: {
         <h2 id="preview-heading" className="lf-canvas-title">
           <span className="lf-signal-dot" />Live preview
         </h2>
+        <p className="lf-canvas-address">
+          <Icon name="lock" size={12} />
+          <span className="lf-device-address" translate="no">{address}</span>
+        </p>
         <div className="lf-segmented" role="group" aria-label="Preview width">
           <button type="button" aria-pressed={device === 'full'} onClick={() => setDevice('full')}>
             <Icon name="monitor" size={14} />Full width
@@ -29,11 +33,7 @@ export function PreviewCanvas({ address, empty, revision, children }: {
       </div>
       <div className="lf-canvas-stage">
         <div className="lf-device" data-device={device}>
-          <div className="lf-device-bar">
-            <Icon name="lock" size={12} />
-            <span className="lf-device-address" translate="no">{address}</span>
-            <span key={revision} className="lf-device-refresh" aria-hidden="true" />
-          </div>
+          <span key={revision} className="lf-device-refresh" aria-hidden="true" />
           <div className="lf-device-viewport lf-legacy-context" data-empty={empty}>
             <div className="lf-canvas-page">{children}</div>
           </div>
