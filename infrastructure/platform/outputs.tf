@@ -152,8 +152,20 @@ output "database_secret_arn" {
 # --- Site delivery (S3 + CloudFront) ---
 
 output "site_url" {
-  description = "HTTPS address of the site. Register it with the preview stack's protected inventory (docs/backend-deployment.md)."
-  value       = "https://${aws_cloudfront_distribution.site.domain_name}/"
+  description = "HTTPS address of the builder site (VITE_SITE_URL): site_domain when set, else the distribution's own address."
+  value       = var.site_domain == "" ? "https://${aws_cloudfront_distribution.site.domain_name}/" : "https://${var.site_domain}/"
+}
+
+output "site_dns_records" {
+  description = "Records to add at the site domain's DNS provider, DNS only (not proxied): certificate validation, then the domain and www to the site distribution."
+  value = var.site_domain == "" ? [] : concat(
+    [for option in aws_acm_certificate.site[0].domain_validation_options : {
+      type  = option.resource_record_type
+      name  = option.resource_record_name
+      value = option.resource_record_value
+    }],
+    [for name in [var.site_domain, "www.${var.site_domain}"] : { type = "CNAME", name = name, value = aws_cloudfront_distribution.site.domain_name }],
+  )
 }
 
 output "site_distribution_id" {
@@ -164,6 +176,38 @@ output "site_distribution_id" {
 output "site_distribution_arn" {
   description = "ARN to give the preview stack's protected-platform-distribution list."
   value       = aws_cloudfront_distribution.site.arn
+}
+
+output "portfolio_site_url" {
+  description = "HTTPS address of the published portfolios (VITE_PORTFOLIO_SITE). Register its ARN with the preview stack's protected inventory too."
+  value       = "https://${aws_cloudfront_distribution.portfolios.domain_name}"
+}
+
+output "portfolio_distribution_id" {
+  description = "CloudFront distribution ID of the published portfolios (PUBLISHED_DISTRIBUTION_ID, deploy-frontend.ps1)."
+  value       = aws_cloudfront_distribution.portfolios.id
+}
+
+output "portfolio_distribution_arn" {
+  description = "ARN to give the preview stack's protected-platform-distribution list."
+  value       = aws_cloudfront_distribution.portfolios.arn
+}
+
+output "portfolio_domain" {
+  description = "Portfolios are at <name>.<this domain> (VITE_PORTFOLIO_DOMAIN). Empty when none is set."
+  value       = var.portfolio_domain
+}
+
+output "portfolio_dns_records" {
+  description = "Records to add at the portfolio domain's DNS provider, DNS only (not proxied): certificate validation, then every subdomain to the portfolio distribution."
+  value = var.portfolio_domain == "" ? [] : concat(
+    [for option in aws_acm_certificate.portfolios[0].domain_validation_options : {
+      type  = option.resource_record_type
+      name  = option.resource_record_name
+      value = option.resource_record_value
+    }],
+    [{ type = "CNAME", name = "*.${var.portfolio_domain}", value = aws_cloudfront_distribution.portfolios.domain_name }],
+  )
 }
 
 output "frontend_bucket_name" {

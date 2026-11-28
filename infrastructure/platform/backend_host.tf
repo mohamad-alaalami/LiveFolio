@@ -45,7 +45,7 @@ locals {
       PORTFOLIO_MEDIA_BUCKET        = aws_s3_bucket.media.bucket
       PROJECT_VIDEO_BUCKET          = aws_s3_bucket.media.bucket
       PUBLISHED_BUCKET              = aws_s3_bucket.published.bucket
-      PUBLISHED_DISTRIBUTION_ID     = aws_cloudfront_distribution.site.id
+      PUBLISHED_DISTRIBUTION_ID     = aws_cloudfront_distribution.portfolios.id
       PUBLISH_WORKER_ENABLED        = "true"
     },
     var.preview_cluster_name == "" ? {} : { MONITORING_PREVIEW_CLUSTER_NAME = var.preview_cluster_name },

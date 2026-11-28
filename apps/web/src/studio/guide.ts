@@ -39,7 +39,7 @@ export function portfolioGuide({ draft, hasPortrait, skills, projects }: GuideIn
           detail: 'Say what you build and who you build it for.' },
     },
     {
-      done: value('email') !== '' || ['website', 'github', 'linkedin'].some(key => value(key)),
+      done: value('email') !== '' || ['github', 'linkedin'].some(key => value(key)),
       suggestion: { id: 'contact', section: 'Links', title: 'Add a way to reach you',
         detail: 'An email or GitHub link turns interest into a conversation.' },
     },

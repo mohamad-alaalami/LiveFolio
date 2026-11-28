@@ -1,21 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fieldError, personalFields, portraitError } from './personalFields.js';
+import { fieldError, personalFields, portraitError, username } from './personalFields.js';
 
 test('accepts valid details and optional blank fields', () => {
-  const [email, website] = personalFields.Links;
+  const [email] = personalFields.Links;
   assert.equal(fieldError(email, 'hello@example.com'), '');
-  assert.equal(fieldError(website, ' https://example.com/work '), '');
-  assert.equal(fieldError(website, ''), '');
+  assert.equal(fieldError(email, ''), '');
 });
 
-test('explains invalid email, unsafe URLs and text length', () => {
-  const [email, website] = personalFields.Links;
+test('explains invalid email and text length', () => {
+  const [email] = personalFields.Links;
   assert.match(fieldError(email, 'hello-example.com'), /Enter an email/);
-  for (const value of ['example.com', 'javascript:alert(1)', 'https://x:y@example.com']) {
-    assert.match(fieldError(website, value), /Enter a full link/);
-  }
   assert.match(fieldError(personalFields.About[0], 'a'.repeat(501)), /500 characters/);
+});
+
+test('GitHub and LinkedIn take a username and accept a pasted profile link', () => {
+  const [, github, linkedin] = personalFields.Links;
+  assert.equal(username('https://www.linkedin.com/in/ada-lovelace/'), 'ada-lovelace');
+  assert.equal(username('github.com/ada'), 'ada');
+  assert.equal(fieldError(github, github.prefix + 'ada'), '');
+  assert.equal(fieldError(linkedin, 'https://linkedin.com/in/ada-lovelace'), '');
+  for (const value of [github.prefix + 'ada lovelace', github.prefix + 'ada/repo', 'https://example.com/ada']) {
+    assert.match(fieldError(github, value), /just your username/);
+  }
 });
 
 test('validates portrait formats and sizes', () => {

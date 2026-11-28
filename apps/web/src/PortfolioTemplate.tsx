@@ -15,7 +15,6 @@ export type PortfolioContent = {
   about?: string;
   portraitUrl?: string;
   email?: string;
-  website?: string;
   github?: string;
   linkedin?: string;
   education?: Detail[];
@@ -78,7 +77,7 @@ function BoldPortfolio({ content, portrait, projectMedia, projectAction }: {
   const skills = content.skills?.filter(entry => entry.name?.trim()) ?? [];
   const portraitUrl = mediaUrl(content.portraitUrl);
   const links = [
-    ['Website', webUrl(content.website)], ['GitHub', webUrl(content.github)], ['LinkedIn', webUrl(content.linkedin)],
+    ['GitHub', webUrl(content.github)], ['LinkedIn', webUrl(content.linkedin)],
   ] as const;
   return <article id="bold-top" className="portfolio-template portfolio-template--bold">
     <nav className="bold-nav" aria-label="Portfolio sections">
@@ -169,8 +168,7 @@ export function PortfolioTemplate({ content, portrait, projectMedia, projectActi
   const email = content.email?.trim();
   const portraitUrl = mediaUrl(content.portraitUrl);
   const links = [
-    ['Personal site', webUrl(content.website)], ['GitHub', webUrl(content.github)],
-    ['LinkedIn', webUrl(content.linkedin)],
+    ['GitHub', webUrl(content.github)], ['LinkedIn', webUrl(content.linkedin)],
   ];
   const skills = content.skills?.filter(entry => entry.name?.trim()) ?? [];
   const projects = content.projects?.filter(project => project.name?.trim()) ?? [];

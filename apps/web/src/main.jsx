@@ -4,6 +4,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './Landing';
 import { PublicPortfolio, publishedLabel } from './PublicPortfolio';
+import { publicPortfolioUrl } from './Publication';
 import './style.css';
 import './design/tokens.css';
 import './design/base.css';
@@ -16,5 +17,21 @@ import './design/editors.css';
 import './design/admin.css';
 import './design/bold-template.css';
 
-const label = publishedLabel(window.location.pathname, window.location.hostname, import.meta.env.VITE_PORTFOLIO_DOMAIN);
-createRoot(document.getElementById('root')).render(label !== null ? <PublicPortfolio key={label} label={label} /> : <App />);
+// A portfolio is <name>.<VITE_PORTFOLIO_DOMAIN>, or <VITE_PORTFOLIO_SITE>/<name> without a
+// domain; there the builder never loads. Older addresses (/p/<name> on the builder,
+// <VITE_PORTFOLIO_SITE>/<name> once a domain is set) move to the current one.
+const site = import.meta.env.VITE_PORTFOLIO_SITE;
+const onPortfolioSite = Boolean(site) && window.location.origin === new URL(site).origin;
+// The builder has one address (VITE_BUILDER_SITE); its other names (www, the CloudFront one)
+// move there. The builder's own names are never portfolios, even under the portfolio domain.
+const builder = import.meta.env.VITE_BUILDER_SITE ? new URL(import.meta.env.VITE_BUILDER_SITE) : null;
+const host = window.location.hostname;
+const onBuilderName = Boolean(builder) && (host === builder.hostname || host === 'www.' + builder.hostname);
+const path = onPortfolioSite ? '/p' + window.location.pathname : window.location.pathname;
+const label = publishedLabel(path, host, onBuilderName ? '' : import.meta.env.VITE_PORTFOLIO_DOMAIN);
+const current = label ? new URL(publicPortfolioUrl(label), window.location.href) : null;
+if (current && current.origin !== window.location.origin) window.location.replace(current.href);
+else if (label === null && builder && builder.origin !== window.location.origin) {
+  const { pathname, search, hash } = window.location;
+  window.location.replace(new URL(pathname + search + hash, builder).href);
+} else createRoot(document.getElementById('root')).render(label !== null ? <PublicPortfolio key={label} label={label} /> : <App />);

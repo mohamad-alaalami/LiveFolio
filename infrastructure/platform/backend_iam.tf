@@ -120,11 +120,11 @@ data "aws_iam_policy_document" "backend" {
     }
   }
 
-  # static_publisher.py: make a changed site visible at once. One distribution only.
+  # static_publisher.py: make a changed portfolio visible at once. The portfolio distribution only.
   statement {
     sid       = "InvalidatePublishedSites"
     actions   = ["cloudfront:CreateInvalidation"]
-    resources = [aws_cloudfront_distribution.site.arn]
+    resources = [aws_cloudfront_distribution.portfolios.arn]
   }
 
   # monitoring.py (A27): application error events from the platform log group.

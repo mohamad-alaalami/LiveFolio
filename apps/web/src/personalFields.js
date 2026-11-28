@@ -6,28 +6,26 @@ export const personalFields = {
   About: [{ key: 'about', label: 'Short bio', limit: 500, multiline: true }],
   Links: [
     { key: 'email', label: 'Contact email (optional)', limit: 254, type: 'email' },
-    { key: 'website', label: 'Personal site (optional)', limit: 2048, type: 'url' },
-    { key: 'github', label: 'GitHub profile (optional)', limit: 2048, type: 'url' },
-    { key: 'linkedin', label: 'LinkedIn profile (optional)', limit: 2048, type: 'url' },
+    { key: 'github', label: 'GitHub username (optional)', limit: 2048, prefix: 'https://github.com/' },
+    { key: 'linkedin', label: 'LinkedIn username (optional)', limit: 2048, prefix: 'https://www.linkedin.com/in/' },
   ],
 };
+
+// The draft stores the full profile link; the editor shows only the username.
+// Also accepts a pasted profile link and keeps just the username.
+export function username(input) {
+  return input.trim().replace(/^(https?:\/\/)?([\w-]+\.)?(github\.com|linkedin\.com\/in)\//i, '').replace(/\/+$/, '');
+}
 
 export function fieldError(field, input) {
   const value = input.trim();
   if (input.length > field.limit) return `Use ${field.limit} characters or fewer.`;
   if (!value) return '';
+  if (field.prefix) {
+    return /^[A-Za-z0-9_-]+$/.test(username(value)) ? '' : 'Enter just your username, like ada-lovelace.';
+  }
   if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
     return 'Enter an email address like name@example.com.';
-  }
-  if (field.type === 'url') {
-    try {
-      const url = new URL(value);
-      if (/^https?:\/\//i.test(value) && ['https:', 'http:'].includes(url.protocol) &&
-          !url.username && !url.password) return '';
-    } catch {
-      // Use the same message for missing and malformed URLs.
-    }
-    return 'Enter a full link starting with https:// or http://.';
   }
   return '';
 }

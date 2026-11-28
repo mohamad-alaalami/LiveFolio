@@ -8,8 +8,10 @@
   CloudFront invalidation. It does not touch Terraform state.
 
   Values compiled into the build come from Terraform outputs (public, not secret):
-  VITE_COGNITO_DOMAIN and VITE_COGNITO_CLIENT_ID. VITE_PORTFOLIO_DOMAIN stays empty,
-  so published portfolios are served at /p/<name> on the CloudFront address.
+  VITE_COGNITO_DOMAIN, VITE_COGNITO_CLIENT_ID, VITE_PORTFOLIO_SITE, VITE_PORTFOLIO_DOMAIN and
+  VITE_BUILDER_SITE (the builder's one address; its other names redirect there).
+  Each published portfolio is its own website, <name>.<portfolio_domain>; older addresses
+  (/p/<name> on the builder, <portfolio_site_url>/<name>) redirect there.
 
   Cache rules: hashed files under /assets are immutable for a year; index.html and
   anything else is revalidated every time so a release is visible at once.
@@ -50,12 +52,15 @@ Push-Location $platform
 try {
     $bucket = (terraform output -raw frontend_bucket_name).Trim()
     $distribution = (terraform output -raw site_distribution_id).Trim()
+    $portfolioDistribution = (terraform output -raw portfolio_distribution_id).Trim()
+    $env:VITE_PORTFOLIO_SITE = (terraform output -raw portfolio_site_url).Trim()
+    $env:VITE_PORTFOLIO_DOMAIN = (terraform output -raw portfolio_domain).Trim()
+    $env:VITE_BUILDER_SITE = (terraform output -raw site_url).Trim()
     $env:VITE_COGNITO_DOMAIN = (terraform output -raw cognito_managed_login_domain).Trim()
     $env:VITE_COGNITO_CLIENT_ID = (terraform output -raw cognito_app_client_id).Trim()
 }
 finally { Pop-Location }
-$env:VITE_PORTFOLIO_DOMAIN = ""
-# Published portfolios are static files under /published on the same CloudFront address.
+# Published portfolios are static files under /published on the portfolio address.
 $env:VITE_PUBLISHED_BASE = "/published"
 
 Push-Location $repoRoot
@@ -74,5 +79,8 @@ Invoke-Native aws @("s3", "sync", (Join-Path $dist "assets"), "s3://$bucket/asse
 Invoke-Native aws @("s3", "sync", $dist, "s3://$bucket", "--delete", "--exclude", "assets/*",
     "--cache-control", "no-cache")
 
-Invoke-Native aws @("cloudfront", "create-invalidation", "--distribution-id", $distribution, "--paths", "/*")
+# Both distributions serve this build.
+foreach ($id in @($distribution, $portfolioDistribution)) {
+    Invoke-Native aws @("cloudfront", "create-invalidation", "--distribution-id", $id, "--paths", "/*")
+}
 Write-Host "Frontend published. Site: $(Push-Location $platform; (terraform output -raw site_url).Trim(); Pop-Location)"

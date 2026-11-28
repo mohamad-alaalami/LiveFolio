@@ -57,14 +57,23 @@ def baseline():
                default_cache_behavior=[{"target_origin_id": "frontend", "viewer_protocol_policy": "redirect-to-https",
                                         "function_association": [{"event_type": "viewer-request"}]}],
                origin=[{"origin_id": "backend", "vpc_origin_config": [{"vpc_origin_id": "vo-1"}], "custom_origin_config": []},
-                       {"origin_id": "frontend"}, {"origin_id": "published"}],
+                       {"origin_id": "frontend"}],
                ordered_cache_behavior=[
-                   {"path_pattern": "/published/*", "target_origin_id": "published",
-                    "viewer_protocol_policy": "redirect-to-https", "allowed_methods": ["GET", "HEAD", "OPTIONS"]},
                    {"path_pattern": "/api/*", "target_origin_id": "backend", "viewer_protocol_policy": "https-only",
                     "allowed_methods": ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]},
                    {"path_pattern": "/health", "target_origin_id": "backend", "viewer_protocol_policy": "https-only",
                     "allowed_methods": ["GET", "HEAD", "OPTIONS"]},
+               ], custom_error_response=[]),
+        create("aws_cloudfront_distribution.portfolios",
+               default_cache_behavior=[{"target_origin_id": "frontend", "viewer_protocol_policy": "redirect-to-https",
+                                        "function_association": [{"event_type": "viewer-request"}]}],
+               origin=[{"origin_id": "backend", "vpc_origin_config": [{"vpc_origin_id": "vo-1"}], "custom_origin_config": []},
+                       {"origin_id": "frontend"}, {"origin_id": "published"}],
+               ordered_cache_behavior=[
+                   {"path_pattern": "/published/*", "target_origin_id": "published",
+                    "viewer_protocol_policy": "redirect-to-https", "allowed_methods": ["GET", "HEAD", "OPTIONS"]},
+                   {"path_pattern": "/api/public/*", "target_origin_id": "backend", "viewer_protocol_policy": "https-only",
+                    "allowed_methods": ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]},
                ], custom_error_response=[]),
     ]
     for name in ("frontend", "media", "published"):
@@ -93,6 +102,8 @@ def baseline():
         {"address": "aws_iam_role.backend", "expressions": {"permissions_boundary": refs("aws_iam_policy.platform_boundary.arn")}},
         {"address": "aws_iam_role.nat", "expressions": {"permissions_boundary": refs("aws_iam_policy.platform_boundary.arn")}},
         {"address": "aws_cloudfront_distribution.site", "expressions": {"ordered_cache_behavior": [
+            {"cache_policy_id": refs("data.aws_cloudfront_cache_policy.disabled.id")}]}},
+        {"address": "aws_cloudfront_distribution.portfolios", "expressions": {"ordered_cache_behavior": [
             {"cache_policy_id": refs("data.aws_cloudfront_cache_policy.disabled.id")}]}},
         {"address": "data.aws_iam_policy_document.backend", "expressions": {"statement": [
             {"sid": {"constant_value": "EcrLogin"}, "actions": {"constant_value": ["ecr:GetAuthorizationToken"]},
@@ -234,7 +245,7 @@ class BackendPlanTests(unittest.TestCase):
         resource(plan, "aws_cloudfront_distribution.site")["change"]["after"]["origin"][0]["vpc_origin_config"] = []
         self.assertFlags(plan, "vpc_origin_config")
         plan = baseline()
-        behaviors = resource(plan, "aws_cloudfront_distribution.site")["change"]["after"]["ordered_cache_behavior"]
+        behaviors = resource(plan, "aws_cloudfront_distribution.portfolios")["change"]["after"]["ordered_cache_behavior"]
         behaviors[0]["target_origin_id"] = "frontend"
         self.assertFlags(plan, "published bucket origin")
 
@@ -262,13 +273,31 @@ class BackendPlanTests(unittest.TestCase):
         for mutate, text in (
             (lambda a: a.update(custom_error_response=[{"error_code": 404}]), "custom_error_response"),
             (lambda a: a["default_cache_behavior"][0].update(viewer_protocol_policy="allow-all"), "plain HTTP"),
-            (lambda a: a["ordered_cache_behavior"][1].update(allowed_methods=["GET", "HEAD"]), "must allow POST"),
-            (lambda a: a["ordered_cache_behavior"][1].update(target_origin_id="frontend"), "backend origin"),
+            (lambda a: a["ordered_cache_behavior"][0].update(allowed_methods=["GET", "HEAD"]), "must allow POST"),
+            (lambda a: a["ordered_cache_behavior"][0].update(target_origin_id="frontend"), "backend origin"),
             (lambda a: a["default_cache_behavior"][0].update(function_association=[]), "single-page-app"),
         ):
             plan = baseline()
             mutate(resource(plan, "aws_cloudfront_distribution.site")["change"]["after"])
             self.assertFlags(plan, text)
+
+    def test_portfolios_are_separate_from_the_builder(self):
+        plan = baseline()
+        builder = resource(plan, "aws_cloudfront_distribution.site")["change"]["after"]["ordered_cache_behavior"]
+        builder.append({"path_pattern": "/published/*", "target_origin_id": "published"})
+        self.assertFlags(plan, "belong on the portfolios distribution")
+        plan = baseline()
+        portfolios = resource(plan, "aws_cloudfront_distribution.portfolios")["change"]["after"]["ordered_cache_behavior"]
+        portfolios.append({"path_pattern": "/api/*", "target_origin_id": "backend"})
+        self.assertFlags(plan, "only /api/public/*")
+        plan = baseline()
+        portfolios = resource(plan, "aws_cloudfront_distribution.portfolios")["change"]["after"]["ordered_cache_behavior"]
+        portfolios[1].update(allowed_methods=["GET", "HEAD"])
+        self.assertFlags(plan, "/api/public/* must allow POST")
+        plan = baseline()
+        plan["resource_changes"] = [c for c in plan["resource_changes"]
+                                    if c["address"] != "aws_cloudfront_distribution.portfolios"]
+        self.assertFlags(plan, "expected the CloudFront distributions")
 
     def test_preview_stack_names_are_flagged_except_the_cluster_name_setting(self):
         plan = baseline()

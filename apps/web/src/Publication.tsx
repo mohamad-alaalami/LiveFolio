@@ -5,7 +5,8 @@ const publicationPath = '/api/portfolio/publication';
 
 export function publicPortfolioUrl(subdomain: string) {
   const suffix = import.meta.env.VITE_PORTFOLIO_DOMAIN;
-  return suffix ? `https://${subdomain}.${suffix}/` : `/p/${subdomain}`;
+  const site = (import.meta.env.VITE_PORTFOLIO_SITE || '').replace(/\/+$/, '');
+  return suffix ? `https://${subdomain}.${suffix}/` : site ? `${site}/${subdomain}` : `/p/${subdomain}`;
 }
 
 type ProjectProgress = { name: string; state: string; reused: boolean; failure?: string | null };

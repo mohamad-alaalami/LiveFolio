@@ -7,7 +7,7 @@ import { useAccount } from './useAccount';
 import { BrandMark, Icon } from './ui/Icon';
 import { studioHeaderSlotId } from './studio/sections';
 
-const domain = import.meta.env.VITE_PORTFOLIO_DOMAIN || 'livefolio.com';
+const domain = import.meta.env.VITE_PORTFOLIO_DOMAIN || 'livefolio.site';
 
 const examples = [
   {

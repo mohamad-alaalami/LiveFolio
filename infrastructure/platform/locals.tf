@@ -48,6 +48,7 @@ locals {
       "http://localhost:4173/",
     ],
     ["https://${aws_cloudfront_distribution.site.domain_name}/"],
+    var.site_domain == "" ? [] : ["https://${var.site_domain}/"],
     var.additional_callback_urls,
   ))
 

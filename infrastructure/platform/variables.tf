@@ -299,6 +299,28 @@ variable "cloudfront_price_class" {
   }
 }
 
+variable "portfolio_domain" {
+  description = "Each published portfolio is its own website at <name>.<portfolio_domain>. The domain's DNS is at Cloudflare: add the portfolio_dns_records output there, DNS only (not proxied). Empty: portfolios use the distribution's own address."
+  type        = string
+  default     = "livefolio.site"
+
+  validation {
+    condition     = var.portfolio_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.portfolio_domain))
+    error_message = "portfolio_domain must be a lowercase domain name such as livefolio.site, or empty."
+  }
+}
+
+variable "site_domain" {
+  description = "Address of the builder site (www.<site_domain> redirects to it). DNS is at Cloudflare: add the site_dns_records output there, DNS only (not proxied). Empty: the builder uses the distribution's own address."
+  type        = string
+  default     = "livefolio.site"
+
+  validation {
+    condition     = var.site_domain == "" || can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.site_domain))
+    error_message = "site_domain must be a lowercase domain name such as livefolio.site, or empty."
+  }
+}
+
 variable "alarm_email" {
   description = "Email address that receives alarm notifications. Empty creates the alarm topic with no subscriber: alarms still change state in the console but nobody is told. The subscription must be confirmed from the email."
   type        = string

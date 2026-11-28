@@ -110,7 +110,7 @@ test('template hides empty sections and omits unsafe links', async () => {
   const empty = renderToStaticMarkup(createElement(PortfolioTemplate, {
     content: {
       about: '   ', education: [{ name: ' ' }], experience: [], skills: [],
-      projects: [{ id: 'empty', name: ' ' }], website: 'javascript:alert(1)',
+      projects: [{ id: 'empty', name: ' ' }], github: 'javascript:alert(1)',
     },
   }));
   assert.doesNotMatch(empty, /<h4>|<ul|javascript:/);

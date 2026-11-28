@@ -1,25 +1,24 @@
 import React from 'react';
 import { ImageUpload, type useImageAsset } from '../ImageAsset';
-import { fieldError, personalFields } from '../personalFields.js';
+import { fieldError, personalFields, username } from '../personalFields.js';
 import type { usePersonalDraft } from '../usePersonalDraft';
 import type { useDraftAutosave } from '../useDraftAutosave';
 import { Icon, type IconName } from '../ui/Icon';
 import { SyncStatus } from '../ui/SyncStatus';
 
-type Field = { key: string; label: string; limit: number; multiline?: boolean; type?: string };
+type Field = { key: string; label: string; limit: number; multiline?: boolean; type?: string; prefix?: string };
 
 const autoComplete: Record<string, string> = {
-  name: 'name', title: 'organization-title', about: 'off', email: 'email', website: 'url', github: 'url', linkedin: 'url',
+  name: 'name', title: 'organization-title', about: 'off', email: 'email', github: 'url', linkedin: 'url',
 };
-const linkIcons: Record<string, IconName> = { email: 'mail', website: 'globe', github: 'github', linkedin: 'linkedin' };
+const linkIcons: Record<string, IconName> = { email: 'mail', github: 'github', linkedin: 'linkedin' };
 const placeholders: Record<string, string> = {
   name: 'Your name…',
   title: 'What you do, in a few words…',
   about: 'What do you build, who do you build it for, and what are you exploring right now…',
   email: 'name@example.com',
-  website: 'https://your-site.com',
-  github: 'https://github.com/username',
-  linkedin: 'https://linkedin.com/in/username',
+  github: 'username',
+  linkedin: 'username',
 };
 
 export function PersonalSection({ section, personal, autosave, portrait }: {
@@ -38,11 +37,11 @@ export function PersonalSection({ section, personal, autosave, portrait }: {
       </div>}
       {fields.map(field => {
         const id = `builder-${field.key}`;
-        const value = personal.fields[field.key] ?? '';
-        const error = fieldError(field, value);
+        const stored = personal.fields[field.key] ?? '';
+        const value = field.prefix ? username(stored) : stored;
+        const error = fieldError(field, stored);
         const counted = field.key === 'name' || field.key === 'title' || field.key === 'about';
-        const describedBy = [error && `${id}-error`, field.key === 'about' && `${id}-prompts`,
-          field.key === 'website' && `${id}-hint`].filter(Boolean).join(' ');
+        const describedBy = [error && `${id}-error`, field.key === 'about' && `${id}-prompts`].filter(Boolean).join(' ');
         const props = {
           id, value, disabled: personal.status !== 'ready', 'aria-invalid': Boolean(error),
           'aria-describedby': describedBy || undefined,
@@ -51,7 +50,8 @@ export function PersonalSection({ section, personal, autosave, portrait }: {
           autoComplete: autoComplete[field.key],
           spellCheck: field.type === 'email' || field.type === 'url' ? false : undefined,
           onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-            const next = event.target.value;
+            const typed = event.target.value;
+            const next = field.prefix && username(typed) ? field.prefix + username(typed) : field.prefix ? '' : typed;
             personal.edit(field.key, next, !fieldError(field, next));
           },
         };
@@ -70,9 +70,6 @@ export function PersonalSection({ section, personal, autosave, portrait }: {
                 ? <span className="lf-affix"><Icon name={icon} /><input {...props} className="lf-input" type={field.type ?? 'text'} /></span>
                 : <input {...props} className={field.key === 'name' ? 'lf-input lf-input--display' : 'lf-input'} type={field.type ?? 'text'} />}
             {error && <p id={`${id}-error`} className="lf-error" role="alert"><Icon name="alert" />{error}</p>}
-            {field.key === 'website' && <p id={`${id}-hint`} className="lf-hint">
-              A blog, personal site, or another portfolio.
-            </p>}
             {field.key === 'about' && <ul id={`${id}-prompts`} className="lf-prompts" aria-label="Writing prompts">
               <li>What kind of problems do you like solving?</li>
               <li>Who uses what you build?</li>

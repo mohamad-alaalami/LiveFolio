@@ -73,11 +73,11 @@ data "aws_iam_policy_document" "published_bucket" {
       identifiers = ["cloudfront.amazonaws.com"]
     }
 
-    # Only this distribution, not every CloudFront distribution.
+    # Only the portfolio distribution, not every CloudFront distribution.
     condition {
       test     = "StringEquals"
       variable = "AWS:SourceArn"
-      values   = [aws_cloudfront_distribution.site.arn]
+      values   = [aws_cloudfront_distribution.portfolios.arn]
     }
   }
 

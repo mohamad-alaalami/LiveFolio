@@ -88,7 +88,7 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
             <h2 className="lf-claim-address-heading">Choose your address</h2>
             <label className="lf-label" htmlFor="subdomain">Portfolio address name</label>
             <div className="lf-address-field" data-valid={valid}>
-              {!domain && <span className="lf-address-affix" aria-hidden="true">/p/</span>}
+              {!domain && !import.meta.env.VITE_PORTFOLIO_SITE && <span className="lf-address-affix" aria-hidden="true">/p/</span>}
               <input id="subdomain" name="subdomain" className="lf-address-input" pattern={"[a-z0-9]([a-z0-9\\-]{0,61}[a-z0-9])?"}
                 maxLength={63} required aria-describedby="subdomain-hint" autoComplete="off" autoCapitalize="none"
                 spellCheck={false} placeholder="your-name" value={name} onChange={event => setName(event.target.value)} />

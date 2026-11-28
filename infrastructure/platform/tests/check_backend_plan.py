@@ -387,20 +387,36 @@ def _storage_violations(plan: dict[str, Any]) -> list[str]:
     return problems
 
 
-def _cdn_violations(plan: dict[str, Any], config: dict[str, Any]) -> list[str]:
+def _distribution_violations(name: str, site: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    """Rules shared by both distributions. Returns (problems, behaviors by path pattern)."""
     problems = []
-    sites = _by_type(plan, "aws_cloudfront_distribution")
-    if len(sites) != 1:
-        return [f"expected exactly one CloudFront distribution, found {len(sites)}"]
-    site = _after(sites[0])
     if site.get("custom_error_response"):
-        problems.append("custom_error_response would rewrite backend errors to index.html; use the function")
+        problems.append(f"{name}: custom_error_response would rewrite backend errors to index.html; use the function")
     default = (site.get("default_cache_behavior") or [{}])[0]
     behaviors = [default] + list(site.get("ordered_cache_behavior") or [])
     for behavior in behaviors:
         if behavior.get("viewer_protocol_policy") == "allow-all":
-            problems.append("a behavior allows plain HTTP from viewers")
-    paths = {b.get("path_pattern"): b for b in site.get("ordered_cache_behavior") or []}
+            problems.append(f"{name}: a behavior allows plain HTTP from viewers")
+    origins = {o.get("origin_id"): o for o in site.get("origin") or []}
+    backend = origins.get("backend") or {}
+    if backend.get("custom_origin_config"):
+        problems.append(f"{name}: the backend origin must be a VPC origin, not an Internet-facing custom origin")
+    if not backend.get("vpc_origin_config"):
+        problems.append(f"{name}: the backend origin needs a vpc_origin_config")
+    if default.get("target_origin_id") != "frontend":
+        problems.append(f"{name}: the default behavior must serve the frontend")
+    if not default.get("function_association"):
+        problems.append(f"{name}: the frontend behavior needs the single-page-app function")
+    return problems, {b.get("path_pattern"): b for b in site.get("ordered_cache_behavior") or []}
+
+
+def _cdn_violations(plan: dict[str, Any], config: dict[str, Any]) -> list[str]:
+    """Two distributions: the builder site (site) and the published portfolios (portfolios)."""
+    sites = {c["address"]: _after(c) for c in _by_type(plan, "aws_cloudfront_distribution")}
+    expected = {"aws_cloudfront_distribution.site", "aws_cloudfront_distribution.portfolios"}
+    if set(sites) != expected:
+        return [f"expected the CloudFront distributions site and portfolios, found {sorted(sites)}"]
+    problems, paths = _distribution_violations("site", sites["aws_cloudfront_distribution.site"])
     for path in ("/api/*", "/health"):
         if path not in paths:
             problems.append(f"missing behavior for {path}")
@@ -410,22 +426,28 @@ def _cdn_violations(plan: dict[str, Any], config: dict[str, Any]) -> list[str]:
     for method in ("GET", "POST", "PUT", "PATCH", "DELETE"):
         if method not in (api.get("allowed_methods") or []):
             problems.append(f"/api/* must allow {method}")
+    if "/published/*" in paths:
+        problems.append("site: published portfolios belong on the portfolios distribution, not the builder")
+
+    found, paths = _distribution_violations("portfolios", sites["aws_cloudfront_distribution.portfolios"])
+    problems += found
     if "/published/*" not in paths or paths["/published/*"].get("target_origin_id") != "published":
-        problems.append("/published/* must be served from the published bucket origin")
-    origins = {o.get("origin_id"): o for o in site.get("origin") or []}
-    backend = origins.get("backend") or {}
-    if backend.get("custom_origin_config"):
-        problems.append("the backend origin must be a VPC origin, not an Internet-facing custom origin")
-    if not backend.get("vpc_origin_config"):
-        problems.append("the backend origin needs a vpc_origin_config")
-    if default.get("target_origin_id") != "frontend":
-        problems.append("the default behavior must serve the frontend")
-    if not default.get("function_association"):
-        problems.append("the frontend behavior needs the single-page-app function")
-    resource = config.get("aws_cloudfront_distribution.site")
-    if "data.aws_cloudfront_cache_policy.disabled" not in json.dumps(
-            ((resource or {}).get("expressions") or {}).get("ordered_cache_behavior", [])):
-        problems.append("/api/* and /health must use the caching-disabled policy")
+        problems.append("portfolios: /published/* must be served from the published bucket origin")
+    public = paths.get("/api/public/*") or {}
+    if public.get("target_origin_id") != "backend":
+        problems.append("portfolios: /api/public/* must go to the backend origin")
+    for method in ("GET", "POST", "PUT", "DELETE"):
+        if method not in (public.get("allowed_methods") or []):
+            problems.append(f"portfolios: /api/public/* must allow {method}")
+    if any(path in paths for path in ("/api/*", "/health")) or any(
+            path.startswith("/api/") and path != "/api/public/*" for path in paths if path):
+        problems.append("portfolios: only /api/public/* may reach the backend (no owner or admin APIs)")
+
+    for address in sorted(expected):
+        resource = config.get(address)
+        if "data.aws_cloudfront_cache_policy.disabled" not in json.dumps(
+                ((resource or {}).get("expressions") or {}).get("ordered_cache_behavior", [])):
+            problems.append(f"{address}: backend behaviors must use the caching-disabled policy")
     return problems
 
 

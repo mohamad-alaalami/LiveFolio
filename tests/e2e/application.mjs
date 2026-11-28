@@ -100,7 +100,7 @@ try {
   await page.getByRole('button', { name: 'Add project' }).click();
   await page.getByLabel('Project name').fill('Weather app');
   await page.getByLabel('Project type').selectOption('live');
-  await page.getByLabel('GitHub repository URL').fill('https://github.com/example/weather');
+  await page.getByLabel('GitHub repository', { exact: true }).fill('example/weather');
   await page.getByLabel('Branch, tag, or commit').fill('main');
   await page.getByLabel('Dockerfile path').fill('Dockerfile');
   await page.getByLabel('Container port').fill('8000');

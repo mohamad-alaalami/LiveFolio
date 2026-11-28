@@ -127,7 +127,7 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, onP
     const value = (key: string) => String(data.get(key) ?? '').trim();
     const body = {
       name: value('name'), description: value('description'), kind,
-      repositoryUrl: value('repositoryUrl') || null,
+      repositoryUrl: githubUrl(value('repository')) || null,
       screenshotUrl: project?.screenshotUrl ?? null,
       source: kind === 'live' ? {
         revision: value('revision'), dockerfilePath: value('dockerfilePath'),
@@ -268,7 +268,7 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, onP
         ...project, id: project?.id ?? 'unsaved-project', kind,
         name: String(data.get('name') ?? '').trim(),
         description: String(data.get('description') ?? '').trim(),
-        repositoryUrl: String(data.get('repositoryUrl') ?? '').trim(),
+        repositoryUrl: githubUrl(String(data.get('repository') ?? '')),
       });
     }}>
       <fieldset className="lf-form-fieldset" disabled={busy}>
@@ -289,10 +289,12 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, onP
             ? 'Live projects build from a Dockerfile in a public GitHub repository, so visitors can launch them from your portfolio.'
             : 'Regular projects show a description, a repository link, and media.'}</p>
         </div>
-        <label className="lf-field"><span className="lf-label">GitHub repository URL</span>
+        <label className="lf-field"><span className="lf-label">GitHub repository</span>
           <span className="lf-affix"><Icon name="github" />
-            <input className="lf-input" name="repositoryUrl" type="url" required={kind === 'live'} autoComplete="off" spellCheck={false}
-              placeholder="https://github.com/you/project" defaultValue={project?.repositoryUrl ?? ''} /></span></label>
+            <input className="lf-input" name="repository" required={kind === 'live'} autoComplete="off" spellCheck={false}
+              pattern={String.raw`\s*((https?://)?(www\.)?github\.com/)?[A-Za-z0-9\-]+/[\w.\-]+/?\s*`}
+              title="Enter it as username/repository, like ada/orbit."
+              placeholder="username/repository" defaultValue={githubPath(project?.repositoryUrl)} /></span></label>
         {kind === 'live' && (!project || draftSettingsPending) && <section className="lf-project-draft-settings" aria-label="Environment variables">
           <h3>Environment variables</h3>
           <p className="lf-hint">Add values such as DATABASE_URL, API_KEY, or NODE_ENV. All values are stored in AWS Secrets Manager when you save the project.</p>
@@ -394,6 +396,17 @@ function coverTone(name = '') {
   let hash = 0;
   for (const character of name) hash = (hash * 31 + character.charCodeAt(0)) | 0;
   return coverTones[Math.abs(hash) % coverTones.length];
+}
+
+// Owners type username/repository; the project stores the full GitHub link.
+// A pasted github.com link also works.
+function githubPath(value?: string | null) {
+  return (value ?? '').trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '').replace(/\/+$/, '');
+}
+
+function githubUrl(value: string) {
+  const path = githubPath(value);
+  return path ? 'https://github.com/' + path : '';
 }
 
 function repositoryLabel(value?: string | null) {
