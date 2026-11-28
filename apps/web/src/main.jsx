@@ -1,5 +1,10 @@
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/bricolage-grotesque/standard.css";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/space-grotesk";
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './Landing';
@@ -17,6 +22,7 @@ import './design/studio.css';
 import './design/editors.css';
 import './design/admin.css';
 import './design/bold-template.css';
+import './design/templates.css';
 
 // A portfolio is <name>.<VITE_PORTFOLIO_DOMAIN>, or <VITE_PORTFOLIO_SITE>/<name> without a
 // domain; there the builder never loads. Older addresses (/p/<name> on the builder,

@@ -360,12 +360,26 @@
 .lf-template-diagram > span { display: flex; align-items: center; padding: 5px; border-radius: 3px; background: #f3eef8; }
 .lf-template-choice[data-template="split"] .lf-template-diagram { grid-template-columns: 1fr 1.4fr; }
 .lf-template-choice[data-template="split"] .lf-diagram-identity { grid-row: 1 / 4; background: #dfd0ef; }
-.lf-template-choice[data-template="spotlight"] .lf-diagram-identity { background: #251534; color: #fff; }
-.lf-template-choice[data-template="spotlight"] .lf-diagram-projects { min-height: 48px; background: #e9ddf5; }
+.lf-template-choice[data-template="index"] .lf-template-diagram { background: #fcfcfb; }
+.lf-template-choice[data-template="index"] .lf-template-diagram > span { padding-inline: 2px; border-radius: 0; background: none; border-bottom: 1px solid #111214; }
+.lf-template-choice[data-template="index"] .lf-diagram-identity { min-height: 40px; align-items: flex-end; font-size: 13px; font-weight: 700; letter-spacing: -.02em; }
+.lf-template-choice[data-template="showcase"] .lf-template-diagram { background: #f1f1ef; }
+.lf-template-choice[data-template="showcase"] .lf-diagram-identity { background: #fff; }
+.lf-template-choice[data-template="showcase"] .lf-diagram-projects { min-height: 58px; background: #cfe9d6; }
+.lf-template-choice[data-template="showcase"] :is(.lf-diagram-experience, .lf-diagram-other) { background: #fff; }
+.lf-template-choice[data-template="console"] .lf-template-diagram { background: #0f1114; color: #5ee08a; font-family: ui-monospace, monospace; }
+.lf-template-choice[data-template="console"] .lf-template-diagram > span { background: #1b1e23; }
+.lf-template-choice[data-template="console"] .lf-diagram-identity { color: #e8e9ec; }
+.lf-template-choice[data-template="bento"] .lf-template-diagram { grid-template-columns: repeat(2, minmax(0, 1fr)); background: #ecebe7; }
+.lf-template-choice[data-template="bento"] .lf-template-diagram > span { background: #fff; }
+.lf-template-choice[data-template="bento"] .lf-template-diagram > .lf-diagram-identity { grid-row: span 2; }
+.lf-template-choice[data-template="bento"] .lf-template-diagram > .lf-diagram-projects { grid-row: span 2; background: #141517; color: #fff; }
+.lf-template-choice[data-template="bento"] .lf-template-diagram > .lf-diagram-experience { background: #c6f24e; }
 .lf-template-choice[data-template="bold"] .lf-template-diagram { background: #171514; color: #fff; }
 .lf-template-choice[data-template="bold"] .lf-diagram-identity { background: #fff; color: #171514; }
 .lf-template-choice[data-template="bold"] .lf-diagram-projects { background: #f26b39; color: #171514; }
 .lf-template-choice[data-template="bold"] .lf-diagram-experience { background: #c4ff43; color: #171514; }
+.lf-template-choice[data-template="bold"] .lf-diagram-other { background: #2c2a29; }
 @media (max-width: 520px) { .lf-template-choice { grid-template-columns: 96px minmax(0, 1fr); } }
 @media (max-width: 520px) {
   .lf-project-main { grid-template-columns: 76px minmax(0, 1fr) auto; gap: var(--lf-s-3); }

@@ -220,6 +220,41 @@ def test_migration_downgrade_and_upgrade(database):
         assert connection.exec_driver_sql("SELECT count(*) FROM portfolios").scalar_one() == 0
 
 
+def test_retiring_spotlight_moves_its_portfolios_to_classic(database):
+    _, _, engine, config = database
+    with engine.connect() as connection:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0009_refresh_published_types")
+        owner = connection.exec_driver_sql(
+            "INSERT INTO users (cognito_issuer, cognito_subject) "
+            "VALUES ('https://issuer.example.test/pool', 'spotlight-owner') RETURNING id").scalar_one()
+        portfolio = connection.exec_driver_sql("""
+            INSERT INTO portfolios (owner_id, subdomain, draft, published_1, active_slot, is_published)
+            VALUES (%(owner)s, 'spotlight-site', '{"template": "spotlight", "name": "Ada"}',
+                    '{"template": "spotlight", "name": "Ada"}', 1, true)
+            RETURNING id""", {"owner": owner}).scalar_one()
+        connection.exec_driver_sql("""
+            INSERT INTO publish_jobs (portfolio_id, action, state, snapshot)
+            VALUES (%(portfolio)s, 'publish', 'PENDING', '{"template": "spotlight"}')""", {"portfolio": portfolio})
+        connection.commit()
+        try:
+            command.upgrade(config, "head")
+            draft, published = connection.exec_driver_sql(
+                "SELECT draft, published_1 FROM portfolios WHERE id = %(id)s", {"id": portfolio}).one()
+            assert draft == {"template": "classic", "name": "Ada"}
+            assert published == {"template": "classic", "name": "Ada"}
+            jobs = connection.exec_driver_sql(
+                "SELECT action, snapshot FROM publish_jobs WHERE portfolio_id = %(id)s ORDER BY action",
+                {"id": portfolio}).all()
+            assert [(action, (snapshot or {}).get("template")) for action, snapshot in jobs] == [
+                ("publish", "classic"), ("sync", None)]
+        finally:
+            connection.rollback()
+            connection.exec_driver_sql("DELETE FROM portfolios WHERE id = %(id)s", {"id": portfolio})
+            connection.exec_driver_sql("DELETE FROM users WHERE id = %(id)s", {"id": owner})
+            connection.commit()
+
+
 def test_two_slot_sequence_keeps_only_current_and_previous(db):
     owner = create_user(db, "owner")
     portfolio = create_portfolio(db, owner, "owner")

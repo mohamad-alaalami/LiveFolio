@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
+import { realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { after, test } from 'node:test';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createServer } from 'vite';
+
+// Load React from its canonical path, the one Vite resolves the components' React to.
+// A plain import follows the shell's spelling of the path, and on Windows a "c:" versus
+// "C:" drive letter loads a second React, so hooks fail with "Invalid hook call".
+const here = realpathSync.native(fileURLToPath(new URL('.', import.meta.url)));
+const require = createRequire(pathToFileURL(here + '/').href);
+const { createElement } = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
 
 const vite = await createServer({
   server: { middlewareMode: true, watch: null, ws: false },
@@ -267,6 +276,63 @@ test('the bold template gives the project page the dark theme', async () => {
     back: { key: 'portfolio', label: 'Back', href: '/p/sam' }, others: [],
   }));
   assert.match(view, /data-theme="dark"/);
+});
+
+test('the template list matches the templates the API accepts, and retired ones show as Classic', async () => {
+  const { templateChoices, templateId, darkTemplate } = await vite.ssrLoadModule('/src/templates.ts');
+  const { readFile } = await import('node:fs/promises');
+  for (const file of ['../api/personal_draft.py', '../api/portfolio_entry.py']) {
+    const source = await readFile(new URL(file, new URL('../', import.meta.url)), 'utf8');
+    const accepted = source.match(/template: Literal\[([^\]]+)\]/)[1].match(/"([a-z]+)"/g).map(value => value.slice(1, -1));
+    assert.deepEqual([...accepted].sort(), templateChoices.map(choice => choice.id).sort(), file);
+  }
+  assert.equal(templateId('spotlight'), 'classic');
+  assert.equal(templateId(undefined), 'classic');
+  assert.equal(templateId('console'), 'console');
+  assert.equal(darkTemplate('console'), true);
+  assert.equal(darkTemplate('index'), false);
+});
+
+const richContent = {
+  name: 'Maya Chen', title: 'Full-stack developer', email: 'maya@example.com', about: 'I build tools.',
+  github: 'https://github.com/maya', linkedin: 'javascript:alert(1)', portraitUrl: '/published/maya/media/p.jpg',
+  projects: [
+    { id: 'orbit', kind: 'live', canLaunch: true, name: 'Orbit', description: 'Planning workspace', repositoryUrl: 'https://github.com/maya/orbit', videoUrl: '/published/maya/media/fallback.mp4' },
+    { id: 'notes', kind: 'regular', name: 'Fieldnotes', description: 'Notes app', videoUrl: '/published/maya/media/notes.mp4', screenshotUrl: 'javascript:alert(1)' },
+  ],
+  experience: [{ name: 'Software engineer', organization: 'Northstar', start: '2023', end: 'Present', description: 'Built APIs.' }],
+  education: [{ name: 'Computer Science', organization: 'University of Toronto' }],
+  skills: [{ name: 'React' }, { name: 'AWS' }],
+};
+
+test('each new template shows the owner, their work and the live demo action', async () => {
+  const { PortfolioTemplate } = await vite.ssrLoadModule('/src/PortfolioTemplate.tsx');
+  for (const template of ['index', 'showcase', 'console', 'bento']) {
+    const markup = renderToStaticMarkup(createElement(PortfolioTemplate, {
+      content: { ...richContent, template },
+      projectAction: project => project.kind === 'live' && createElement('a', { className: 'public-demo-jump', href: '/p/maya/orbit' }, 'View live demo'),
+    }));
+    assert.match(markup, new RegExp(`class="tpl tpl-${template}"`), template);
+    for (const text of ['Maya Chen', 'Orbit', 'Fieldnotes', 'Software engineer', 'React', 'Computer Science', 'href="mailto:maya%40example.com"']) {
+      assert.ok(markup.includes(text), `${template} shows ${text}`);
+    }
+    assert.equal(markup.match(/View live demo/g)?.length, 1, `${template}: one live project, one demo action`);
+    assert.match(markup, /href="https:\/\/github.com\/maya\/orbit"/, template);
+    assert.match(markup, /src="\/published\/maya\/media\/notes.mp4"/, `${template} plays a regular project's video`);
+    assert.doesNotMatch(markup, /fallback\.mp4/, `${template}: a live project's video stays on its page`);
+    assert.doesNotMatch(markup, /javascript:/, template);
+  }
+});
+
+test('the new templates look finished with very little content', async () => {
+  const { PortfolioTemplate } = await vite.ssrLoadModule('/src/PortfolioTemplate.tsx');
+  for (const template of ['index', 'showcase', 'console', 'bento']) {
+    const markup = renderToStaticMarkup(createElement(PortfolioTemplate, {
+      content: { template, name: 'Sam Lee', projects: [{ id: 'one', kind: 'live', name: 'Budget app' }] },
+    }));
+    assert.ok(markup.includes('Sam Lee') && markup.includes('Budget app'), template);
+    assert.doesNotMatch(markup, /Experience|Skills|Education|Stack|mailto:|Elsewhere|undefined|null/, template);
+  }
 });
 
 test('admin routes support direct links and match only the admin path', async () => {

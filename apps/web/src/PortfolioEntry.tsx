@@ -4,6 +4,7 @@ import { PortfolioTemplate } from './PortfolioTemplate';
 import { templateSample } from './templateSample';
 import { publicPortfolioUrl } from './Publication';
 import { Icon } from './ui/Icon';
+import type { TemplateId } from './templates';
 
 const subdomainPattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -15,7 +16,7 @@ export function PortfolioEntry({ accessToken }: { accessToken: string }) {
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState('');
-  const [template, setTemplate] = useState<'classic' | 'split' | 'spotlight' | 'bold'>('classic');
+  const [template, setTemplate] = useState<TemplateId>('index');
   const [showExample, setShowExample] = useState(false);
 
   useEffect(() => {

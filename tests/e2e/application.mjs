@@ -164,7 +164,7 @@ try {
   }));
   const publicPage = await visitor.newPage();
   await publicPage.goto(address);
-  await publicPage.getByText('A29 Developer', { exact: true }).waitFor();
+  await publicPage.getByRole('heading', { name: 'A29 Developer' }).waitFor();
   assert.equal(await publicPage.locator('iframe').count(), 0, 'the main page shows no demos');
   await publicPage.getByRole('link', { name: 'View live demo of Weather app' }).click();
   await publicPage.waitForURL(address + '/weather-app');

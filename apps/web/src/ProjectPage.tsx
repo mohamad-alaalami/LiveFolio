@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { mediaUrl, webUrl, type PortfolioContent } from './PortfolioTemplate';
 import { startingStates, useProjectRuntime, type PreviewApi, type RuntimeStatus } from './PublicProjectPreview';
 import { Icon } from './ui/Icon';
+import { darkTemplate } from './templates';
 
 type Project = NonNullable<PortfolioContent['projects']>[number];
 type IconName = React.ComponentProps<typeof Icon>['name'];
@@ -40,7 +41,7 @@ export function ProjectPageFrame({ as: Tag = 'main', template, projectName, port
   }
   const repo = webUrl(repositoryUrl);
   return <Tag id={Tag === 'main' ? 'main' : undefined} className="project-page"
-    data-theme={template === 'bold' ? 'dark' : 'light'} aria-label={`${projectName} · ${portfolioName}`}>
+    data-theme={darkTemplate(template) ? 'dark' : 'light'} aria-label={`${projectName} · ${portfolioName}`}>
     <header className="project-bar">
       <div className="project-bar-back">{back}</div>
       <div className="project-bar-identity">

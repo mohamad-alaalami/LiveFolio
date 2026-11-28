@@ -1,50 +1,10 @@
 import React, { type ReactNode } from 'react';
 
-type Detail = {
-  name: string;
-  organization?: string;
-  start?: string | null;
-  end?: string | null;
-  description?: string;
-};
+import { mediaUrl, webUrl, type Detail, type PortfolioContent } from './portfolioContent';
+import { BentoPortfolio, ConsolePortfolio, IndexPortfolio, ShowcasePortfolio } from './templateLayouts';
+import { templateId } from './templates';
 
-export type PortfolioContent = {
-  template?: 'classic' | 'split' | 'spotlight' | 'bold';
-  name?: string;
-  title?: string;
-  about?: string;
-  portraitUrl?: string;
-  email?: string;
-  github?: string;
-  linkedin?: string;
-  education?: Detail[];
-  experience?: Detail[];
-  skills?: Detail[];
-  projects?: {
-    id: string;
-    name?: string;
-    description?: string;
-    repositoryUrl?: string | null;
-    screenshotUrl?: string | null;
-    videoUrl?: string | null;
-    kind?: 'regular' | 'live';
-    canLaunch?: boolean;
-  }[];
-};
-
-export function webUrl(value?: string | null) {
-  try {
-    const url = new URL(value ?? '');
-    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
-  } catch {
-    return undefined;
-  }
-}
-
-// Same-site media: the API locally, the static copy (/published/<name>/media/) in AWS.
-export function mediaUrl(value?: string | null) {
-  return value?.startsWith('/api/public/portfolios/') || value?.startsWith('/published/') ? value : webUrl(value);
-}
+export { mediaUrl, webUrl, type PortfolioContent } from './portfolioContent';
 
 function Timeline({ title, entries = [] }: { title: string; entries?: Detail[] }) {
   const visible = entries.filter(entry => entry.name?.trim());
@@ -164,8 +124,10 @@ export function PortfolioTemplate({ content, portrait, projectMedia, projectActi
   projectMedia?: (id: string) => ReactNode;
   projectAction?: (project: NonNullable<PortfolioContent["projects"]>[number]) => ReactNode;
 }) {
-  if (content.template === 'bold') return <BoldPortfolio content={content} portrait={portrait}
-    projectMedia={projectMedia} projectAction={projectAction} />;
+  const template = templateId(content.template);
+  const Layout = { bold: BoldPortfolio, index: IndexPortfolio, showcase: ShowcasePortfolio,
+    console: ConsolePortfolio, bento: BentoPortfolio }[template as string];
+  if (Layout) return <Layout content={content} portrait={portrait} projectMedia={projectMedia} projectAction={projectAction} />;
   const name = content.name?.trim();
   const email = content.email?.trim();
   const portraitUrl = mediaUrl(content.portraitUrl);
@@ -176,7 +138,7 @@ export function PortfolioTemplate({ content, portrait, projectMedia, projectActi
   const projects = content.projects?.filter(project => project.name?.trim()) ?? [];
 
   return (
-    <article className={`portfolio-template portfolio-template--${['split', 'spotlight'].includes(content.template ?? '') ? content.template : 'classic'}`}>
+    <article className={`portfolio-template portfolio-template--${template === 'split' ? 'split' : 'classic'}`}>
       <header className="portfolio-template-header">
         {portrait ?? (portraitUrl && <img className="builder-portrait" src={portraitUrl} alt="" />)}
         <h3>{name || 'Developer portfolio'}</h3>
