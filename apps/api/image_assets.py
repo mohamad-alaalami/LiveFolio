@@ -6,8 +6,10 @@ from PIL import Image, UnidentifiedImageError
 from psycopg.types.json import Jsonb
 from starlette.concurrency import run_in_threadpool
 
+from api_errors import error_response
 from media_storage import media_response, store_media
 from portfolio_entry import Database, Owner
+from portrait_check import PortraitRejected, check_portrait
 from project_editor import owner_portfolio
 
 router = APIRouter(prefix="/api/portfolio")
@@ -28,7 +30,7 @@ def validated_image(data, expected_format):
         raise HTTPException(422) from None
 
 
-async def store_image(request, prefix):
+async def store_image(request, prefix, check=None):
     content_type = request.headers.get("content-type", "")
     image_format = FORMATS.get(content_type)
     if image_format is None:
@@ -39,6 +41,8 @@ async def store_image(request, prefix):
             raise HTTPException(413)
         data.extend(chunk)
     await run_in_threadpool(validated_image, data, image_format[0])
+    if check:
+        await run_in_threadpool(check, bytes(data))  # before storing: a rejected image is never kept
     key = f"{prefix}/{uuid4()}.{image_format[1]}"
     await run_in_threadpool(store_media, key, data, content_type, "PORTFOLIO_MEDIA")
     return key
@@ -55,7 +59,10 @@ def image_response(key, response):
 @router.put("/portrait", status_code=204, response_class=Response)
 async def put_portrait(identity: Owner, db: Database, request: Request):
     portfolio_id = await run_in_threadpool(owner_portfolio, db, identity)
-    key = await store_image(request, f"portfolio-images/{portfolio_id}/portrait")
+    try:
+        key = await store_image(request, f"portfolio-images/{portfolio_id}/portrait", check_portrait)
+    except PortraitRejected as rejected:
+        return error_response(rejected.status, rejected.code, rejected.message)
     await run_in_threadpool(
         db.execute, "UPDATE portfolios SET draft = jsonb_set(draft, '{portraitKey}', %s) WHERE id = %s",
         (Jsonb(key), portfolio_id),

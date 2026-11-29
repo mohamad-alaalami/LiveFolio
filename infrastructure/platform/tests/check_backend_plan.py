@@ -71,8 +71,12 @@ ALLOWED_ACTIONS = {
     "ssm:GetParametersByPath", "logs:CreateLogStream", "logs:PutLogEvents", "logs:FilterLogEvents",
     "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "cloudfront:CreateInvalidation",
     "cloudwatch:GetMetricData", "execute-api:Invoke",
+    "rekognition:DetectFaces", "rekognition:DetectModerationLabels",
 }
-STAR_RESOURCE_ACTIONS = {"ecr:GetAuthorizationToken", "cloudwatch:GetMetricData"}
+STAR_RESOURCE_ACTIONS = {
+    "ecr:GetAuthorizationToken", "cloudwatch:GetMetricData",
+    "rekognition:DetectFaces", "rekognition:DetectModerationLabels",  # image bytes, no resource
+}
 # The platform stores the preview ECS cluster NAME as configuration so the admin
 # monitoring page can query its metrics (monitoring.py). That is a string, not access:
 # the role's only CloudWatch permission is cloudwatch:GetMetricData, which the boundary

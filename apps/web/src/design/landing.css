@@ -55,7 +55,7 @@
 /* Hero composition: the studio at work. One orchestrated sequence on load. */
 .lf-hero-stage {
   position: relative;
-  padding: 44px 0 84px 48px;
+  padding: 24px 0;
   font-size: var(--lf-t-14);
 }
 .lf-hs-window {
@@ -109,78 +109,6 @@
 .lf-demo[data-state="ended"] .lf-demo-replay,
 .lf-demo:hover .lf-demo-replay,
 .lf-demo:focus-visible .lf-demo-replay { opacity: 1; }
-
-.lf-hs-pipeline {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: min(280px, 70%);
-  padding: var(--lf-s-4);
-  border-radius: var(--lf-r-panel);
-  background: var(--lf-ink);
-  color: #fff;
-  box-shadow: var(--lf-shadow-pop);
-  animation: lf-rise 500ms var(--lf-ease) 350ms both;
-}
-.lf-hs-pipeline-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: var(--lf-s-3);
-  color: rgb(255 255 255 / .75);
-  font-size: var(--lf-t-13);
-  font-weight: 650;
-}
-.lf-hs-pipeline ol { display: grid; grid-template-columns: repeat(4, 1fr); }
-.lf-hs-pipeline li { position: relative; display: grid; gap: 6px; }
-.lf-hs-pipeline li::before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  left: 16px;
-  right: 2px;
-  height: 2px;
-  background: var(--lf-signal);
-  transform-origin: left;
-  animation: lf-fill 260ms linear both;
-}
-.lf-hs-pipeline li:last-child::before { display: none; }
-.lf-hs-pipeline li > span {
-  position: relative;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 1.5px solid rgb(255 255 255 / .35);
-  animation: lf-node-done 200ms var(--lf-ease) both;
-}
-.lf-hs-pipeline em { font-style: normal; font-size: var(--lf-t-12); color: rgb(255 255 255 / .7); }
-.lf-hs-pipeline li:nth-child(1) > span { animation-delay: 700ms; }
-.lf-hs-pipeline li:nth-child(1)::before { animation-delay: 850ms; }
-.lf-hs-pipeline li:nth-child(2) > span { animation-delay: 1100ms; }
-.lf-hs-pipeline li:nth-child(2)::before { animation-delay: 1250ms; }
-.lf-hs-pipeline li:nth-child(3) > span { animation-delay: 1500ms; }
-.lf-hs-pipeline li:nth-child(3)::before { animation-delay: 1650ms; }
-.lf-hs-pipeline li:nth-child(4) > span { animation-delay: 1900ms; }
-@keyframes lf-node-done {
-  from { background: transparent; border-color: rgb(255 255 255 / .35); }
-  to { background: var(--lf-signal); border-color: var(--lf-signal); }
-}
-
-.lf-hs-guide {
-  position: absolute;
-  top: 47%;
-  right: -20px;
-  width: min(230px, 60%);
-  padding: var(--lf-s-3) var(--lf-s-4);
-  border-radius: var(--lf-r-card);
-  background: var(--lf-paper);
-  border: 1px solid var(--lf-line);
-  box-shadow: var(--lf-shadow-pop);
-  font-size: var(--lf-t-13);
-  color: var(--lf-text-2);
-  animation: lf-rise 500ms var(--lf-ease) 2400ms both;
-}
-.lf-hs-guide-title { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; color: var(--lf-text); font-weight: 700; }
 
 /* ---------- Sections ---------- */
 .lf-section-head {
@@ -305,8 +233,6 @@
   .lf-closing-title { grid-row: auto; }
 }
 @media (max-width: 560px) {
-  .lf-hero-stage { padding: 36px 0 84px; }
-  .lf-hs-pipeline { left: 12px; bottom: 0; width: calc(100% - 24px); }
-  .lf-hs-guide { right: 8px; top: 42%; }
+  .lf-hero-stage { padding: 8px 0 0; }
   .lf-hero-actions { gap: var(--lf-s-4); }
 }

@@ -534,6 +534,28 @@ def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_pat
         assert client.delete(project_image, headers=owner).status_code == 204
         assert client.get(project_image, headers=owner).status_code == 404
 
+        # With the portrait check on, a photo without a face is refused and never stored:
+        # the previous portrait stays. Project images are not portraits and are not checked.
+        import portrait_check
+
+        class NoFace:
+            def detect_moderation_labels(self, **_):
+                return {"ModerationLabels": []}
+
+            def detect_faces(self, **_):
+                return {"FaceDetails": []}
+
+        monkeypatch.setenv("PORTRAIT_CHECK_REGION", "us-east-1")
+        monkeypatch.setattr(portrait_check, "_rekognition", NoFace)
+        landscape = BytesIO()
+        Image.new("RGB", (8, 8), "green").save(landscape, "PNG")
+        stored = len(list(tmp_path.rglob("*.png")))
+        refused = client.put("/api/portfolio/portrait", headers=upload, content=landscape.getvalue())
+        assert refused.status_code == 422 and refused.json()["error"]["code"] == "portrait_no_face"
+        assert client.get("/api/portfolio/portrait", headers=owner).content == png.getvalue()
+        assert len(list(tmp_path.rglob("*.png"))) == stored
+        assert client.put(project_image, headers=upload, content=landscape.getvalue()).status_code == 204
+
 
 def test_personal_draft_autosave_does_not_modify_published_snapshot(database, monkeypatch):
     from fastapi.testclient import TestClient

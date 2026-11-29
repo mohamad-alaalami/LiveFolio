@@ -152,6 +152,14 @@ data "aws_iam_policy_document" "backend" {
     }
   }
 
+  # portrait_check.py: the portrait upload is checked for one face and unsuitable content.
+  # The image is sent as bytes, so there is no Rekognition resource to name.
+  statement {
+    sid       = "PortraitCheck"
+    actions   = ["rekognition:DetectFaces", "rekognition:DetectModerationLabels"]
+    resources = ["*"] # these actions do not support resource-level permissions
+  }
+
   # monitoring.py (A27): EC2 and ECS Container Insights metrics.
   statement {
     sid       = "MonitoringReadMetrics"

@@ -30,4 +30,5 @@
 !static_publisher.py
 !site_content.py
 !preview_diagnostics.py
+!portrait_check.py
 !owner_dashboard.py

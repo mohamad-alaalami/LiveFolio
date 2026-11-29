@@ -33,6 +33,11 @@
   .add { border: 1.5px dashed #c6cbd6; background: transparent; border-radius: 10px; padding: 10px; color: var(--muted); font: 600 13px inherit; text-align: left; cursor: pointer; }
   .new input { width: 100%; border: 0; outline: 0; font: 600 14px "DM Sans Variable", system-ui, sans-serif; }
   .done p { color: var(--muted); text-decoration: line-through; }
+  /* ?compact: fits the small window inside a portfolio (landing page hero video). */
+  body.compact header { padding: 10px 16px; } body.compact .bar { width: 90px; }
+  body.compact main { gap: 10px; padding: 12px 16px; } body.compact section { min-height: 0; padding: 8px; gap: 6px; }
+  body.compact .card { padding: 8px 10px; gap: 5px; } body.compact .card p { font-size: 13px; }
+  body.compact .add { padding: 7px 10px; }
   @keyframes in { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 </style>
 </head>
@@ -49,6 +54,7 @@
   <section data-column="2"><h2>Done <span></span></h2></section>
 </main>
 <script>
+  if (new URLSearchParams(location.search).has('compact')) document.body.classList.add('compact');
   const colours = { JH: '#3a6df0', LN: '#e8a23b', KS: '#2f9e6e' };
   const tasks = [
     ['Invite flow for new members', 'ui', 'LN', 0], ['Rate-limit the public API', 'api', 'JH', 0], ['Nightly database backup check', 'ops', 'KS', 0],

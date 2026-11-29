@@ -47,6 +47,12 @@ export function useImageAsset(path: string, accessToken?: string, loadExisting =
         body: file,
       });
       if (!response.ok) {
+        // The portrait check explains itself (no face, several people, unsuitable...).
+        const reason = await response.json().catch(() => null);
+        if (reason?.error?.code?.startsWith('portrait_') && reason.error.message) {
+          setError(reason.error.message);
+          return;
+        }
         setError(response.status === 422 ? 'Choose a valid still image up to 16 megapixels.' :
           response.status === 503 ? 'Image storage is unavailable. Try again later.' :
           'Could not save the image. Check the file and try again.');
@@ -88,7 +94,7 @@ export function ImageUpload({ label, asset, shape = 'wide' }: {
         {asset.url && <button type="button" className="lf-btn lf-btn--danger lf-btn--sm" disabled={asset.busy}
           onClick={() => asset.update()}>Remove image</button>}
       </div>
-      <p id={hint} className="lf-hint">JPEG, PNG, or WebP. Up to 5 MiB.</p>
+      <p id={hint} className="lf-hint">{shape === 'circle' ? 'A clear photo of just you, with your face visible. ' : ''}JPEG, PNG, or WebP. Up to 5 MiB.</p>
       <div className="lf-sync">
         <p role="status" className="lf-sync-line">
           {asset.busy && <><span className="lf-signal-dot" data-active="true" />Updating image…</>}

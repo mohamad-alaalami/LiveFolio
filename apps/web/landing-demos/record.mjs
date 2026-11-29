@@ -18,6 +18,7 @@ const published = join(web, 'public', 'landing');
 const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
 const viewport = { width: 960, height: 720 };
 const finalWidth = 1200;
+const only = process.argv.slice(2);       // e.g. `node record.mjs joe` films only Joe
 
 // Screencast JPEGs are full-range colour; convert to the standard range every player expects.
 const video = width => `fps=30,scale=${width}:-2:flags=lanczos:out_range=tv,format=yuv420p`;
@@ -90,12 +91,12 @@ function pointer(page) {
   };
 }
 
-async function scrollTo(page, selector, ms = 1100) {
-  await page.evaluate(selector => document.querySelector(selector).scrollIntoView({ behavior: 'smooth', block: 'center' }), selector);
+async function scrollTo(page, selector, ms = 1100, block = 'center') {
+  await page.evaluate(([selector, block]) => document.querySelector(selector).scrollIntoView({ behavior: 'smooth', block }), [selector, block]);
   await delay(ms);
 }
 
-// A live project: portfolio, View live demo, Launch, then a few real actions in the app.
+// A live project opened the way visitors do: View live demo, Launch, then real actions.
 async function liveShot(page, { projectSelector, act }) {
   const cursor = pointer(page);
   await delay(700);
@@ -114,27 +115,34 @@ async function liveShot(page, { projectSelector, act }) {
 }
 
 const shots = {
-  joe: () => film('joe', '/landing-demos/record.html?person=joe', viewport, page => liveShot(page, {
-    projectSelector: '.bold-project-list li:first-child',
-    async act(page, app, cursor) {
-      await cursor.click(app.getByRole('button', { name: '+ Add task' }));
-      // Typed inside the page: a Playwright keystroke per letter is too slow while filming.
-      await app.locator('input').evaluate(input => new Promise(done => {
-        const text = 'Write release notes';
-        let typed = 0;
-        const timer = setInterval(() => {
-          input.value = text.slice(0, ++typed);
-          if (typed < text.length) return;
-          clearInterval(timer);
-          setTimeout(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); done(); }, 250);
-        }, 55);
-      }));
-      await delay(500);
-      await cursor.click(app.locator('[data-task="Write release notes"] .move'));
-      await delay(800);
-      await cursor.click(app.locator('[data-task="Dark mode for the board"] .move'), 700);
-    },
-  })),
+  // Joe: no project page. Taskline runs in a window inside his portfolio, and the pointer
+  // only works the app in that window.
+  joe: () => film('joe', '/landing-demos/record.html?person=joe', viewport, async page => {
+    const cursor = pointer(page);
+    await delay(900);
+    await scrollTo(page, '.bold-project-list li:first-child', 1300, 'start');
+    const app = page.frameLocator('.rec-live iframe');
+    await app.locator('body').waitFor();
+    await cursor.show();
+    await delay(300);
+    await cursor.click(app.getByRole('button', { name: '+ Add task' }));
+    // Typed inside the page: a Playwright keystroke per letter is too slow while filming.
+    await app.locator('input').evaluate(input => new Promise(done => {
+      const text = 'Write release notes';
+      let typed = 0;
+      const timer = setInterval(() => {
+        input.value = text.slice(0, ++typed);
+        if (typed < text.length) return;
+        clearInterval(timer);
+        setTimeout(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); done(); }, 250);
+      }, 55);
+    }));
+    await delay(500);
+    await cursor.click(app.locator('[data-task="Write release notes"] .move'));
+    await delay(800);
+    await cursor.click(app.locator('[data-task="Dark mode for the board"] .move'), 700);
+    await delay(1200);
+  }),
   omar: () => film('omar', '/landing-demos/record.html?person=omar', viewport, page => liveShot(page, {
     projectSelector: '.tpl-console-projects li:first-child',
     async act(page, app, cursor) {
@@ -165,10 +173,12 @@ try {
   await still.close();
 
   // Rami's Hue demo video, the clip his portfolio plays.
-  const hue = await film('hue', '/landing-demos/apps/hue.html?play', { width: 1200, height: 760 }, () => delay(7000));
-  encode([...hue, '-vf', video(1200), ...h264, join(out, 'hue.mp4')]);
+  if (!only.length || only.includes('rami')) {
+    const hue = await film('hue', '/landing-demos/apps/hue.html?play', { width: 1200, height: 760 }, () => delay(7000));
+    encode([...hue, '-vf', video(1200), ...h264, join(out, 'hue.mp4')]);
+  }
 
-  for (const [name, shot] of Object.entries(shots)) {
+  for (const [name, shot] of Object.entries(shots).filter(([name]) => !only.length || only.includes(name))) {
     const input = await shot();
     const target = join(published, name);
     encode([...input, '-vf', video(finalWidth), ...h264, target + '.mp4']);

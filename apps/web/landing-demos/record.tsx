@@ -43,7 +43,10 @@ function Recording() {
 
   if (scene === 'portfolio' || !live) {
     return <main className="shell public-portfolio">
-      <PortfolioTemplate content={content} projectAction={project => project.kind !== 'live' ? null
+      <PortfolioTemplate content={content} projectMedia={id => person.inline && id === live?.id
+        ? <div className="rec-live"><div className="rec-live-bar"><i />Live demo<span>{live.name} · running</span></div>
+          <iframe title={live.name} src={person.app} /></div> : null}
+        projectAction={project => project.kind !== 'live' ? null
         : <a className="public-demo-jump" href="#" onClick={event => { event.preventDefault(); scrollTo(0, 0); setScene('project'); }}
           aria-label={`View live demo of ${project.name}`}>View live demo<span aria-hidden="true"> →</span></a>} />
     </main>;
@@ -81,6 +84,13 @@ function Recording() {
 const style = document.createElement('style');
 style.textContent = `
   html { scrollbar-width: none; } ::-webkit-scrollbar { display: none; }
+  .rec-live { grid-column: 1 / -1; overflow: hidden; border: 1px solid #393635; border-radius: 12px; background: #fff;
+    box-shadow: 0 18px 40px -20px rgb(0 0 0 / .7); }
+  .rec-live-bar { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; background: #1f1c1b;
+    color: #ece8e4; font: 650 12px "DM Sans Variable", system-ui, sans-serif; }
+  .rec-live-bar i { width: 8px; height: 8px; border-radius: 50%; background: #d8f35d; box-shadow: 0 0 0 3px rgb(216 243 93 / .25); }
+  .rec-live-bar span { margin-left: auto; color: #8f8a86; font-weight: 500; }
+  .rec-live iframe { display: block; width: 100%; height: 440px; border: 0; }
   .rec-cursor { position: fixed; top: 0; left: 0; z-index: 2147483647; pointer-events: none; opacity: 0;
     transition-property: transform, opacity; transition-timing-function: cubic-bezier(.3,.7,.2,1); }
   .rec-cursor svg { display: block; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .35)); }

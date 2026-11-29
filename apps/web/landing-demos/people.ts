@@ -4,13 +4,16 @@ import { templateSample } from '../src/templateSample';
 // The three people filmed for the landing page. Media URLs must be absolute (the templates
 // only show http(s) media), so they are built from the recording server's origin.
 export type PersonId = 'joe' | 'omar' | 'rami';
-export type Person = { app?: string; content: (origin: string) => PortfolioContent };
+// `inline`: the live app runs in a window inside the portfolio itself, instead of the
+// visitor opening the project's own page and launching it.
+export type Person = { app?: string; inline?: boolean; content: (origin: string) => PortfolioContent };
 
 const out = (origin: string, file: string) => `${origin}/landing-demos/out/${file}`;
 
 export const people: Record<PersonId, Person> = {
   joe: {
-    app: '/landing-demos/apps/taskline.html',
+    app: '/landing-demos/apps/taskline.html?compact',
+    inline: true,
     content: origin => ({
       ...templateSample,
       template: 'bold',

@@ -12,7 +12,7 @@ const domain = import.meta.env.VITE_PORTFOLIO_DOMAIN || 'livefolio.site';
 // The landing page videos (public/landing/<id>.*), filmed by landing-demos/record.mjs from
 // the real templates. Each plays once when it comes into view; pressing the box replays it.
 const demos = {
-  joe: 'Joe Haidar’s portfolio in the Bold template. A visitor opens his live project Taskline, launches it, and adds a task.',
+  joe: 'Joe Haidar’s portfolio in the Bold template, with his live project Taskline running in a window on the page. A visitor adds a task and moves work forward.',
   omar: 'Omar Khoury’s portfolio in the Console template. A visitor opens his live project Beacon, launches it, and reruns a failing check.',
   rami: 'Rami Saad’s portfolio in the Showcase template, with the demo video of his project Hue playing.',
 } as const;
@@ -40,7 +40,7 @@ const steps = [
   },
 ];
 
-function DemoVideo({ id, onPlay }: { id: keyof typeof demos; onPlay?: () => void }) {
+function DemoVideo({ id }: { id: keyof typeof demos }) {
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<'waiting' | 'playing' | 'ended'>('waiting');
 
@@ -49,7 +49,6 @@ function DemoVideo({ id, onPlay }: { id: keyof typeof demos; onPlay?: () => void
     if (!element) return;
     element.currentTime = 0;
     setState('playing');
-    onPlay?.();
     void element.play().catch(() => setState('ended'));
   }
 
@@ -78,23 +77,11 @@ function DemoVideo({ id, onPlay }: { id: keyof typeof demos; onPlay?: () => void
 }
 
 function HeroStudio() {
-  // The build cards replay with the video, so the story starts over each time.
-  const [run, setRun] = useState(0);
   return (
     <div className="lf-hero-stage">
       <div className="lf-hs-window">
         <div className="lf-hs-bar" aria-hidden="true"><Icon name="lock" size={11} /><span>joe.{domain}</span></div>
-        <DemoVideo id="joe" onPlay={() => setRun(value => value + 1)} />
-      </div>
-      <div key={`build-${run}`} className="lf-hs-pipeline" aria-hidden="true">
-        <p className="lf-hs-pipeline-title"><Icon name="container" size={14} />Live build</p>
-        <ol>
-          {['Queue', 'Validate', 'Build', 'Ready'].map(step => <li key={step}><span /><em>{step}</em></li>)}
-        </ol>
-      </div>
-      <div key={`guide-${run}`} className="lf-hs-guide" aria-hidden="true">
-        <p className="lf-hs-guide-title"><span className="lf-signal-dot" />Next steps</p>
-        <p>Add a demo video to Menu Board</p>
+        <DemoVideo id="joe" />
       </div>
     </div>
   );
