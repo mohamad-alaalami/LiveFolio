@@ -53,7 +53,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
-  const { projects, error: projectsError, change, changeVideo, retry: retryProjects } = useProjects(accessToken);
+  const { projects, error: projectsError, change, changeVideo, patchProject, retry: retryProjects } = useProjects(accessToken);
   const personal = usePersonalDraft(accessToken);
   const { fields, draft } = personal;
   const invalidPersonalFields = editablePersonalFields.some(field => fieldError(field, fields[field.key] ?? ''));
@@ -240,7 +240,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
               exampleEnabled={showExample} onToggleExample={toggleExample} />}
           </div>
           {projects && <div className="lf-inspector-body lf-inspector-persistent" hidden={section !== 'Projects'}>
-            <ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} accessToken={accessToken}
+            <ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} patchProject={patchProject} accessToken={accessToken}
               onPreview={setProjectEdit} />
           </div>}
           {records && Object.values(recordLabels).map((key) => (

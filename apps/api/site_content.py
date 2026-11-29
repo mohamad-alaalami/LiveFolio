@@ -11,7 +11,7 @@ from personal_draft import PersonalDraft
 from record_sections import RecordSections
 
 PUBLISHED_URL_PREFIX = "/published"
-PROJECT_FIELDS = ("name", "description", "screenshotUrl")
+PROJECT_FIELDS = ("name", "description", "screenshotUrl", "imageAlt")
 MEDIA_KEY = re.compile(
     r"(portfolio-images|project-videos)/[0-9a-f-]{36}/(portrait|projects/[0-9a-f-]{36})/[0-9a-f-]{36}\.(jpg|png|webp|mp4|webm)"
     r"|project-videos/[0-9a-f-]{36}/[0-9a-f-]{36}/[0-9a-f-]{36}\.(mp4|webm)"

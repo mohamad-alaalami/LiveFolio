@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import {
   mediaUrl, period, portfolioParts, projectVideo, webUrl, type PortfolioContent, type PortfolioProject,
 } from './portfolioContent';
@@ -18,14 +18,31 @@ type LayoutProps = {
 const pad = (value: number) => String(value).padStart(2, '0');
 
 function Portrait({ portrait, url, name }: { portrait?: ReactNode; url?: string; name: string }) {
-  return <>{portrait ?? (url ? <img src={url} alt="" /> : <span aria-hidden="true">{name.charAt(0).toUpperCase()}</span>)}</>;
+  return <>{portrait ?? (url ? <img src={url} alt={`Portrait of ${name}`} /> : <span aria-hidden="true">{name.charAt(0).toUpperCase()}</span>)}</>;
+}
+
+// A project's photo fills its image slot. When it also has a demo video, the video sits
+// behind a "Watch demo" button under the photo; without a photo the video takes the slot.
+export function ProjectImage({ project }: { project: PortfolioProject }) {
+  return <img src={mediaUrl(project.screenshotUrl)} alt={project.imageAlt?.trim() ?? ''} loading="lazy" />;
+}
+
+export function DemoToggle({ project }: { project: PortfolioProject }) {
+  const [open, setOpen] = useState(false);
+  const video = projectVideo(project);
+  if (!video || !mediaUrl(project.screenshotUrl)) return null;
+  return <div className="tpl-demo-toggle">
+    <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      {open ? 'Hide demo' : '▶ Watch demo'}</button>
+    {open && <video src={video} controls autoPlay playsInline aria-label={`Demo of ${project.name}`} />}
+  </div>;
 }
 
 function ProjectVisual({ project }: { project: PortfolioProject }) {
   const video = projectVideo(project);
   const screenshot = mediaUrl(project.screenshotUrl);
+  if (screenshot) return <ProjectImage project={project} />;
   if (video) return <video src={video} controls playsInline preload="metadata" aria-label={`Demo of ${project.name}`} />;
-  if (screenshot) return <img src={screenshot} alt="" loading="lazy" />;
   return <span className="tpl-monogram" aria-hidden="true">{project.name?.trim().charAt(0).toUpperCase()}</span>;
 }
 
@@ -84,9 +101,10 @@ export function IndexPortfolio({ content, portrait, projectMedia, projectAction 
             {repo && <a className="tpl-index-code" href={repo}>Code</a>}
           </div>
           {(video || screenshot) && <div className="tpl-index-media">
-            {video ? <video src={video} controls playsInline preload="metadata" aria-label={`Demo of ${project.name}`} />
-              : <img src={screenshot} alt="" loading="lazy" />}
+            {screenshot ? <ProjectImage project={project} />
+              : <video src={video} controls playsInline preload="metadata" aria-label={`Demo of ${project.name}`} />}
           </div>}
+          <DemoToggle project={project} />
           {projectMedia?.(project.id)}
         </li>;
       })}</ol>
@@ -157,6 +175,7 @@ export function ShowcasePortfolio({ content, portrait, projectMedia, projectActi
           <div className="tpl-showcase-copy">
             <h5>{project.name}</h5>
             {project.description?.trim() && <p>{project.description}</p>}
+            <DemoToggle project={project} />
           </div>
           <div className="tpl-showcase-actions">
             {projectAction?.(project)}
@@ -243,9 +262,10 @@ export function ConsolePortfolio({ content, portrait, projectMedia, projectActio
             {repo && <a className="tpl-console-code" href={repo}>src</a>}
           </div>
           {(video || screenshot) && <div className="tpl-console-media">
-            {video ? <video src={video} controls playsInline preload="metadata" aria-label={`Demo of ${project.name}`} />
-              : <img src={screenshot} alt="" loading="lazy" />}
+            {screenshot ? <ProjectImage project={project} />
+              : <video src={video} controls playsInline preload="metadata" aria-label={`Demo of ${project.name}`} />}
           </div>}
+          <DemoToggle project={project} />
           {projectMedia?.(project.id)}
         </li>;
       })}</ul>
@@ -302,6 +322,7 @@ export function BentoPortfolio({ content, portrait, projectMedia, projectAction 
         <div>
           <h5>{featured.name}</h5>
           {featured.description?.trim() && <p>{featured.description}</p>}
+          <DemoToggle project={featured} />
         </div>
         <div className="tpl-bento-actions">
           {projectAction?.(featured)}
@@ -320,6 +341,7 @@ export function BentoPortfolio({ content, portrait, projectMedia, projectAction 
       <div className="tpl-bento-project-copy">
         <h5>{project.name}</h5>
         {project.description?.trim() && <p>{project.description}</p>}
+        <DemoToggle project={project} />
         {projectAction?.(project)}
       </div>
       {projectMedia?.(project.id)}

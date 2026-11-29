@@ -6,6 +6,9 @@ from PIL import Image, UnidentifiedImageError
 from psycopg.types.json import Jsonb
 from starlette.concurrency import run_in_threadpool
 
+from pydantic import BaseModel, Field
+
+from alt_text import describe_image
 from api_errors import error_response
 from media_storage import media_response, store_media
 from portfolio_entry import Database, Owner
@@ -45,7 +48,7 @@ async def store_image(request, prefix, check=None):
         await run_in_threadpool(check, bytes(data))  # before storing: a rejected image is never kept
     key = f"{prefix}/{uuid4()}.{image_format[1]}"
     await run_in_threadpool(store_media, key, data, content_type, "PORTFOLIO_MEDIA")
-    return key
+    return key, bytes(data)
 
 
 def image_response(key, response):
@@ -60,7 +63,7 @@ def image_response(key, response):
 async def put_portrait(identity: Owner, db: Database, request: Request):
     portfolio_id = await run_in_threadpool(owner_portfolio, db, identity)
     try:
-        key = await store_image(request, f"portfolio-images/{portfolio_id}/portrait", check_portrait)
+        key, _ = await store_image(request, f"portfolio-images/{portfolio_id}/portrait", check_portrait)
     except PortraitRejected as rejected:
         return error_response(rejected.status, rejected.code, rejected.message)
     await run_in_threadpool(
@@ -98,11 +101,16 @@ def project_image(db, portfolio_id, project_id):
 async def put_project_image(project_id: UUID, identity: Owner, db: Database, request: Request):
     portfolio_id = await run_in_threadpool(owner_portfolio, db, identity)
     await run_in_threadpool(project_image, db, portfolio_id, project_id)
-    key = await store_image(request, f"portfolio-images/{portfolio_id}/projects/{project_id}")
+    key, data = await store_image(request, f"portfolio-images/{portfolio_id}/projects/{project_id}")
+    name = await run_in_threadpool(lambda: db.execute(
+        "SELECT details->>'name' FROM projects WHERE id = %s", (project_id,)).fetchone()[0])
+    # Suggested alt text for screen readers (Nova Lite); None when off or unavailable.
+    alt = await run_in_threadpool(describe_image, data, name)
     updated = await run_in_threadpool(db.execute, """
-        UPDATE projects SET details = jsonb_set(details, '{imageKey}', %s)
+        UPDATE projects SET details = jsonb_set(details - 'imageAlt', '{imageKey}', %s)
+            || CASE WHEN %s::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('imageAlt', %s::text) END
         WHERE id = %s AND portfolio_id = %s AND NOT retired
-    """, (Jsonb(key), project_id, portfolio_id))
+    """, (Jsonb(key), alt, alt, project_id, portfolio_id))
     if not updated.rowcount:
         raise HTTPException(404)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
@@ -116,9 +124,28 @@ def get_project_image(project_id: UUID, identity: Owner, db: Database, response:
 @router.delete("/projects/{project_id}/image", status_code=204, response_class=Response)
 def delete_project_image(project_id: UUID, identity: Owner, db: Database):
     updated = db.execute("""
-        UPDATE projects SET details = details - 'imageKey'
+        UPDATE projects SET details = details - 'imageKey' - 'imageAlt'
         WHERE id = %s AND portfolio_id = %s AND NOT retired
     """, (project_id, owner_portfolio(db, identity)))
     if not updated.rowcount:
         raise HTTPException(404)
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+
+
+class ImageAlt(BaseModel):
+    alt: str = Field(default="", max_length=250)
+
+
+@router.put("/projects/{project_id}/image/alt", status_code=204, response_class=Response)
+def put_project_image_alt(project_id: UUID, body: ImageAlt, identity: Owner, db: Database):
+    """The owner's own wording; an empty text removes it."""
+    alt = " ".join(body.alt.split())
+    portfolio_id = owner_portfolio(db, identity)
+    if not project_image(db, portfolio_id, project_id):
+        raise HTTPException(404)
+    db.execute("""
+        UPDATE projects SET details = CASE WHEN %s = '' THEN details - 'imageAlt'
+            ELSE jsonb_set(details, '{imageAlt}', to_jsonb(%s::text)) END
+        WHERE id = %s AND portfolio_id = %s AND NOT retired
+    """, (alt, alt, project_id, portfolio_id))
     return Response(status_code=204, headers={"Cache-Control": "no-store"})

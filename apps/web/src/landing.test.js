@@ -118,10 +118,13 @@ test('portfolio template renders all populated sections with text and media', as
     assert.match(populated, new RegExp(`<h4>${label}</h4>`));
   }
   assert.ok(populated.indexOf('<h4>Selected work</h4>') < populated.indexOf('<h4>Experience</h4>'));
-  for (const value of ['Sam Example', 'Software Engineer', 'I build web apps.', 'Computer Science', 'Python', 'Orbit', 'orbit.mp4', 'portrait.png']) {
+  for (const value of ['Sam Example', 'Software Engineer', 'I build web apps.', 'Computer Science', 'Python', 'Orbit', 'orbit.png', 'portrait.png']) {
     assert.ok(populated.includes(value), value);
   }
-  assert.doesNotMatch(populated, /orbit\.png/);
+  // With both, the photo fills the slot and the video waits behind its own button.
+  assert.match(populated, /<button type="button" aria-expanded="false">▶ Watch demo<\/button>/);
+  assert.doesNotMatch(populated, /orbit\.mp4/);
+  assert.match(populated, /alt="Portrait of Sam Example"/);
   assert.match(populated, /mailto:sam%40example.test/);
 });
 

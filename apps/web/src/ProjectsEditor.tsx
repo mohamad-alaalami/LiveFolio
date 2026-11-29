@@ -1,6 +1,7 @@
 import { ProjectEnvironment } from './ProjectEnvironment';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from './ui/Icon';
+import { portraitError } from './personalFields.js';
 
 export type Project = {
   id: string;
@@ -11,6 +12,7 @@ export type Project = {
   screenshotUrl?: string | null;
   hasVideo?: boolean;
   hasImage?: boolean;
+  imageAlt?: string;
   imageVersion?: number;
   videoVersion?: number;
   hasDeployment?: boolean;
@@ -85,14 +87,20 @@ export function useProjects(accessToken?: string) {
       : previous);
   }
 
-  return { projects, error, change, changeVideo, markDeployed, retry: () => { setError(false); setAttempt(value => value + 1); } };
+  // For the image row, which talks to its own endpoints and reports what changed.
+  function patchProject(id: string, fields: Partial<Project>) {
+    setProjects(previous => previous?.map(project => project.id === id ? { ...project, ...fields } : project));
+  }
+
+  return { projects, error, change, changeVideo, patchProject, markDeployed, retry: () => { setError(false); setAttempt(value => value + 1); } };
 }
 
-export function ProjectsEditor({ projects, change, changeVideo, accessToken, onPreview }: {
+export function ProjectsEditor({ projects, change, changeVideo, patchProject, accessToken, onPreview }: {
   projects: Project[];
   onPreview: (project: Project | undefined) => void;
   change: ReturnType<typeof useProjects>['change'];
   changeVideo: ReturnType<typeof useProjects>['changeVideo'];
+  patchProject: ReturnType<typeof useProjects>['patchProject'];
   accessToken?: string;
 }) {
   const [selected, setSelected] = useState<Project | 'new'>();
@@ -259,7 +267,9 @@ export function ProjectsEditor({ projects, change, changeVideo, accessToken, onP
       </div>
       <ul className="lf-project-list">
         {projects.map(item => <ProjectCard key={item.id} project={item} busy={busy}
-          onEdit={() => open(item)} onVideo={file => updateVideo(item.id, file)} />)}
+          onEdit={() => open(item)} onVideo={file => updateVideo(item.id, file)}
+          image={<ProjectImageRow project={item} accessToken={accessToken} busy={busy}
+            onChange={fields => patchProject(item.id, fields)} />} />)}
       </ul>
     </>)}
     {selected && <form className="lf-project-form" key={project?.id ?? 'new'} onSubmit={submit} onChange={(event) => {
@@ -418,11 +428,12 @@ function repositoryLabel(value?: string | null) {
   }
 }
 
-function ProjectCard({ project, busy, onEdit, onVideo }: {
+function ProjectCard({ project, busy, onEdit, onVideo, image }: {
   project: Project;
   busy: boolean;
   onEdit: () => void;
   onVideo: (file?: File) => void;
+  image: React.ReactNode;
 }) {
   const name = project.name || 'Untitled project';
   const live = project.kind === 'live';
@@ -444,6 +455,7 @@ function ProjectCard({ project, busy, onEdit, onVideo }: {
       <button type="button" className="lf-icon-btn lf-project-edit" disabled={busy} onClick={onEdit} title="Edit project"
         aria-label={`Edit ${project.name || 'untitled project'}`}><Icon name="edit" /></button>
     </div>
+    {image}
     <div className="lf-project-media">
       <span className="lf-project-media-label"><Icon name="video" size={15} />{live
         ? project.hasVideo ? 'Fallback video added' : 'No fallback video yet'
@@ -470,6 +482,74 @@ function ProjectCard({ project, busy, onEdit, onVideo }: {
       </button>
     </div>}
   </li>;
+}
+
+// The project's photo: its own row with its own buttons. On upload the server suggests
+// alt text (Nova Lite) that the owner can edit; on the portfolio the photo fills the
+// project's image slot and a demo video moves behind a "Watch demo" button.
+function ProjectImageRow({ project, accessToken, busy, onChange }: {
+  project: Project; accessToken?: string; busy: boolean; onChange: (fields: Partial<Project>) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [alt, setAlt] = useState(project.imageAlt ?? '');
+  useEffect(() => setAlt(project.imageAlt ?? ''), [project.imageAlt]);
+  const url = `${path}/${project.id}/image`;
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  const name = project.name || 'untitled project';
+
+  async function update(file?: File) {
+    const invalid = file ? portraitError(file) : '';
+    setError(invalid);
+    if (invalid || !accessToken) return;
+    setSaving(true);
+    try {
+      const response = await fetch(url, { method: file ? 'PUT' : 'DELETE', headers: { ...auth, ...(file && { 'Content-Type': file.type }) }, body: file });
+      if (!response.ok) throw new Error(response.status === 422 ? 'Choose a valid still image up to 16 megapixels.'
+        : response.status === 503 ? 'Image storage is unavailable. Try again later.' : 'Could not update the image. Try again.');
+      if (!file) return onChange({ hasImage: false, imageAlt: undefined });
+      const listed: Project[] = await fetch(path, { headers: auth, cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
+      onChange({ hasImage: true, imageAlt: listed.find(item => item.id === project.id)?.imageAlt });
+    } catch (problem) {
+      setError(problem instanceof Error && problem.message ? problem.message : 'Could not update the image. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveAlt() {
+    const text = alt.trim();
+    if (text === (project.imageAlt ?? '')) return;
+    const response = await fetch(`${url}/alt`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ alt: text }) })
+      .catch(() => null);
+    if (response?.ok) { setError(''); onChange({ imageAlt: text || undefined }); }
+    else setError('Could not save the image description. Try again.');
+  }
+
+  return <div className="lf-project-media">
+    <span className="lf-project-media-label"><Icon name="image" size={15} />{project.hasImage ? 'Image added' : 'No image yet'}</span>
+    <span className="lf-project-media-actions">
+      <label className="lf-btn lf-btn--ghost lf-btn--sm lf-file">
+        <Icon name="upload" size={14} />{project.hasImage ? 'Replace image' : 'Upload image'}
+        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy || saving} aria-label={`Upload image for ${name}`}
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void update(file);
+          }} />
+      </label>
+      {project.hasImage && <button type="button" className="lf-btn lf-btn--danger lf-btn--sm" disabled={busy || saving}
+        onClick={() => void update()}>Remove image</button>}
+    </span>
+    <small className="lf-hint" role="status">{saving ? 'Uploading and describing the image…' : 'JPEG, PNG, or WebP. Up to 5 MiB. Shown as the project’s picture.'}</small>
+    {project.hasImage && <label className="lf-project-alt">
+      <span className="lf-label">Image description (alt text)</span>
+      <input className="lf-input" value={alt} maxLength={250} placeholder="Describe what the image shows"
+        onChange={event => setAlt(event.target.value)} onBlur={() => void saveAlt()} />
+      <small className="lf-hint">Suggested by AI for people using screen readers. Edit it if it isn’t right.</small>
+    </label>}
+    {error && <p className="lf-error" role="alert"><Icon name="alert" />{error}</p>}
+  </div>;
 }
 
 export function DraftProjectMedia({ project, accessToken }: { project: Project; accessToken?: string }) {

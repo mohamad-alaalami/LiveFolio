@@ -71,7 +71,7 @@ ALLOWED_ACTIONS = {
     "ssm:GetParametersByPath", "logs:CreateLogStream", "logs:PutLogEvents", "logs:FilterLogEvents",
     "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "cloudfront:CreateInvalidation",
     "cloudwatch:GetMetricData", "execute-api:Invoke",
-    "rekognition:DetectFaces", "rekognition:DetectModerationLabels",
+    "rekognition:DetectFaces", "rekognition:DetectModerationLabels", "bedrock:InvokeModel",
 }
 STAR_RESOURCE_ACTIONS = {
     "ecr:GetAuthorizationToken", "cloudwatch:GetMetricData",

@@ -556,6 +556,30 @@ def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_pat
         assert len(list(tmp_path.rglob("*.png"))) == stored
         assert client.put(project_image, headers=upload, content=landscape.getvalue()).status_code == 204
 
+        # A project image gets suggested alt text (Nova Lite), which the owner can edit or clear.
+        import alt_text
+
+        class Describe:
+            def converse(self, **_):
+                return {"output": {"message": {"content": [{"text": "A green test card."}]}}}
+
+        monkeypatch.setenv("IMAGE_ALT_TEXT_REGION", "us-east-1")
+        monkeypatch.setattr(alt_text, "_bedrock", Describe)
+        assert client.put(project_image, headers=upload, content=landscape.getvalue()).status_code == 204
+        projects = lambda: client.get("/api/portfolio/projects", headers=owner).json()[0]
+        assert projects()["imageAlt"] == "A green test card."
+        alt_path = project_image + "/alt"
+        assert client.put(alt_path, headers=other, json={"alt": "x"}).status_code == 404
+        assert client.put(alt_path, headers=owner, json={"alt": "  Taskline board,  three columns "}).status_code == 204
+        assert projects()["imageAlt"] == "Taskline board, three columns"
+        assert client.put(alt_path, headers=owner, json={"alt": "x" * 251}).status_code == 422
+        assert client.put(alt_path, headers=owner, json={"alt": ""}).status_code == 204
+        assert "imageAlt" not in projects()
+        client.put(alt_path, headers=owner, json={"alt": "Kept until the image goes"})
+        assert client.delete(project_image, headers=owner).status_code == 204
+        assert "imageAlt" not in projects()
+        assert client.put(alt_path, headers=owner, json={"alt": "No image"}).status_code == 404
+
 
 def test_personal_draft_autosave_does_not_modify_published_snapshot(database, monkeypatch):
     from fastapi.testclient import TestClient

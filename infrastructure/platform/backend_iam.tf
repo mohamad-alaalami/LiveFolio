@@ -160,6 +160,13 @@ data "aws_iam_policy_document" "backend" {
     resources = ["*"] # these actions do not support resource-level permissions
   }
 
+  # alt_text.py: Amazon Nova Lite writes suggested alt text for project images.
+  statement {
+    sid       = "ProjectImageAltText"
+    actions   = ["bedrock:InvokeModel"]
+    resources = ["arn:aws:bedrock:${var.aws_region}::foundation-model/amazon.nova-lite-v1:0"]
+  }
+
   # monitoring.py (A27): EC2 and ECS Container Insights metrics.
   statement {
     sid       = "MonitoringReadMetrics"

@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react';
 
 import { mediaUrl, webUrl, type PortfolioContent } from './portfolioContent';
-import { BentoPortfolio, ConsolePortfolio, IndexPortfolio, ShowcasePortfolio } from './templateLayouts';
+import { BentoPortfolio, ConsolePortfolio, DemoToggle, IndexPortfolio, ProjectImage, ShowcasePortfolio } from './templateLayouts';
 import { templateId } from './templates';
 import { LiveFolioCredit } from './LiveFolioCredit';
 
@@ -30,7 +30,7 @@ function BoldPortfolio({ content, portrait, projectMedia, projectAction }: {
     </nav>
     <header className="bold-intro">
       <div className="bold-portrait">
-        {portrait ?? (portraitUrl ? <img src={portraitUrl} alt="" />
+        {portrait ?? (portraitUrl ? <img src={portraitUrl} alt={`Portrait of ${content.name?.trim() || 'the owner'}`} />
           : <span aria-hidden="true">{(content.name?.trim() || 'Y').charAt(0).toUpperCase()}</span>)}
       </div>
       <h3>{content.name?.trim() || 'Your name'}</h3>
@@ -62,14 +62,15 @@ function BoldPortfolio({ content, portrait, projectMedia, projectAction }: {
         const video = project.kind === 'live' ? undefined : mediaUrl(project.videoUrl);
         const repo = webUrl(project.repositoryUrl);
         return <li key={project.id}>
-          <div className="bold-project-visual">{screenshot ? <img src={screenshot} alt="" loading="lazy" />
+          <div className="bold-project-visual">{screenshot ? <ProjectImage project={project} />
             : <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}</div>
           <div className="bold-project-copy"><span className="bold-row-label">Project {String(index + 1).padStart(2, '0')}</span>
             <h5>{project.name}</h5>{project.description?.trim() && <p>{project.description}</p>}
             {repo && <a href={repo}>Repository ↗</a>}
             {projectAction?.(project)}
           </div>
-          {video && <video src={video} controls playsInline preload="none" aria-label={`Demo of ${project.name}`} />}
+          {video && (screenshot ? <DemoToggle project={project} />
+            : <video src={video} controls playsInline preload="none" aria-label={`Demo of ${project.name}`} />)}
           {projectMedia?.(project.id)}
         </li>;
       })}</ul>
