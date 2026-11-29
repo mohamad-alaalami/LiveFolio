@@ -22,3 +22,6 @@ crash.log
 
 # Landing video recording scratch files
 apps/web/landing-demos/out/
+
+# Local Lambda build output
+apps/preview/.build/

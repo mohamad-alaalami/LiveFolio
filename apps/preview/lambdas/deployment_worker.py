@@ -45,7 +45,7 @@ def _process_record(record: dict[str, Any]) -> None:
     if missing:
         raise ValueError(f"deployment message missing fields: {sorted(missing)}")
     if not str(message["repositoryUrl"]).startswith("https://github.com/"):
-        raise ValueError("only public HTTPS GitHub repositories are supported")
+        raise ValueError("only HTTPS GitHub repositories are supported")
     dockerfile_path = str(message["dockerfilePath"])
     normalized_path = dockerfile_path.replace("\\", "/")
     if normalized_path.startswith("/") or ".." in normalized_path.split("/"):
@@ -94,6 +94,8 @@ def _process_record(record: dict[str, Any]) -> None:
             _variable("SOURCE_REVISION", str(message["revision"])),
             _variable("DOCKERFILE_PATH", dockerfile_path),
             _variable("IMAGE_TAG", image_tag),
+            *([_variable("GITHUB_TOKEN_SECRET_NAME", str(message["githubTokenSecretName"]))]
+              if message.get("githubTokenSecretName") else []),
         ],
     )
     build_id = response["build"]["id"]

@@ -704,8 +704,8 @@
         "properties": {
           "version": {
             "type": "integer",
-            "maximum": 1,
-            "minimum": 1,
+            "maximum": 1.0,
+            "minimum": 1.0,
             "title": "Version",
             "default": 1
           },
@@ -736,6 +736,19 @@
             "format": "uri",
             "title": "Repositoryurl"
           },
+          "githubTokenSecretName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^/[A-Za-z0-9/_.\\-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Githubtokensecretname"
+          },
           "revision": {
             "type": "string",
             "maxLength": 255,
@@ -750,8 +763,8 @@
           },
           "containerPort": {
             "type": "integer",
-            "maximum": 65535,
-            "minimum": 1,
+            "maximum": 65535.0,
+            "minimum": 1.0,
             "title": "Containerport"
           },
           "healthCheckPath": {
@@ -1349,15 +1362,15 @@
           },
           "prewarmProjectCount": {
             "type": "integer",
-            "maximum": 100,
-            "minimum": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
             "title": "Prewarmprojectcount",
             "default": 3
           },
           "maxRunningContainersPerPortfolio": {
             "type": "integer",
-            "maximum": 100,
-            "minimum": 1,
+            "maximum": 100.0,
+            "minimum": 1.0,
             "title": "Maxrunningcontainersperportfolio",
             "default": 5
           },
@@ -1368,8 +1381,8 @@
           },
           "idleTimeoutMinutes": {
             "type": "integer",
-            "maximum": 10,
-            "minimum": 5,
+            "maximum": 10.0,
+            "minimum": 5.0,
             "title": "Idletimeoutminutes",
             "default": 10
           },
@@ -1379,22 +1392,22 @@
           },
           "heartbeatIntervalSeconds": {
             "type": "integer",
-            "maximum": 60,
-            "minimum": 10,
+            "maximum": 60.0,
+            "minimum": 10.0,
             "title": "Heartbeatintervalseconds",
             "default": 30
           },
           "sessionExpirationSeconds": {
             "type": "integer",
-            "maximum": 300,
-            "minimum": 30,
+            "maximum": 300.0,
+            "minimum": 30.0,
             "title": "Sessionexpirationseconds",
             "default": 90
           },
           "startupTimeoutSeconds": {
             "type": "integer",
-            "maximum": 900,
-            "minimum": 30,
+            "maximum": 900.0,
+            "minimum": 30.0,
             "title": "Startuptimeoutseconds",
             "default": 180
           }

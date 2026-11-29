@@ -46,7 +46,9 @@ export function webUrl(value?: string | null) {
 
 // Same-site media: the API locally, the static copy (/published/<name>/media/) in AWS.
 export function mediaUrl(value?: string | null) {
-  return value?.startsWith('/api/public/portfolios/') || value?.startsWith('/published/') ? value : webUrl(value);
+  // blob: only ever comes from this page (the studio preview of a private image).
+  return value?.startsWith('/api/public/portfolios/') || value?.startsWith('/published/') || value?.startsWith('blob:')
+    ? value : webUrl(value);
 }
 
 // A live project's video is its fallback demo, shown on the project's own page.

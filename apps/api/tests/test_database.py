@@ -580,6 +580,55 @@ def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_pat
         assert "imageAlt" not in projects()
         assert client.put(alt_path, headers=owner, json={"alt": "No image"}).status_code == 404
 
+        # GitHub token: stored in Secrets Manager, only the login returns to the client,
+        # delete removes it. Build requests for live projects include the secret name.
+        import github_token
+        import json as _json
+
+        class FakeSecrets:
+            def __init__(self):
+                self.store = {}
+
+            def create_secret(self, Name, SecretString, Tags):
+                self.store[Name] = SecretString
+
+            def put_secret_value(self, SecretId, SecretString):
+                self.store[SecretId] = SecretString
+
+            def delete_secret(self, SecretId, ForceDeleteWithoutRecovery):
+                self.store.pop(SecretId, None)
+
+        class FakeGithubResponse:
+            def __init__(self, body):
+                self._body = body
+            def read(self):
+                return self._body.encode("utf-8")
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                pass
+
+        monkeypatch.setenv("GITHUB_TOKEN_SECRET_PREFIX", "/livefolio/test/platform/github-tokens/")
+        fake = FakeSecrets()
+        monkeypatch.setattr(github_token, "_secrets_client", lambda: fake)
+        monkeypatch.setattr(github_token, "urlopen", lambda req, timeout: FakeGithubResponse(_json.dumps({"login": "joe-haidar"})))
+
+        assert client.get("/api/portfolio/github-token", headers=owner).json() == {"connected": False, "login": None}
+        assert client.put("/api/portfolio/github-token", headers=owner, json={"token": "github_pat_" + "a" * 30}).json() == {"connected": True, "login": "joe-haidar"}
+        stored_name = next(iter(fake.store))
+        assert stored_name.startswith("/livefolio/test/platform/github-tokens/")
+        assert fake.store[stored_name].startswith("github_pat_")
+        assert client.get("/api/portfolio/github-token", headers=owner).json() == {"connected": True, "login": "joe-haidar"}
+        # Replace.
+        assert client.put("/api/portfolio/github-token", headers=owner, json={"token": "github_pat_" + "b" * 30}).status_code == 200
+        assert fake.store[stored_name].startswith("github_pat_bbb")
+        # Delete.
+        assert client.delete("/api/portfolio/github-token", headers=owner).status_code == 204
+        assert fake.store == {}
+        assert client.get("/api/portfolio/github-token", headers=owner).json() == {"connected": False, "login": None}
+        # Other owner has their own, empty record.
+        assert client.get("/api/portfolio/github-token", headers=other).json() == {"connected": False, "login": None}
+
 
 def test_personal_draft_autosave_does_not_modify_published_snapshot(database, monkeypatch):
     from fastapi.testclient import TestClient

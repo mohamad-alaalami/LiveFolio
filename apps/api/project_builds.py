@@ -8,6 +8,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from admin import Admin, preview_request, router as admin_router
+from github_token import github_secret_name_for
 from portfolio_entry import Database, Owner
 from project_editor import LiveSource, ProjectInput, owner_portfolio
 
@@ -70,6 +71,7 @@ def desired_build(db, portfolio_id, project_id, repo, details, working):
     source = LiveSource.model_validate(details.get("source"))
     project = ProjectInput(name=details.get("name"), kind="live", repositoryUrl=repo, source=source)
     request_id = uuid4()
+    secret_name = github_secret_name_for(db, portfolio_id)
     payload = {
         "version": 1, "requestId": str(request_id),
         # HJ requires a correlation ID. For an explicit one-project build,
@@ -77,6 +79,7 @@ def desired_build(db, portfolio_id, project_id, repo, details, working):
         "portfolioDeploymentId": str(request_id),
         "portfolioId": str(portfolio_id), "projectId": str(project_id),
         "repositoryUrl": str(project.repositoryUrl), **source.model_dump(),
+        **({"githubTokenSecretName": secret_name} if secret_name else {}),
         "environmentVariables": details.get("environmentVariables", {}),
         "secretNames": details.get("secretNames", []),
     }

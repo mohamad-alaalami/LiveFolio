@@ -72,6 +72,8 @@ ALLOWED_ACTIONS = {
     "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "cloudfront:CreateInvalidation",
     "cloudwatch:GetMetricData", "execute-api:Invoke",
     "rekognition:DetectFaces", "rekognition:DetectModerationLabels", "bedrock:InvokeModel",
+    "secretsmanager:CreateSecret", "secretsmanager:TagResource", "secretsmanager:PutSecretValue",
+    "secretsmanager:UpdateSecret", "secretsmanager:DescribeSecret", "secretsmanager:DeleteSecret",
 }
 STAR_RESOURCE_ACTIONS = {
     "ecr:GetAuthorizationToken", "cloudwatch:GetMetricData",

@@ -109,6 +109,7 @@ def build_queue_message(job_id: str, request: DeploymentRequest) -> dict[str, An
         "healthCheckPath": request.healthCheckPath,
         "environmentVariables": request.environmentVariables,
         "secretNames": request.secretNames,
+        **({"githubTokenSecretName": request.githubTokenSecretName} if request.githubTokenSecretName else {}),
     }
 
 

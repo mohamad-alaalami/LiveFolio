@@ -167,6 +167,19 @@ data "aws_iam_policy_document" "backend" {
     resources = ["arn:aws:bedrock:${var.aws_region}::foundation-model/amazon.nova-lite-v1:0"]
   }
 
+  # github_token.py: the backend stores one GitHub Personal Access Token per portfolio,
+  # used by the preview build for private repo cloning and by Lumi for private README reads.
+  # One secret per portfolio under /livefolio/<env>/platform/github-tokens/.
+  statement {
+    sid    = "ManageGithubTokenSecrets"
+    actions = [
+      "secretsmanager:CreateSecret", "secretsmanager:TagResource",
+      "secretsmanager:PutSecretValue", "secretsmanager:UpdateSecret",
+      "secretsmanager:DescribeSecret", "secretsmanager:DeleteSecret",
+    ]
+    resources = ["arn:aws:secretsmanager:${var.aws_region}:${var.aws_account_id}:secret:/livefolio/${var.environment}/platform/github-tokens/*"]
+  }
+
   # monitoring.py (A27): EC2 and ECS Container Insights metrics.
   statement {
     sid       = "MonitoringReadMetrics"

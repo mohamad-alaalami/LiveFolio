@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry, type Records } from './RecordSections';
-import { ProjectsEditor, DraftProjectMedia, useProjects, type Project } from './ProjectsEditor';
+import { ProjectsEditor, DraftProjectMedia, useProjectImages, useProjects, type Project } from './ProjectsEditor';
 import { PublicationControls, publicProjectUrl } from './Publication';
 import { PortfolioTemplate } from './PortfolioTemplate';
 import { DemoNotice, ProjectPageFrame } from './ProjectPage';
@@ -54,6 +54,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
   const { projects, error: projectsError, change, changeVideo, patchProject, retry: retryProjects } = useProjects(accessToken);
+  const projectImages = useProjectImages(projects, accessToken);
   const personal = usePersonalDraft(accessToken);
   const { fields, draft } = personal;
   const invalidPersonalFields = editablePersonalFields.some(field => fieldError(field, fields[field.key] ?? ''));
@@ -70,8 +71,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     : projects;
   const previewContent = {
     ...draft, ...displayedRecords,
-    projects: displayedProjects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage, kind }) => ({
-      id, name, description, repositoryUrl, kind, screenshotUrl: hasImage ? undefined : screenshotUrl,
+    projects: displayedProjects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage, imageAlt, kind }) => ({
+      id, name, description, repositoryUrl, kind, imageAlt, screenshotUrl: hasImage ? projectImages[id] : screenshotUrl,
     })),
   };
   const hasPreviewContent = Boolean(
@@ -240,7 +241,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
               exampleEnabled={showExample} onToggleExample={toggleExample} />}
           </div>
           {projects && <div className="lf-inspector-body lf-inspector-persistent" hidden={section !== 'Projects'}>
-            <ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} patchProject={patchProject} accessToken={accessToken}
+            <ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} patchProject={patchProject} imageUrls={projectImages} accessToken={accessToken}
               onPreview={setProjectEdit} />
           </div>}
           {records && Object.values(recordLabels).map((key) => (

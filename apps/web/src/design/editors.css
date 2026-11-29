@@ -387,3 +387,13 @@
 }
 
 .lf-project-alt { display: grid; flex-basis: 100%; gap: 4px; margin-top: 4px; }
+.lf-project-cover-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.lf-github-dialog { border: 1px solid var(--lf-line); border-radius: var(--lf-r-panel); padding: 0; max-width: 480px; width: calc(100vw - 32px); background: var(--lf-paper); color: var(--lf-text); }
+.lf-github-dialog::backdrop { background: rgb(20 10 30 / .4); }
+.lf-github-dialog form { display: grid; gap: var(--lf-s-4); padding: var(--lf-s-5); }
+.lf-github-dialog header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--lf-s-3); }
+.lf-github-dialog h3 { margin: 0; font-size: var(--lf-t-18); font-weight: 700; }
+.lf-github-dialog p { color: var(--lf-text-2); font-size: var(--lf-t-14); }
+.lf-github-dialog a { color: var(--lf-text); font-weight: 650; }
+.lf-github-dialog footer { display: flex; justify-content: flex-end; gap: var(--lf-s-2); }

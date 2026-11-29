@@ -56,6 +56,7 @@ class DeploymentRequest(BaseModel):
     portfolioId: Identifier
     projectId: Identifier
     repositoryUrl: HttpUrl
+    githubTokenSecretName: Annotated[str | None, Field(default=None, max_length=512, pattern=r"^/[A-Za-z0-9/_.\-]+$")] = None
     revision: Annotated[str, Field(min_length=1, max_length=255)]
     dockerfilePath: Annotated[str, Field(min_length=1, max_length=512)]
     containerPort: Annotated[int, Field(ge=1, le=65535)]
@@ -68,7 +69,7 @@ class DeploymentRequest(BaseModel):
     def public_github_repository(cls, value: HttpUrl) -> HttpUrl:
         if (value.scheme != "https" or value.host != "github.com" or value.username or value.password or value.query or value.fragment
                 or not re.fullmatch(r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/?", value.path or "")):
-            raise ValueError("repositoryUrl must be a public HTTPS GitHub repository URL")
+            raise ValueError("repositoryUrl must be an HTTPS GitHub repository URL")
         return value
 
     @field_validator("dockerfilePath")

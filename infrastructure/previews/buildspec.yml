@@ -10,12 +10,31 @@ phases:
   install:
     commands:
       - test -n "$REPOSITORY_URL" -a -n "$SOURCE_REVISION" -a -n "$DOCKERFILE_PATH" -a -n "$IMAGE_TAG"
-      - case "$REPOSITORY_URL" in https://github.com/*) ;; *) echo "Only public HTTPS GitHub repositories are supported"; exit 2;; esac
+      - case "$REPOSITORY_URL" in https://github.com/*) ;; *) echo "Only HTTPS GitHub repositories are supported"; exit 2;; esac
       - case "$DOCKERFILE_PATH" in /*|*../*|../*|*\\*) echo "Dockerfile path must stay inside the repository"; exit 2;; esac
+      - |
+        # Private repos: fetch the GitHub token from Secrets Manager into a file the
+        # clone step reads. The token is never echoed to stdout or the build log.
+        if [ -n "${GITHUB_TOKEN_SECRET_NAME:-}" ]; then
+          aws secretsmanager get-secret-value --secret-id "$GITHUB_TOKEN_SECRET_NAME" \
+            --query SecretString --output text > "$CODEBUILD_SRC_DIR/.github-token"
+          test -s "$CODEBUILD_SRC_DIR/.github-token" || { echo "GitHub token is empty"; exit 2; }
+          chmod 600 "$CODEBUILD_SRC_DIR/.github-token"
+        fi
   pre_build:
     commands:
       - SOURCE_DIR="$CODEBUILD_SRC_DIR/source"
-      - git clone --filter=blob:none -- "$REPOSITORY_URL" "$SOURCE_DIR"
+      - |
+        # Private clone uses the token in the URL (urlencoded). The remote URL is then
+        # reset so no credentials remain in .git/config. The token file is removed.
+        if [ -s "$CODEBUILD_SRC_DIR/.github-token" ]; then
+          TOKEN_URL=$(REPOSITORY_URL="$REPOSITORY_URL" python3 -c "import os,sys,urllib.parse; t=open(os.environ['CODEBUILD_SRC_DIR']+'/.github-token').read().strip(); u=os.environ['REPOSITORY_URL']; sys.stdout.write(u.replace('https://','https://x-access-token:'+urllib.parse.quote(t,safe='')+'@',1))")
+          git clone --filter=blob:none -- "$TOKEN_URL" "$SOURCE_DIR"
+          rm -f "$CODEBUILD_SRC_DIR/.github-token"
+          git -C "$SOURCE_DIR" remote set-url origin "$REPOSITORY_URL"
+        else
+          git clone --filter=blob:none -- "$REPOSITORY_URL" "$SOURCE_DIR"
+        fi
       - git -C "$SOURCE_DIR" fetch --depth=1 -- origin "$SOURCE_REVISION"
       - git -C "$SOURCE_DIR" checkout --detach FETCH_HEAD
       - RESOLVED_COMMIT_SHA=$(git -C "$SOURCE_DIR" rev-parse HEAD)

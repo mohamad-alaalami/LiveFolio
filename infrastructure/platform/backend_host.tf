@@ -49,6 +49,7 @@ locals {
       PUBLISH_WORKER_ENABLED        = "true"
       PORTRAIT_CHECK_REGION         = var.aws_region
       IMAGE_ALT_TEXT_REGION         = var.aws_region
+      GITHUB_TOKEN_SECRET_PREFIX    = "/livefolio/${var.environment}/platform/github-tokens/"
     },
     var.preview_cluster_name == "" ? {} : { MONITORING_PREVIEW_CLUSTER_NAME = var.preview_cluster_name },
     var.preview_operations_log_group == "" ? {} : { MONITORING_PREVIEW_OPERATIONS_LOG_GROUP = var.preview_operations_log_group },

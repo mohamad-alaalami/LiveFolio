@@ -2,6 +2,7 @@ import { ProjectEnvironment } from './ProjectEnvironment';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from './ui/Icon';
 import { portraitError } from './personalFields.js';
+import { GithubConnectButton, useGithubToken } from './GithubConnect';
 
 export type Project = {
   id: string;
@@ -95,12 +96,41 @@ export function useProjects(accessToken?: string) {
   return { projects, error, change, changeVideo, patchProject, markDeployed, retry: () => { setError(false); setAttempt(value => value + 1); } };
 }
 
-export function ProjectsEditor({ projects, change, changeVideo, patchProject, accessToken, onPreview }: {
+// Project images are private until published: load each one with the owner's token so the
+// editor card and the studio preview can show it. Keyed by id and upload version.
+export function useProjectImages(projects: Project[] | undefined, accessToken?: string) {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const wanted = (projects ?? []).filter(project => project.hasImage)
+    .map(project => `${project.id}:${project.imageVersion ?? 0}`).join(',');
+  useEffect(() => {
+    if (!accessToken || !wanted) { setUrls({}); return; }
+    const controller = new AbortController();
+    const created: string[] = [];
+    Promise.all(wanted.split(',').map(async entry => {
+      const id = entry.split(':')[0];
+      const response = await fetch(`${path}/${id}/image`, {
+        headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store', signal: controller.signal,
+      });
+      if (!response.ok) return null;
+      if (response.headers.get('Content-Type')?.includes('application/json')) return [id, (await response.json()).url] as const;
+      const url = URL.createObjectURL(await response.blob());
+      created.push(url);
+      return [id, url] as const;
+    })).then(pairs => {
+      if (!controller.signal.aborted) setUrls(Object.fromEntries(pairs.filter(pair => pair !== null)));
+    }).catch(() => undefined);
+    return () => { controller.abort(); created.forEach(url => URL.revokeObjectURL(url)); };
+  }, [wanted, accessToken]);
+  return urls;
+}
+
+export function ProjectsEditor({ projects, change, changeVideo, patchProject, imageUrls = {}, accessToken, onPreview }: {
   projects: Project[];
   onPreview: (project: Project | undefined) => void;
   change: ReturnType<typeof useProjects>['change'];
   changeVideo: ReturnType<typeof useProjects>['changeVideo'];
   patchProject: ReturnType<typeof useProjects>['patchProject'];
+  imageUrls?: Record<string, string>;
   accessToken?: string;
 }) {
   const [selected, setSelected] = useState<Project | 'new'>();
@@ -252,6 +282,7 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, ac
     setMessage('');
   }
 
+  const github = useGithubToken(accessToken);
   return <div className="lf-projects">
     {!selected && (projects.length === 0 ? (
       <div className="lf-empty">
@@ -267,7 +298,8 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, ac
       </div>
       <ul className="lf-project-list">
         {projects.map(item => <ProjectCard key={item.id} project={item} busy={busy}
-          onEdit={() => open(item)} onVideo={file => updateVideo(item.id, file)}
+          onEdit={() => open(item)} onVideo={file => updateVideo(item.id, file)} imageUrl={imageUrls[item.id]}
+          githubStatus={github.status} accessToken={accessToken} onGithubChange={github.setStatus}
           image={<ProjectImageRow project={item} accessToken={accessToken} busy={busy}
             onChange={fields => patchProject(item.id, fields)} />} />)}
       </ul>
@@ -428,12 +460,16 @@ function repositoryLabel(value?: string | null) {
   }
 }
 
-function ProjectCard({ project, busy, onEdit, onVideo, image }: {
+function ProjectCard({ project, busy, onEdit, onVideo, image, imageUrl, githubStatus, accessToken, onGithubChange }: {
   project: Project;
   busy: boolean;
   onEdit: () => void;
   onVideo: (file?: File) => void;
   image: React.ReactNode;
+  imageUrl?: string;
+  githubStatus: ReturnType<typeof useGithubToken>['status'];
+  accessToken?: string;
+  onGithubChange: (status: { connected: boolean; login: string | null }) => void;
 }) {
   const name = project.name || 'Untitled project';
   const live = project.kind === 'live';
@@ -441,7 +477,8 @@ function ProjectCard({ project, busy, onEdit, onVideo, image }: {
   return <li className="lf-project-card" data-kind={project.kind}>
     <div className="lf-project-main">
       <div className="lf-project-cover" data-tone={coverTone(project.name)}>
-        <span className="lf-project-monogram" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>
+        {imageUrl ? <img className="lf-project-cover-image" src={imageUrl} alt="" />
+          : <span className="lf-project-monogram" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}</span>}
         {project.hasVideo && <span className="lf-project-cover-badge" aria-hidden="true"><Icon name="play" size={10} /></span>}
       </div>
       <div className="lf-project-body">
@@ -480,6 +517,7 @@ function ProjectCard({ project, busy, onEdit, onVideo, image }: {
       <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={onEdit}>
         <Icon name="plus" size={14} />Edit environment variables
       </button>
+      <GithubConnectButton status={githubStatus} accessToken={accessToken} onChange={onGithubChange} />
     </div>}
   </li>;
 }
@@ -509,7 +547,8 @@ function ProjectImageRow({ project, accessToken, busy, onChange }: {
         : response.status === 503 ? 'Image storage is unavailable. Try again later.' : 'Could not update the image. Try again.');
       if (!file) return onChange({ hasImage: false, imageAlt: undefined });
       const listed: Project[] = await fetch(path, { headers: auth, cache: 'no-store' }).then(r => r.ok ? r.json() : []).catch(() => []);
-      onChange({ hasImage: true, imageAlt: listed.find(item => item.id === project.id)?.imageAlt });
+      onChange({ hasImage: true, imageVersion: (project.imageVersion ?? 0) + 1,
+        imageAlt: listed.find(item => item.id === project.id)?.imageAlt });
     } catch (problem) {
       setError(problem instanceof Error && problem.message ? problem.message : 'Could not update the image. Try again.');
     } finally {
