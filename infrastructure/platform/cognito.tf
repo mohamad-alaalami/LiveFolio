@@ -86,6 +86,19 @@ resource "aws_cognito_user_pool_domain" "main" {
   managed_login_version = 2
 }
 
+# Sign-in on our own address (for example auth.livefolio.site) instead of *.amazoncognito.com.
+# Kept alongside the prefix domain above, so old links keep working. The certificate is the
+# existing *.<portfolio_domain> wildcard. DNS lives at Cloudflare: a DNS-only CNAME from the
+# auth name to the cognito_custom_domain_dns_target output.
+resource "aws_cognito_user_pool_domain" "custom" {
+  count = var.auth_domain == "" ? 0 : 1
+
+  domain                = var.auth_domain
+  user_pool_id          = aws_cognito_user_pool.main.id
+  certificate_arn       = aws_acm_certificate_validation.portfolios[0].certificate_arn
+  managed_login_version = 2
+}
+
 resource "aws_cognito_user_pool_client" "web" {
   name         = "${local.name_prefix}-web"
   user_pool_id = aws_cognito_user_pool.main.id

@@ -353,3 +353,14 @@ variable "nat_instance_type" {
     error_message = "Use a t4g (arm64) instance type: the NAT image is built for arm64."
   }
 }
+
+variable "auth_domain" {
+  description = "Own address for the Cognito sign-in pages, for example auth.livefolio.site. Must be a direct subdomain of portfolio_domain (covered by its wildcard certificate). Empty keeps only the amazoncognito.com address."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.auth_domain == "" || can(regex("^[a-z0-9-]+[.][a-z0-9.-]+$", var.auth_domain))
+    error_message = "auth_domain must be empty or a host name such as auth.livefolio.site."
+  }
+}

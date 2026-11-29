@@ -60,7 +60,14 @@ output "cognito_admin_group" {
 
 output "cognito_managed_login_domain" {
   description = "Value for VITE_COGNITO_DOMAIN (frontend build): HTTPS origin of the managed login domain."
-  value       = "https://${aws_cognito_user_pool_domain.main.domain}.auth.${var.aws_region}.amazoncognito.com"
+  value = (var.auth_domain == ""
+    ? "https://${aws_cognito_user_pool_domain.main.domain}.auth.${var.aws_region}.amazoncognito.com"
+  : "https://${var.auth_domain}")
+}
+
+output "cognito_custom_domain_dns_target" {
+  description = "Add a DNS-only CNAME at Cloudflare from auth_domain to this CloudFront name (empty without auth_domain)."
+  value       = var.auth_domain == "" ? "" : aws_cognito_user_pool_domain.custom[0].cloudfront_distribution
 }
 
 output "cognito_callback_urls" {

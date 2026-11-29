@@ -171,7 +171,7 @@ data "aws_iam_policy_document" "backend" {
   # used by the preview build for private repo cloning and by Lumi for private README reads.
   # One secret per portfolio under /livefolio/<env>/platform/github-tokens/.
   statement {
-    sid    = "ManageGithubTokenSecrets"
+    sid = "ManageGithubTokenSecrets"
     actions = [
       "secretsmanager:CreateSecret", "secretsmanager:TagResource",
       "secretsmanager:PutSecretValue", "secretsmanager:UpdateSecret",
