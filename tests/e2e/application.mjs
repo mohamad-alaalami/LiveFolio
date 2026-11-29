@@ -84,6 +84,8 @@ try {
   await page.getByLabel('Portfolio address name').fill('a29-portfolio');
   await page.getByRole('button', { name: 'Create portfolio' }).click();
   await page.getByRole('heading', { name: 'Edit your portfolio' }).waitFor();
+  // First visit: Lumi introduces itself once; "Later" closes it for good in this browser.
+  await page.getByRole('dialog', { name: 'Meet Lumi' }).getByRole('button', { name: 'Later' }).click();
 
   const address = origin + '/p/a29-portfolio';
   const publicApi = origin + '/api/public/portfolios/a29-portfolio';
