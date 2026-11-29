@@ -91,9 +91,10 @@ NAME_ONLY_REFERENCES = (
     'aws_ssm_parameter.backend_environment["MONITORING_PREVIEW_CLUSTER_NAME"]',
     'aws_ssm_parameter.backend_environment["MONITORING_PREVIEW_OPERATIONS_LOG_GROUP"]',
     'aws_ssm_parameter.backend_environment["MONITORING_PREVIEW_TASK_LOG_GROUP"]',
+    'aws_ssm_parameter.backend_environment["MONITORING_PREVIEW_BUILD_LOG_GROUP"]',
     "aws_iam_policy.platform_boundary",
 )
-READABLE_LOG_GROUP = re.compile(r"arn:aws:logs:\*:\*:log-group:/livefolio/[a-z0-9-]+/(control-api|preview-tasks)(:\*)?")
+READABLE_LOG_GROUP = re.compile(r"arn:aws:logs:\*:\*:log-group:/livefolio/[a-z0-9-]+/(control-api|preview-tasks|preview-builds)(:\*)?")
 LOG_READ_ACTIONS = {"logs:DescribeLogStreams", "logs:FilterLogEvents", "logs:GetLogEvents"}
 UNCHANGED_BOUNDARY_SIDS = (
     "AllowWithinBoundary", "DenyCreatingPreviewTaggedResources", "DenyBoundaryTampering",
@@ -197,10 +198,15 @@ def _boundary_violations(plan: dict[str, Any]) -> list[str]:
             return problems + ["the boundary carve-out statements are incomplete"]
         carve = _as_list(tag.get("NotResource"))
         if not carve or not all(READABLE_LOG_GROUP.fullmatch(arn) for arn in carve):
-            problems.append(f"boundary carve-out names something other than the two log groups: {carve}")
+            problems.append(f"boundary carve-out names something other than the readable log groups: {carve}")
         if sorted(_as_list(tag_logs.get("Resource"))) != sorted(carve):
             problems.append("boundary log statement does not cover exactly the carve-out")
-        old_tag = before["DenyPreviewTaggedResources"]
+        # Either the first carve-out (the plain tag denial is replaced) or a later one that only
+        # adds a readable log group to an existing carve-out.
+        widening = "DenyPreviewTaggedResourcesExceptReadableLogs" in before
+        old_tag = before.get("DenyPreviewTaggedResourcesExceptReadableLogs" if widening else "DenyPreviewTaggedResources")
+        if old_tag is None:
+            return problems + ["the boundary's previous tag denial could not be found"]
         for statement in (tag, tag_logs):
             if statement.get("Effect") != "Deny" or statement.get("Condition") != old_tag.get("Condition"):
                 problems.append("boundary tag statements must stay Deny with the Workstream condition")
@@ -210,8 +216,11 @@ def _boundary_violations(plan: dict[str, Any]) -> list[str]:
             problems.append("the carve-out may allow read actions only")
         pattern = "arn:aws:logs:*:*:log-group:/livefolio/*/preview*"
         old_named = _as_list(before["DenyPreviewNamedResources"]["Resource"])
-        if sorted(_as_list(named["Resource"]) + [pattern]) != sorted(old_named) or named.get("Action") != "*":
+        expected_named = sorted(old_named) if widening else sorted(_as_list(named["Resource"]) + [pattern])
+        if (sorted(_as_list(named["Resource"])) if widening else sorted(old_named)) != expected_named or named.get("Action") != "*":
             problems.append("DenyPreviewNamedResources may only lose the preview log group pattern")
+        if widening and before.get("DenyPreviewLogGroupsExceptReads") != groups:
+            problems.append("the preview log group statement must not change when a log group is added")
         if (_as_list(groups.get("Resource")) != [pattern] or groups.get("Effect") != "Deny"
                 or not set(_as_list(groups.get("NotAction"))) <= LOG_READ_ACTIONS or not groups.get("NotAction")):
             problems.append("the preview log group pattern may only allow read actions")

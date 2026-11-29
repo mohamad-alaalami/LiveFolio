@@ -990,6 +990,17 @@
               }
             ],
             "title": "Safefailurereason"
+          },
+          "codebuildBuildId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codebuildbuildid"
           }
         },
         "type": "object",

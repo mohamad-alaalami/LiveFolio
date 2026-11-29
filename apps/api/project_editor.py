@@ -49,13 +49,20 @@ class ProjectInput(BaseModel):
     kind: Literal["regular", "live"]
     repositoryUrl: HttpUrl | None = None
     screenshotUrl: HttpUrl | None = None
+    # Where the project already runs (Vercel, Render...): a "Visit site" button. HTTPS only.
+    siteUrl: HttpUrl | None = None
+    # Shown to visitors beside Launch live demo, so never a real password (the form says so).
+    demoUsername: str = Field(default="", max_length=120)
+    demoPassword: str = Field(default="", max_length=120)
     source: LiveSource | None = None
 
-    @field_validator("repositoryUrl", "screenshotUrl")
+    @field_validator("repositoryUrl", "screenshotUrl", "siteUrl")
     @classmethod
-    def reject_credentials(cls, url: HttpUrl | None):
+    def reject_credentials(cls, url: HttpUrl | None, info):
         if url and (url.username is not None or url.password is not None):
             raise ValueError("Use a link without credentials.")
+        if url and info.field_name == "siteUrl" and url.scheme != "https":
+            raise ValueError("Use an https:// link.")
         return url
 
     @model_validator(mode="after")

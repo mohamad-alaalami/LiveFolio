@@ -15,7 +15,7 @@ router = APIRouter()
 private_path = "/api/portfolio/publication"
 public_path = "/api/public/portfolios"
 no_cache = {"Cache-Control": "no-store"}
-project_fields = ("name", "description", "screenshotUrl", "imageAlt")
+project_fields = ("name", "description", "screenshotUrl", "imageAlt", "siteUrl", "demoUsername", "demoPassword")
 
 
 def owner_row(db, identity, lock=False):

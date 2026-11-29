@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react';
 
 import { mediaUrl, webUrl, type PortfolioContent } from './portfolioContent';
-import { BentoPortfolio, ConsolePortfolio, DemoToggle, IndexPortfolio, ProjectImage, ShowcasePortfolio } from './templateLayouts';
+import { BentoPortfolio, ConsolePortfolio, DemoToggle, IndexPortfolio, ProjectImage, ShowcasePortfolio, SiteLink } from './templateLayouts';
 import { templateId } from './templates';
 import { LiveFolioCredit } from './LiveFolioCredit';
 
@@ -67,6 +67,7 @@ function BoldPortfolio({ content, portrait, projectMedia, projectAction }: {
           <div className="bold-project-copy"><span className="bold-row-label">Project {String(index + 1).padStart(2, '0')}</span>
             <h5>{project.name}</h5>{project.description?.trim() && <p>{project.description}</p>}
             {repo && <a href={repo}>Repository ↗</a>}
+            <SiteLink project={project} />
             {projectAction?.(project)}
           </div>
           {video && (screenshot ? <DemoToggle project={project} />

@@ -158,6 +158,21 @@ const failures: Record<string, [string, string, string]> = {
   STOPPED: ['The demo went to sleep', 'Live demos shut down after a while without visitors, to save resources. Start it again whenever you like.', 'Start it again'],
   STOPPING: ['The demo is shutting down', 'Give it a moment, then start it again.', 'Start it again'],
 };
+// The owner's demo account, shown beside Launch with copy buttons.
+function DemoLogin({ username, password }: { username?: string; password?: string }) {
+  const [copied, setCopied] = useState('');
+  if (!username?.trim() && !password?.trim()) return null;
+  async function copy(label: string, value: string) {
+    try { await navigator.clipboard.writeText(value); setCopied(label); setTimeout(() => setCopied(''), 1500); } catch { /* select by hand */ }
+  }
+  return <dl className="demo-login" aria-label="Demo login">
+    {[['Username', username], ['Password', password]].filter(([, value]) => value?.trim()).map(([label, value]) =>
+      <div key={label}><dt>{label}</dt><dd><code translate="no">{value}</code>
+        <button type="button" className="button button-outline demo-login-copy" onClick={() => void copy(label!, value!)}>
+          {copied === label ? 'Copied' : 'Copy'}</button></dd></div>)}
+  </dl>;
+}
+
 const failure: [string, string, string] = ['The demo couldn’t start', 'Something went wrong while starting it. This is usually temporary.', 'Try again'];
 
 export function PublicProjectPage({ project, content, label, configuration, configurationError, onRetrySettings, preview, back, others }: {
@@ -258,6 +273,7 @@ export function PublicProjectPage({ project, content, label, configuration, conf
         {repoButton}
       </>}>
       {project.description?.trim() ? <p>{project.description}</p> : <p>Run the real project right here in your browser.</p>}
+      <DemoLogin username={project.demoUsername} password={project.demoPassword} />
       <p className="demo-notice-hint">It usually starts within a minute.</p>
     </DemoNotice>;
   }

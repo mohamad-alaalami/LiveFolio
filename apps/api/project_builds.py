@@ -34,6 +34,7 @@ class BuildStatus(BaseModel):
     commitSha: str | None = None
     imageUri: str | None = None
     safeFailureReason: str | None = None
+    codebuildBuildId: str | None = None  # finds the build's log stream (failure_explainer.py)
 
 
 def lock_project(db, portfolio_id, project_id):

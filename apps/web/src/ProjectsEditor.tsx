@@ -3,7 +3,8 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from './ui/Icon';
 import { portraitError } from './personalFields.js';
 import { GithubConnectButton, useGithubToken } from './GithubConnect';
-import { LumiHelper } from './Lumi';
+import { LumiAvatar, LumiHelper } from './Lumi';
+import { DemoTips, demoTipsFirstVisit, demoTipsOff, type RepoSettings } from './DemoTips';
 
 export type Project = {
   id: string;
@@ -15,6 +16,9 @@ export type Project = {
   hasVideo?: boolean;
   hasImage?: boolean;
   imageAlt?: string;
+  siteUrl?: string | null;
+  demoUsername?: string;
+  demoPassword?: string;
   imageVersion?: number;
   videoVersion?: number;
   hasDeployment?: boolean;
@@ -125,7 +129,8 @@ export function useProjectImages(projects: Project[] | undefined, accessToken?: 
   return urls;
 }
 
-export function ProjectsEditor({ projects, change, changeVideo, patchProject, imageUrls = {}, accessToken, onPreview }: {
+export function ProjectsEditor({ projects, change, changeVideo, patchProject, imageUrls = {}, accessToken, onPreview, active = true }: {
+  active?: boolean;
   projects: Project[];
   onPreview: (project: Project | undefined) => void;
   change: ReturnType<typeof useProjects>['change'];
@@ -136,6 +141,8 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
 }) {
   const [selected, setSelected] = useState<Project | 'new'>();
   const [kind, setKind] = useState<Project['kind']>('regular');
+  const [tipsOpen, setTipsOpen] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const [descriptionDraft, setDescriptionDraft] = useState('');
   const [repositoryDraft, setRepositoryDraft] = useState('');
   const [message, setMessage] = useState('');
@@ -148,6 +155,23 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
   const nextSettingId = useRef(0);
   const secretRequestId = useRef<string | undefined>(undefined);
   const project = selected === 'new' ? undefined : selected;
+
+  // Lumi's demo tips: once the first time Projects opens, and when a project turns Live.
+  useEffect(() => { if (active && demoTipsFirstVisit()) setTipsOpen(true); }, [active]);
+  function chooseKind(next: Project['kind']) {
+    setKind(next);
+    if (next === 'live' && kind !== 'live' && !demoTipsOff()) setTipsOpen(true);
+  }
+  // What "Check my repo" reads: the form as it is now, even before it is saved.
+  function repoSettings(): RepoSettings | null {
+    if (!formRef.current) return null;
+    const data = new FormData(formRef.current);
+    const value = (key: string) => String(data.get(key) ?? '').trim();
+    const repositoryUrl = githubUrl(value('repository'));
+    if (!repositoryUrl || !value('revision')) return null;
+    return { repositoryUrl, revision: value('revision'), dockerfilePath: value('dockerfilePath') || 'Dockerfile',
+      containerPort: Number(value('containerPort')) || 8000, healthCheckPath: value('healthCheckPath') || '/' };
+  }
   const typeId = useId();
 
   function open(next: Project | 'new') {
@@ -172,6 +196,9 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
       name: value('name'), description: value('description'), kind,
       repositoryUrl: githubUrl(value('repository')) || null,
       screenshotUrl: project?.screenshotUrl ?? null,
+      siteUrl: value('siteUrl') || null,
+      demoUsername: kind === 'live' ? value('demoUsername') : '',
+      demoPassword: kind === 'live' ? value('demoPassword') : '',
       source: kind === 'live' ? {
         revision: value('revision'), dockerfilePath: value('dockerfilePath'),
         containerPort: Number(value('containerPort')), healthCheckPath: value('healthCheckPath'),
@@ -309,7 +336,8 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
             onChange={fields => patchProject(item.id, fields)} />} />)}
       </ul>
     </>)}
-    {selected && <form className="lf-project-form" key={project?.id ?? 'new'} onSubmit={submit} onChange={(event) => {
+    <DemoTips open={tipsOpen} onClose={() => setTipsOpen(false)} settings={repoSettings} accessToken={accessToken} />
+    {selected && <form ref={formRef} className="lf-project-form" key={project?.id ?? 'new'} onSubmit={submit} onChange={(event) => {
       const data = new FormData(event.currentTarget);
       onPreview({
         ...project, id: project?.id ?? 'unsaved-project', kind,
@@ -333,13 +361,15 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
         <div className="lf-field">
           <label className="lf-label" htmlFor={typeId}>Project type</label>
           <select id={typeId} className="lf-select" value={kind} aria-describedby={`${typeId}-hint`}
-            onChange={event => setKind(event.target.value === 'live' ? 'live' : 'regular')}>
+            onChange={event => chooseKind(event.target.value === 'live' ? 'live' : 'regular')}>
             <option value="regular" disabled={project?.hasDeployment}>Regular</option>
             <option value="live">Live</option>
           </select>
           <p id={`${typeId}-hint`} className="lf-hint">{kind === 'live'
             ? 'Live projects build from a Dockerfile in a public GitHub repository, so visitors can launch them from your portfolio.'
             : 'Regular projects show a description, a repository link, and media.'}</p>
+          {kind === 'live' && <button type="button" className="lf-btn lf-btn--ghost lf-btn--sm lf-tips-open" onClick={() => setTipsOpen(true)}>
+            <LumiAvatar size={18} />Demo tips and repo check</button>}
         </div>
         <label className="lf-field"><span className="lf-label">GitHub repository</span>
           <span className="lf-affix"><Icon name="github" />
@@ -348,6 +378,21 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
               title="Enter it as username/repository, like ada/orbit."
               placeholder="username/repository" value={githubPath(repositoryDraft)}
               onChange={event => setRepositoryDraft(githubUrl(event.target.value) ?? '')} /></span></label>
+        <label className="lf-field"><span className="lf-label">Live site URL (optional)</span>
+          <input className="lf-input" name="siteUrl" type="url" pattern="https://.*" autoComplete="off" spellCheck={false}
+            placeholder="https://your-app.vercel.app" defaultValue={project?.siteUrl ?? ''}
+            title="Use an https:// link." />
+          <span className="lf-hint">Already deployed somewhere? Visitors get a “Visit site” button.</span></label>
+        {kind === 'live' && <fieldset className="lf-field lf-demo-login">
+          <legend className="lf-label">Demo login (optional)</legend>
+          <div className="lf-demo-login-row">
+            <input className="lf-input" name="demoUsername" maxLength={120} autoComplete="off" spellCheck={false}
+              placeholder="demo@example.com" aria-label="Demo username" defaultValue={project?.demoUsername ?? ''} />
+            <input className="lf-input" name="demoPassword" maxLength={120} autoComplete="off" spellCheck={false}
+              placeholder="demo-password" aria-label="Demo password" defaultValue={project?.demoPassword ?? ''} />
+          </div>
+          <span className="lf-hint">Shown to visitors next to Launch. Seed this account in your demo branch, and never use a real password.</span>
+        </fieldset>}
         {kind === 'live' && (!project || draftSettingsPending) && <section className="lf-project-draft-settings" aria-label="Environment variables">
           <h3>Environment variables</h3>
           <p className="lf-hint">Add values such as DATABASE_URL, API_KEY, or NODE_ENV. All values are stored in AWS Secrets Manager when you save the project.</p>
@@ -529,6 +574,7 @@ function ProjectCard({ project, busy, onEdit, onVideo, image, imageUrl, githubSt
         <Icon name="plus" size={14} />Edit environment variables
       </button>
       <GithubConnectButton status={githubStatus} accessToken={accessToken} onChange={onGithubChange} />
+      <StartExplainer projectId={project.id} accessToken={accessToken} />
     </div>}
   </li>;
 }
@@ -599,6 +645,33 @@ function ProjectImageRow({ project, accessToken, busy, onChange }: {
       <small className="lf-hint">Suggested by AI for people using screen readers. Edit it if it isn’t right.</small>
     </label>}
     {error && <p className="lf-error" role="alert"><Icon name="alert" />{error}</p>}
+  </div>;
+}
+
+// "Demo didn't start?" Lumi reads the project's recent startup output and says why, with a fix.
+function StartExplainer({ projectId, accessToken }: { projectId: string; accessToken?: string }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const [text, setText] = useState('');
+  async function ask() {
+    if (!accessToken) return;
+    setState('busy');
+    try {
+      const response = await fetch(`${path}/${projectId}/explain-start`, {
+        method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const body = response.ok ? await response.json() : null;
+      setText(body?.explanation
+        || (body?.reason === 'no_logs'
+          ? 'Lumi found no startup output in the last hour. Launch the demo from your portfolio once, then ask again.'
+          : 'Lumi couldn’t work it out right now. Try again in a minute.'));
+    } catch {
+      setText('Couldn’t reach Lumi. Try again.');
+    } finally { setState('done'); }
+  }
+  return <div className="lf-start-explainer">
+    <button type="button" className="lf-btn lf-btn--ghost lf-btn--sm" disabled={state === 'busy'} onClick={() => void ask()}>
+      <LumiAvatar size={18} />{state === 'busy' ? 'Lumi is reading the logs…' : 'Demo didn’t start? Ask Lumi why'}</button>
+    {state === 'done' && <p className="lf-start-explainer-text" role="status">{text}</p>}
   </div>;
 }
 

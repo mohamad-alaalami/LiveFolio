@@ -99,6 +99,10 @@ try {
   assert.equal((await fetch(publicApi)).status, 404);
 
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  // First visit to Projects: Lumi's demo tips open once; turn them off for the rest of the run.
+  const tips = page.getByRole('dialog', { name: 'Make your live demo shine' });
+  await tips.getByLabel('Don’t show these tips by themselves again').check();
+  await tips.getByRole('button', { name: 'Got it' }).click();
   await page.getByRole('button', { name: 'Add project' }).click();
   await page.getByLabel('Project name').fill('Weather app');
   await page.getByLabel('Project type').selectOption('live');

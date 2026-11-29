@@ -46,6 +46,13 @@ function ProjectVisual({ project }: { project: PortfolioProject }) {
   return <span className="tpl-monogram" aria-hidden="true">{project.name?.trim().charAt(0).toUpperCase()}</span>;
 }
 
+// Where the project already runs, if the owner added it.
+export function SiteLink({ project, className }: { project: PortfolioProject; className?: string }) {
+  const site = webUrl(project.siteUrl);
+  return site ? <a className={className ? `tpl-site-link ${className}` : 'tpl-site-link'} href={site}
+    target="_blank" rel="noopener noreferrer">Visit site ↗</a> : null;
+}
+
 function liveCount(projects: PortfolioProject[]) {
   return projects.filter(project => project.kind === 'live').length;
 }
@@ -99,6 +106,7 @@ export function IndexPortfolio({ content, portrait, projectMedia, projectAction 
           <div className="tpl-index-project-actions">
             {projectAction?.(project)}
             {repo && <a className="tpl-index-code" href={repo}>Code</a>}
+            <SiteLink project={project} className="tpl-index-code" />
           </div>
           {(video || screenshot) && <div className="tpl-index-media">
             {screenshot ? <ProjectImage project={project} />
@@ -180,6 +188,7 @@ export function ShowcasePortfolio({ content, portrait, projectMedia, projectActi
           <div className="tpl-showcase-actions">
             {projectAction?.(project)}
             {repo && <a className="tpl-showcase-code" href={repo}>Code</a>}
+            <SiteLink project={project} className="tpl-showcase-code" />
           </div>
           {projectMedia?.(project.id)}
         </li>;
@@ -260,6 +269,7 @@ export function ConsolePortfolio({ content, portrait, projectMedia, projectActio
           <div className="tpl-console-actions">
             {projectAction?.(project)}
             {repo && <a className="tpl-console-code" href={repo}>src</a>}
+            <SiteLink project={project} className="tpl-console-code" />
           </div>
           {(video || screenshot) && <div className="tpl-console-media">
             {screenshot ? <ProjectImage project={project} />
@@ -327,6 +337,7 @@ export function BentoPortfolio({ content, portrait, projectMedia, projectAction 
         <div className="tpl-bento-actions">
           {projectAction?.(featured)}
           {webUrl(featured.repositoryUrl) && <a className="tpl-bento-code" href={webUrl(featured.repositoryUrl)}>Code</a>}
+          <SiteLink project={featured} className="tpl-bento-code" />
         </div>
       </div>
       {projectMedia?.(featured.id)}
@@ -335,7 +346,7 @@ export function BentoPortfolio({ content, portrait, projectMedia, projectAction 
     {others.map(project => <article key={project.id} className="tpl-bento-tile tpl-bento-project">
       <div className="tpl-bento-project-top">
         {project.kind === 'live' ? <span className="tpl-bento-live">Live</span> : <span />}
-        {webUrl(project.repositoryUrl) && <a href={webUrl(project.repositoryUrl)}>Code ↗</a>}
+        <span>{webUrl(project.repositoryUrl) && <a href={webUrl(project.repositoryUrl)}>Code ↗</a>}{' '}<SiteLink project={project} /></span>
       </div>
       {(projectVideo(project) || mediaUrl(project.screenshotUrl)) && <div className="tpl-bento-thumb"><ProjectVisual project={project} /></div>}
       <div className="tpl-bento-project-copy">

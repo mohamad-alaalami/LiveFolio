@@ -351,6 +351,10 @@ def refresh_build(db, portfolio_id, project_id, deployment_id):
         status = fetch_build_status(portfolio_id, project_id, job_ref)
         record_build_status(db, project_id, deployment_id, status, working)
         reason = getattr(status, "safeFailureReason", None) if status.state == "FAILED" else None
+        if status.state == "FAILED":
+            # Lumi turns the build log into "why + fix"; any problem keeps the generic reason.
+            from failure_explainer import explain_build
+            reason = explain_build(getattr(status, "codebuildBuildId", None), request or {}) or reason
         return status.state, reason
     return state, None
 

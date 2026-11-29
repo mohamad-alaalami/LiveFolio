@@ -116,6 +116,7 @@ class DeploymentStatus(BaseModel):
     commitSha: str | None = None
     imageUri: str | None = None
     safeFailureReason: str | None = None
+    codebuildBuildId: str | None = None  # set by the deployment worker; lets the backend read the build log
 
 
 class PreviewAction(BaseModel):

@@ -54,6 +54,7 @@ locals {
     var.preview_cluster_name == "" ? {} : { MONITORING_PREVIEW_CLUSTER_NAME = var.preview_cluster_name },
     var.preview_operations_log_group == "" ? {} : { MONITORING_PREVIEW_OPERATIONS_LOG_GROUP = var.preview_operations_log_group },
     var.preview_task_log_group == "" ? {} : { MONITORING_PREVIEW_TASK_LOG_GROUP = var.preview_task_log_group },
+    var.preview_build_log_group == "" ? {} : { MONITORING_PREVIEW_BUILD_LOG_GROUP = var.preview_build_log_group },
     var.preview_api_id == "" ? {} : {
       PREVIEW_API_BASE_URL = "https://${var.preview_api_id}.execute-api.${var.aws_region}.amazonaws.com/${var.preview_api_stage}"
       PREVIEW_API_REGION   = var.aws_region

@@ -280,6 +280,17 @@ variable "preview_task_log_group" {
   }
 }
 
+variable "preview_build_log_group" {
+  description = "CodeBuild log group of live-project builds (MONITORING_PREVIEW_BUILD_LOG_GROUP), for example /livefolio/dev/preview-builds. Lumi reads the end of a failed build there to explain it. Same read-only carve-out as preview_task_log_group. Empty keeps the boundary's full denial."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.preview_build_log_group == "" || can(regex("^/livefolio/[a-z0-9-]+/preview-builds$", var.preview_build_log_group))
+    error_message = "preview_build_log_group must be empty or /livefolio/<environment>/preview-builds."
+  }
+}
+
 variable "reserved_portfolio_subdomains" {
   description = "RESERVED_PORTFOLIO_SUBDOMAINS: hostnames users may not claim (proposed list; final list is set with DNS, I04)."
   type        = string

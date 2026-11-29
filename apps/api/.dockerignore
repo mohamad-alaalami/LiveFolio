@@ -35,4 +35,5 @@
 !github_token.py
 !lumi.py
 !resume_import.py
+!failure_explainer.py
 !owner_dashboard.py

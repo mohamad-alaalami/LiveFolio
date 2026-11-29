@@ -272,6 +272,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
           </div>
           {projects && <div className="lf-inspector-body lf-inspector-persistent" hidden={section !== 'Projects'}>
             <ProjectsEditor projects={projects} change={change} changeVideo={changeVideo} patchProject={patchProject} imageUrls={projectImages} accessToken={accessToken}
+              active={section === 'Projects'}
               onPreview={setProjectEdit} />
           </div>}
           {records && Object.values(recordLabels).map((key) => (

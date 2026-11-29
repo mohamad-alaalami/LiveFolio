@@ -514,9 +514,13 @@ def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_pat
     with TestClient(create_app(TestVerifier())) as client:
         for headers, name in ((owner, "image-owner"), (other, "image-other")):
             assert client.post("/api/portfolio", headers=headers, json={"subdomain": name}).status_code == 201
+        # A deployed site link must be https; it is saved with the project.
+        assert client.post("/api/portfolio/projects", headers=owner, json={
+            "name": "Insecure", "kind": "regular", "siteUrl": "http://example.com"}).status_code == 422
         project = client.post("/api/portfolio/projects", headers=owner, json={
-            "name": "Example", "kind": "regular",
+            "name": "Example", "kind": "regular", "siteUrl": "https://example.vercel.app",
         }).json()
+        assert project["siteUrl"] == "https://example.vercel.app/"
         project_image = f"/api/portfolio/projects/{project['id']}/image"
         for path in ("/api/portfolio/portrait", project_image):
             assert client.put(path, content=png.getvalue()).status_code == 401
@@ -817,7 +821,8 @@ def test_publication_copies_only_saved_data_and_preserves_reservation(database, 
         assert published.headers["Cache-Control"] == "no-store"
         assert published.json()["name"] == "Original"
         assert published.json()["projects"] == [{"id": project["id"], "kind": "regular", "name": "First project",
-                                                 "repositoryUrl": None, "description": "", "screenshotUrl": None}]
+                                                 "repositoryUrl": None, "description": "", "screenshotUrl": None,
+                                                 "siteUrl": None, "demoUsername": "", "demoPassword": ""}]
         assert client.delete(action, headers=owner).status_code == 204
         assert client.get(public).status_code == 404
         assert client.post("/api/portfolio", headers=other, json={"subdomain": "publish-owner"}).status_code == 409

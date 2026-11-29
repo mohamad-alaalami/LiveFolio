@@ -199,3 +199,22 @@ def project_report(db, row, project_id, minutes, limit):
         kept.append(line)
     return result | {"state": "available", "lines": kept,
                      "truncated": bool(token) or len(kept) < len(lines)}
+
+
+@owner_router.post("/{project_id}/explain-start")
+def explain_start(project_id: UUID, identity: Owner, db: Database, response: Response):
+    """Lumi reads the project's recent container output and says why the demo didn't start."""
+    response.headers["Cache-Control"] = "no-store"
+    portfolio_id = owner_portfolio(db, identity)
+    row = db.execute(f"{BUILD_ROW} WHERE p.id = %s AND p.portfolio_id = %s AND p.kind = 'live' AND NOT p.retired",
+                     (project_id, portfolio_id)).fetchone()
+    if row is None:
+        raise HTTPException(404)
+    report = project_report(db, row, project_id, 60, MAX_LINES)
+    if report.get("state") != "available" or not report["lines"]:
+        return {"explanation": None, "reason": "no_logs"}
+    details = db.execute("SELECT details FROM projects WHERE id = %s", (project_id,)).fetchone()[0] or {}
+    from failure_explainer import explain
+    lines = [line["message"] for line in sorted(report["lines"], key=lambda line: line["timestamp"])]
+    explanation = explain("start", lines, details.get("source") or {})
+    return {"explanation": explanation, "reason": None if explanation else "unavailable"}

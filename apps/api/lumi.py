@@ -10,6 +10,7 @@ import json
 import os
 import re
 from typing import Annotated, Literal
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from uuid import UUID
@@ -179,6 +180,10 @@ def _github_readme(repository_url: str, token: str | None) -> str | None:
     return body.decode("utf-8", errors="replace")[:README_CHARS] or None
 
 
+class LumiUnavailable(Exception):
+    """Bedrock did not answer; endpoints turn this into a friendly 503."""
+
+
 def _invoke(messages: list[dict], max_tokens: int = 320, temperature: float = 0.4) -> str:
     try:
         reply = _bedrock().converse(
@@ -187,7 +192,7 @@ def _invoke(messages: list[dict], max_tokens: int = 320, temperature: float = 0.
         )
         return reply["output"]["message"]["content"][0]["text"]
     except (BotoCoreError, ClientError, KeyError, IndexError, TypeError):
-        return error_response(503, "lumi_unavailable", "Lumi is taking a break. Try again in a moment.")
+        raise LumiUnavailable() from None
 
 
 def _github_token_for(db, portfolio_id) -> str | None:
@@ -208,6 +213,13 @@ def _github_token_for(db, portfolio_id) -> str | None:
 
 @router.post("/suggest")
 async def suggest(body: LumiRequest, identity: Owner, db: Database, response: Response):
+    try:
+        return await _suggest(body, identity, db, response)
+    except LumiUnavailable:
+        return error_response(503, "lumi_unavailable", "Lumi is taking a break. Try again in a moment.")
+
+
+async def _suggest(body: LumiRequest, identity: Owner, db: Database, response: Response):
     response.headers["Cache-Control"] = "no-store"
     if not _region():
         return error_response(503, "lumi_disabled", "Lumi is not configured on this server.")
@@ -270,3 +282,161 @@ async def suggest(body: LumiRequest, identity: Owner, db: Database, response: Re
         return LumiReply(text=options[0], options=options)
 
     return error_response(422, "unsupported_action", "Lumi can't do that yet.")
+
+
+# ----------------------------------------------------------------- demo readiness check
+
+DEMO_LIMITS = """LiveFolio live demos run like this:
+- Built from ONE Dockerfile at the chosen commit (no docker-compose), on x86-64 Linux, build limit 15 minutes.
+- One container with 0.25 vCPU and 512 MB memory. No database or other service is provided.
+- The app must listen on 0.0.0.0 at the "container port" the owner entered; the "health check path" must answer HTTP 200 quickly.
+- The filesystem resets on every start, and the demo sleeps after 10 minutes without visitors, so it must start fast.
+- Visitors open it inside a frame on the portfolio: it must not forbid framing (X-Frame-Options / frame-ancestors).
+- Environment variables and secrets come from the project's settings, never from the repo."""
+
+CHECK_PROMPT = """You are Lumi, checking whether a GitHub repository is ready to run as a LiveFolio live demo.
+{limits}
+
+The owner's settings: Dockerfile path "{dockerfile}", container port {port}, health check path "{health}", commit/branch "{revision}".
+Already checked by code (do not repeat or contradict, and do not mention ports): {checked}
+
+Rules:
+- Report a problem ONLY with clear evidence in the files below. Never mention files that are not shown.
+- Never write filler such as "none needed" or "consider ... if needed". If something is fine or unknown, leave it out.
+- A missing X-Frame-Options or frame-ancestors header is GOOD (framing is allowed). Only flag a header that forbids framing.
+- Static servers such as "serve -s build", nginx, or "next start" are production servers.
+- When the app and the owner's settings disagree, the fix is to change the setting in LiveFolio, not the code.
+- An item must not appear in both lists.
+- Write each "good" item as a short sentence (for example: "The Dockerfile builds the app and serves it with a production server.").
+- No guesses: never use "may", "might" or "possibly"; leave uncertain things out.
+Reply with ONLY one JSON object: {{"good": [short strings], "fix": [{{"problem": short string, "fix": one concrete action}}]}}.
+At most 4 "good" and 4 "fix" items. Look at: Dockerfile sanity, health route, production start, fits 512 MB,
+database (should be SQLite or in-memory seeded with realistic sample data at startup), demo login seeding if there is a login,
+framing, committed secrets.
+
+{files}"""
+
+INTERESTING = ("README.md", "readme.md", "package.json", "requirements.txt", "pyproject.toml", "Pipfile", "go.mod",
+               "Gemfile", "pom.xml", "build.gradle", "composer.json", "docker-compose.yml", "docker-compose.yaml",
+               "prisma/schema.prisma", ".env.example", "Procfile")
+FILLER = re.compile(r"^(none|n/a|not needed|no action)|if needed|none needed|\b(may|might|possibly)\b", re.I)
+
+
+def _repo_parts(repository_url: str):
+    match = re.match(r"https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$", repository_url or "")
+    return (match.group(1), match.group(2)) if match else None
+
+
+def _github_get(url: str, token: str | None, raw: bool = False):
+    headers = {"Accept": "application/vnd.github.raw+json" if raw else "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "livefolio-lumi/1.0"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        with urlopen(Request(url, headers=headers), timeout=8) as response:
+            body = response.read()
+    except (HTTPError, URLError, TimeoutError, OSError):
+        return None
+    return body.decode("utf-8", errors="replace") if raw else json.loads(body.decode("utf-8", errors="replace"))
+
+
+def repo_snapshot(repository_url: str, revision: str, dockerfile: str, token: str | None) -> dict | None:
+    """The file list and the files worth reading at one commit, trimmed for the model."""
+    parts = _repo_parts(repository_url)
+    if not parts:
+        return None
+    owner, name = parts
+    ref = quote(revision, safe="")
+    tree = _github_get(f"https://api.github.com/repos/{owner}/{name}/git/trees/{ref}?recursive=1", token)
+    if not isinstance(tree, dict) or "tree" not in tree:
+        return None
+    paths = [item["path"] for item in tree["tree"] if item.get("type") == "blob"]
+    wanted = [dockerfile] + [path for path in INTERESTING if path in paths]
+    wanted += [path for path in paths
+               if re.search(r"(^|/)(seed|seeds|fixtures)[^/]*\.(py|js|ts|sql|json)$|\.(sqlite3?|db)$", path)][:3]
+    files = {}
+    for path in dict.fromkeys(wanted):
+        if path not in paths:
+            continue
+        if path.endswith((".sqlite", ".sqlite3", ".db")):
+            files[path] = "(binary database file present in the repo)"
+            continue
+        text = _github_get(f"https://api.github.com/repos/{owner}/{name}/contents/{quote(path)}?ref={ref}", token, raw=True)
+        if text is not None:
+            files[path] = text[:4000]
+    return {"paths": paths[:400], "files": files, "dockerfile_found": dockerfile in paths}
+
+
+def port_check(dockerfile_text: str, port: int) -> dict:
+    """The Dockerfile's EXPOSE lines against the owner's container port, decided in code."""
+    exposed = sorted({int(number) for line in re.findall(r"(?im)^\s*EXPOSE\s+(.+)$", dockerfile_text)
+                      for number in re.findall(r"\d+", line) if 0 < int(number) < 65536})
+    if not exposed:
+        return {"note": "the Dockerfile has no EXPOSE line."}
+    if port in exposed:
+        return {"note": f"the Dockerfile exposes {port}, matching the container port.",
+                "good": f"Port {port} matches the Dockerfile."}
+    shown = ", ".join(map(str, exposed))
+    return {"note": f"the Dockerfile exposes {shown}, not the container port {port}.",
+            "fix": {"problem": f"Your Dockerfile exposes {shown}, but the project's container port is {port}.",
+                    "fix": f"Set Container port to {exposed[0]} in the project settings (or make the app listen on {port})."}}
+
+
+class RepoCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    repositoryUrl: Annotated[str, Field(max_length=300)]
+    revision: Annotated[str, Field(min_length=1, max_length=255)]
+    dockerfilePath: Annotated[str, Field(min_length=1, max_length=512)] = "Dockerfile"
+    containerPort: Annotated[int, Field(ge=1, le=65535)] = 8000
+    healthCheckPath: Annotated[str, Field(max_length=256)] = "/"
+
+
+def _parse_check(text: str) -> dict:
+    start, end = text.find("{"), text.rfind("}")
+    value = json.loads(text[start:end + 1]) if 0 <= start < end else {}
+    good = [_one_line(item, 200) for item in value.get("good", []) if isinstance(item, str) and item.strip()][:5]
+    fix = [{"problem": _one_line(item.get("problem", ""), 200), "fix": _one_line(item.get("fix", ""), 300)}
+           for item in value.get("fix", []) if isinstance(item, dict) and item.get("problem")
+           and not FILLER.search(str(item.get("fix", ""))) and not FILLER.search(str(item.get("problem", "")))][:5]
+    if not good and not fix:
+        raise ValueError("empty check")
+    return {"good": good, "fix": fix}
+
+
+def merge_port(port: dict, result: dict) -> dict:
+    """The code's port verdict always wins: the model's port remarks are dropped."""
+    good = [item for item in result["good"] if "port" not in item.lower()]
+    fix = [item for item in result["fix"] if "port" not in item["problem"].lower()]
+    return {"good": ([port["good"]] if port.get("good") else []) + good[:4],
+            "fix": ([port["fix"]] if port.get("fix") else []) + fix[:4]}
+
+
+@router.post("/check-repo")
+async def check_repo(body: RepoCheck, identity: Owner, db: Database, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    if not _region():
+        return error_response(503, "lumi_disabled", "Lumi is not configured on this server.")
+    portfolio_id = await run_in_threadpool(owner_portfolio, db, identity)
+    if not _repo_parts(body.repositoryUrl):
+        return error_response(422, "no_repository", "Add a GitHub repository first.")
+    token = await run_in_threadpool(_github_token_for, db, portfolio_id)
+    snapshot = await run_in_threadpool(repo_snapshot, body.repositoryUrl, body.revision, body.dockerfilePath, token)
+    if snapshot is None:
+        return error_response(422, "repo_unreadable", "Couldn't read that repository at that branch or commit. "
+                              "Check both, and connect GitHub if the repo is private.")
+    if not snapshot["dockerfile_found"]:
+        return {"good": [], "fix": [{"problem": f"No file at \"{body.dockerfilePath}\" in that commit.",
+                                     "fix": "Add a Dockerfile there, or correct the Dockerfile path in the form."}]}
+    port = port_check(snapshot["files"].get(body.dockerfilePath, ""), body.containerPort)
+    files = "\n\n".join(f"--- {path} ---\n{text}" for path, text in snapshot["files"].items())
+    prompt = CHECK_PROMPT.format(limits=DEMO_LIMITS, dockerfile=body.dockerfilePath, port=body.containerPort,
+                                 health=body.healthCheckPath, revision=body.revision, checked=port["note"],
+                                 files="File list (first 400):\n" + "\n".join(snapshot["paths"]) + "\n\n" + files)
+    try:
+        reply = await run_in_threadpool(_invoke, [{"role": "user", "content": [{"text": prompt}]}], 900, 0.1)
+        result = _parse_check(reply)
+    except (LumiUnavailable, ValueError, TypeError, AttributeError):
+        if not port.get("fix"):
+            return error_response(503, "lumi_unavailable", "Lumi didn't return a usable check. Try again.")
+        result = {"good": [], "fix": []}
+    return merge_port(port, result)

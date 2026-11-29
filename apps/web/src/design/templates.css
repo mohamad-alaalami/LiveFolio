@@ -378,3 +378,6 @@ body:has(.public-portfolio > .tpl-bento) { background: #ecebe7; }
 .tpl-demo-toggle button { padding: 6px 12px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: .85rem; font-weight: 650; cursor: pointer; }
 .tpl-demo-toggle button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .tpl-demo-toggle video { width: 100%; max-height: 70vh; border-radius: 10px; background: #000; }
+
+/* "Visit site": where the project already runs. */
+.tpl-site-link { white-space: nowrap; }

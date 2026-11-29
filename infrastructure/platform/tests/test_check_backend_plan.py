@@ -370,11 +370,11 @@ class BoundaryCarveOutTests(unittest.TestCase):
     def test_the_carve_out_may_not_reach_other_preview_resources(self):
         plan = boundary_plan()
         edit_boundary(plan, "DenyPreviewTaggedResourcesExceptReadableLogs",
-                      NotResource=LOGS + ["arn:aws:logs:*:*:log-group:/livefolio/dev/preview-builds:*"])
-        self.assertTrue(any("other than the two log groups" in p for p in self.flags(plan)))
+                      NotResource=LOGS + ["arn:aws:logs:*:*:log-group:/livefolio/dev/deployment-worker:*"])
+        self.assertTrue(any("other than the readable log groups" in p for p in self.flags(plan)))
         plan = boundary_plan()
         edit_boundary(plan, "DenyPreviewTaggedResourcesExceptReadableLogs", NotResource=["*"])
-        self.assertTrue(any("other than the two log groups" in p for p in self.flags(plan)))
+        self.assertTrue(any("other than the readable log groups" in p for p in self.flags(plan)))
 
     def test_the_tag_condition_and_other_statements_must_stay(self):
         plan = boundary_plan()

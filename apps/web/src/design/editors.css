@@ -466,3 +466,29 @@
 .lf-resume-edit { display: grid; gap: 6px; }
 .lf-resume-months { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .lf-resume-months label { display: grid; gap: 2px; font-size: var(--lf-t-12); color: var(--lf-text-2); }
+
+.lf-demo-login { margin: 0; padding: 0; border: 0; display: grid; gap: 6px; }
+.lf-demo-login-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+/* Lumi's demo tips (live projects). */
+.lf-tips-open { justify-self: start; gap: 6px; }
+.lumi-tips { border: 1px solid var(--lf-line); border-radius: var(--lf-r-panel); padding: 0; width: min(620px, calc(100vw - 32px)); max-height: min(86vh, 860px); background: var(--lf-paper); color: var(--lf-text); }
+.lumi-tips::backdrop { background: rgb(20 10 30 / .45); }
+.lumi-tips > * { padding-inline: var(--lf-s-5); }
+.lumi-tips header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--lf-s-3); align-items: start; padding-top: var(--lf-s-5); }
+.lumi-tips h2 { margin: 0; font-size: var(--lf-t-21); font-weight: 750; }
+.lumi-tips header p { margin: 2px 0 0; color: var(--lf-text-2); font-size: var(--lf-t-14); }
+.lumi-tips h3 { margin: 0 0 6px; font-size: var(--lf-t-14); font-weight: 700; }
+.lumi-tips ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; color: var(--lf-text-2); font-size: var(--lf-t-14); }
+.lumi-tips-check { display: grid; gap: var(--lf-s-3); margin: var(--lf-s-4) var(--lf-s-5) 0; padding: var(--lf-s-4); border-radius: var(--lf-r-card); background: var(--lf-signal-soft); }
+.lumi-tips-check > .lf-btn { justify-self: start; }
+.lumi-tips-result { display: grid; gap: var(--lf-s-3); }
+.lumi-tips-fix li { display: grid; gap: 2px; }
+.lumi-tips-fix strong { color: var(--lf-text); }
+.lumi-tips-list { display: grid; gap: var(--lf-s-4); padding-block: var(--lf-s-4); }
+.lumi-tips footer { display: flex; align-items: center; justify-content: space-between; gap: var(--lf-s-3); padding-block: var(--lf-s-4); border-top: 1px solid var(--lf-line); position: sticky; bottom: 0; background: var(--lf-paper); }
+.lumi-tips-off { display: flex; align-items: center; gap: 8px; font-size: var(--lf-t-13); color: var(--lf-text-2); }
+
+.lf-start-explainer { display: grid; gap: 6px; flex-basis: 100%; }
+.lf-start-explainer > .lf-btn { justify-self: start; gap: 6px; }
+.lf-start-explainer-text { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--lf-signal-soft); color: var(--lf-text); font-size: var(--lf-t-14); }

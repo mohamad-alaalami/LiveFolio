@@ -15,6 +15,9 @@ export type PortfolioProject = {
   repositoryUrl?: string | null;
   screenshotUrl?: string | null;
   imageAlt?: string | null;
+  siteUrl?: string | null;
+  demoUsername?: string;
+  demoPassword?: string;
   videoUrl?: string | null;
   kind?: 'regular' | 'live';
   canLaunch?: boolean;

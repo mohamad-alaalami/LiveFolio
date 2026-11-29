@@ -231,6 +231,10 @@ test('a project page has the bar: back, identity, GitHub and its status', async 
 test('the start setting decides whether a project starts or waits for Launch', async () => {
   const manual = await projectPage(live, { activationMode: 'MANUAL', autoStartProjectIds: [] });
   assert.match(manual, />Launch live demo</);
+  assert.doesNotMatch(manual, /Demo login/);
+  const withLogin = await projectPage({ ...live, demoUsername: 'demo@example.com', demoPassword: 'try-it' },
+    { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.match(withLogin, /aria-label="Demo login"[\s\S]*demo@example.com[\s\S]*try-it/);
   assert.match(manual, /role="status">Ready to launch/);
   assert.doesNotMatch(manual, /progressbar/);
   const automatic = await projectPage(live, { activationMode: 'PREWARM_ALL', autoStartProjectIds: ['weather'] });
@@ -425,4 +429,16 @@ test('preview settings show how the mode and soft limit affect automatic starts'
   assert.equal(prewarmCount({ ...settings, activationMode: 'PREWARM_FIRST_N', prewarmProjectCount: 1 }), 1);
   assert.equal(prewarmCount({ ...settings, activationMode: 'MANUAL' }), 0);
   assert.equal(prewarmCount({ ...settings, activationMode: 'DISABLED' }), 0);
+});
+
+test('a project with a deployed site gets a Visit site link in every template', async () => {
+  const { PortfolioTemplate } = await vite.ssrLoadModule('/src/PortfolioTemplate.tsx');
+  const { templateChoices } = await vite.ssrLoadModule('/src/templates.ts');
+  for (const { id } of templateChoices) {
+    const markup = renderToStaticMarkup(createElement(PortfolioTemplate, { content: { template: id, name: 'Sam', projects: [
+      { id: 'a', name: 'Orbit', siteUrl: 'https://orbit.example.app' }, { id: 'b', name: 'Notes', siteUrl: 'javascript:alert(1)' },
+    ] } }));
+    assert.match(markup, /href="https:\/\/orbit.example.app\/?" target="_blank" rel="noopener noreferrer">Visit site/, id);
+    assert.doesNotMatch(markup, /javascript:/, id);
+  }
 });

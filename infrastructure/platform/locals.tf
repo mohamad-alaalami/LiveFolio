@@ -71,7 +71,7 @@ locals {
 
   # Preview log groups the admin monitoring pages may READ (and nothing else). Empty by default.
   # Both the boundary carve-out and the backend role's identity policy are built from this list.
-  preview_readable_log_groups = compact([var.preview_operations_log_group, var.preview_task_log_group])
+  preview_readable_log_groups = compact([var.preview_operations_log_group, var.preview_task_log_group, var.preview_build_log_group])
   preview_readable_log_arns = flatten([
     for group in local.preview_readable_log_groups : [
       "arn:aws:logs:*:*:log-group:${group}",

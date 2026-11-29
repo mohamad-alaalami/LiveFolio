@@ -117,3 +117,11 @@
   .launch-progress-bar > span { transition: none; }
   .launch-progress-bar > span::after, .project-bar-status::before, .demo-loading-dot, [data-state="current"] > .launch-step-mark { animation: none; }
 }
+
+/* Demo login beside Launch live demo. */
+.demo-login { display: grid; gap: 6px; margin: 4px 0 0; }
+.demo-login > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; }
+.demo-login dt { font-size: .8rem; opacity: .75; }
+.demo-login dd { display: flex; align-items: center; gap: 8px; margin: 0; min-width: 0; }
+.demo-login code { overflow-wrap: anywhere; font-size: .9rem; }
+.demo-login-copy { min-height: 30px; padding: 4px 10px; font-size: .8rem; }
