@@ -55,7 +55,7 @@ function markGreeted() {
   try { localStorage.setItem(GREETING_KEY, 'done'); } catch {}
 }
 
-export function LumiGreeting({ accessToken, onShowMe }: { accessToken?: string; onShowMe?: () => void }) {
+export function LumiGreeting({ accessToken, onShowMe, onImport }: { accessToken?: string; onShowMe?: () => void; onImport?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [show, setShow] = useState(false);
 
@@ -88,6 +88,21 @@ export function LumiGreeting({ accessToken, onShowMe }: { accessToken?: string; 
     })();
   }
 
+  // Opens the Profile section and its resume file picker (still inside the click, so the
+  // browser allows the picker to open).
+  function importResume() {
+    markGreeted();
+    setShow(false);
+    dialog.current?.close();
+    onImport?.();
+    let tries = 0;
+    (function openPicker() {
+      const input = document.getElementById('resume-import-input') as HTMLInputElement | null;
+      if (!input) { if (++tries < 30) requestAnimationFrame(openPicker); return; }
+      input.click();
+    })();
+  }
+
   return <dialog ref={dialog} className="lumi-greeting" aria-label="Meet Lumi">
     {show && <div>
       <div className="lumi-greeting-avatar"><LumiAvatar size={64} /></div>
@@ -95,6 +110,7 @@ export function LumiGreeting({ accessToken, onShowMe }: { accessToken?: string; 
       <p>I help you write your portfolio. Click into any field and I'll offer suggestions. I can write a description from your project's README, polish your bio, or propose headlines. You decide what stays.</p>
       <footer>
         <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={dismiss}>Later</button>
+        {onImport && <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={importResume}>Import my resume</button>}
         <button type="button" className="lf-btn lf-btn--primary lf-btn--sm" onClick={showMe}>Show me</button>
       </footer>
     </div>}

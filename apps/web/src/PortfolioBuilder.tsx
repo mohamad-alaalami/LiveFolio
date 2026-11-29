@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RecordEditor, recordLabels, useRecords, type RecordSection, type Entry, type Records } from './RecordSections';
 import { ProjectsEditor, DraftProjectMedia, useProjectImages, useProjects, type Project } from './ProjectsEditor';
@@ -55,6 +55,13 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   // Before paint, so the fallback bar never flashes when the app header has a slot.
   useLayoutEffect(() => setHeaderSlot(document.getElementById(studioHeaderSlotId)), []);
   const { records, error: recordsError, retry, save } = useRecords(accessToken);
+  // Record editors keep their own rows, so after a resume import they are rebuilt from the
+  // freshly loaded records (otherwise a later edit would save the old rows over the import).
+  const [recordsEpoch, setRecordsEpoch] = useState(0);
+  const awaitingImport = useRef(false);
+  useEffect(() => {
+    if (awaitingImport.current && records) { awaitingImport.current = false; setRecordsEpoch(value => value + 1); }
+  }, [records]);
   const recordSection = section === 'Education' || section === 'Experience' || section === 'Skills'
     ? recordLabels[section] : null;
   const { projects, error: projectsError, change, changeVideo, patchProject, retry: retryProjects } = useProjects(accessToken);
@@ -215,7 +222,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
 
   return (
     <div className="lf-studio" data-view={view} data-section={section} data-editor={editorHidden ? 'hidden' : undefined}>
-      <LumiGreeting accessToken={accessToken} onShowMe={() => navigate('About')} />
+      <LumiGreeting accessToken={accessToken} onShowMe={() => navigate('About')} onImport={() => navigate('Profile')} />
       {headerSlot ? createPortal(studioChrome, headerSlot) : <header className="lf-studio-bar">{studioChrome}</header>}
 
       <div className="lf-view-switch lf-segmented" role="group" aria-label="Studio view">
@@ -250,7 +257,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
           {section !== 'Template' && <StudioGuide guide={guide} ready={personal.status === 'ready' && Boolean(records && projects)} onNavigate={navigate} />}
           <div className="lf-inspector-body" key={section}>
             {personalSection ? (
-              <PersonalSection section={personalSection} personal={personal} autosave={autosave} portrait={portrait} accessToken={accessToken} />
+              <PersonalSection section={personalSection} personal={personal} autosave={autosave} portrait={portrait} accessToken={accessToken}
+                onResumeImported={() => { awaitingImport.current = true; personal.reload(); retry(); retryProjects(); }} />
             ) : recordSection ? (
               records ? null : recordsError
                 ? <ErrorState message={recordsError} onRetry={retry} />
@@ -267,7 +275,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
               onPreview={setProjectEdit} />
           </div>}
           {records && Object.values(recordLabels).map((key) => (
-            <div key={key} className="lf-inspector-body lf-inspector-persistent" hidden={recordSection !== key}>
+            <div key={`${key}-${recordsEpoch}`} className="lf-inspector-body lf-inspector-persistent" hidden={recordSection !== key}>
               <RecordEditor section={key} saved={records[key]} save={saveRecords} onPreview={previewRecords} accessToken={accessToken} />
             </div>
           ))}

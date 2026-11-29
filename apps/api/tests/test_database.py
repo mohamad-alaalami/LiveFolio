@@ -657,6 +657,36 @@ def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_pat
         heads = client.post("/api/portfolio/lumi/suggest", headers=owner, json={"action": "headlines", "field": "title"})
         assert heads.status_code == 200 and len(heads.json()["options"]) == 3
 
+        # Resume import: read finds content and plans; apply fills only empty fields and
+        # adds only entries the portfolio does not have. The owner's own bio stays.
+        import resume_import
+        resume = {
+            "name": "Joe Haidar", "title": "Full-stack developer", "about": "From the resume.",
+            "email": "joe@example.com", "github": "https://github.com/joe", "linkedin": "",
+            "experience": [{"name": "Developer", "organization": "Cedar Labs", "start": "2024-01", "end": None, "description": "Built things."}],
+            "education": [], "skills": ["React", "Docker"],
+            "projects": [{"name": "Example", "description": "Duplicate of an existing project.", "repositoryUrl": ""},
+                         {"name": "Taskline", "description": "A task board.", "repositoryUrl": "https://github.com/joe/taskline"}],
+        }
+        monkeypatch.setattr(resume_import, "_bedrock", lambda: FakeBedrock("Here you go: " + _json.dumps(resume)))
+        client.patch("/api/portfolio/draft/personal", headers=owner, json={"about": "My own words.", "template": "index"})
+        pdf = owner | {"Content-Type": "application/pdf"}
+        assert client.post("/api/portfolio/resume/read", headers=pdf, content=b"not a pdf").status_code == 415
+        read = client.post("/api/portfolio/resume/read", headers=pdf, content=b"%PDF-1.7 fake resume")
+        assert read.status_code == 200
+        body = read.json()
+        assert "about" not in body["plan"]["fill"] and {"name", "title", "email", "github"} <= set(body["plan"]["fill"])
+        assert [p["name"] for p in body["plan"]["add"]["projects"]] == ["Taskline"]
+        applied = client.post("/api/portfolio/resume/apply", headers=owner, json=body["found"]).json()
+        assert applied["added"] == {"experience": 1, "education": 0, "skills": 2, "projects": 1}
+        personal = client.get("/api/portfolio/draft/personal", headers=owner).json()
+        assert personal["about"] == "My own words." and personal["name"] == "Joe Haidar"
+        records = client.get("/api/portfolio/records", headers=owner).json()
+        assert [s["name"] for s in records["skills"]] == ["React", "Docker"]
+        # Applying again changes nothing: everything is already there.
+        again = client.post("/api/portfolio/resume/apply", headers=owner, json=body["found"]).json()
+        assert again["filled"] == [] and set(again["added"].values()) == {0}
+
 
 def test_personal_draft_autosave_does_not_modify_published_snapshot(database, monkeypatch):
     from fastapi.testclient import TestClient

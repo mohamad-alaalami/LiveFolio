@@ -6,6 +6,7 @@ import type { useDraftAutosave } from '../useDraftAutosave';
 import { Icon, type IconName } from '../ui/Icon';
 import { SyncStatus } from '../ui/SyncStatus';
 import { LumiHelper, type LumiField } from '../Lumi';
+import { ResumeImport } from '../ResumeImport';
 
 type Field = { key: string; label: string; limit: number; multiline?: boolean; type?: string; prefix?: string };
 
@@ -22,18 +23,20 @@ const placeholders: Record<string, string> = {
   linkedin: 'username',
 };
 
-export function PersonalSection({ section, personal, autosave, portrait, accessToken }: {
+export function PersonalSection({ section, personal, autosave, portrait, accessToken, onResumeImported }: {
   section: 'Profile' | 'About' | 'Links';
   personal: ReturnType<typeof usePersonalDraft>;
   autosave: ReturnType<typeof useDraftAutosave>;
   portrait: ReturnType<typeof useImageAsset>;
   accessToken?: string;
+  onResumeImported?: () => void;
 }) {
   const fields: Field[] = personalFields[section];
 
   return (
     <div className="lf-personal" data-section={section.toLowerCase()}>
       {section === 'Links' && <p className="lf-hint">Every link is optional. Add only the places you want visitors to open.</p>}
+      {section === 'Profile' && accessToken && <ResumeImport accessToken={accessToken} onImported={() => onResumeImported?.()} />}
       {section === 'Profile' && <div className="lf-personal-portrait">
         <ImageUpload label="Upload portrait" asset={portrait} shape="circle" />
       </div>}
