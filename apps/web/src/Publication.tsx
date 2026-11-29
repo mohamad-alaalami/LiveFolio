@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { progressText } from './publishedData.js';
+import { AiVideoPublishOffer } from './AiDemoVideo';
 
 const publicationPath = '/api/portfolio/publication';
 
@@ -32,6 +33,9 @@ export function PublicationControls({ token, pending, blocked }: { token: string
   const [attempt, setAttempt] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const publishing = Boolean(state?.publishing);
+  // Lumi's video offer appears only when a publish finishes while the editor is open.
+  const sawPublishing = useRef(false);
+  const [justPublished, setJustPublished] = useState('');
 
   function openDetails() { if (dialog.current && !dialog.current.open) dialog.current.showModal(); }
 
@@ -48,8 +52,11 @@ export function PublicationControls({ token, pending, blocked }: { token: string
         const next: Status = await response.json();
         if (controller.signal.aborted) return;
         setState(next);
-        if (next.publishing) setAttempt(value => value + 1); // check again in 2 seconds
-        else if (next.job?.state === 'SUCCEEDED') setNotice(current => current || 'Published.');
+        if (next.publishing) { sawPublishing.current = true; setAttempt(value => value + 1); } // check again in 2 seconds
+        else if (next.job?.state === 'SUCCEEDED') {
+          setNotice(current => current || 'Published.');
+          if (sawPublishing.current) { sawPublishing.current = false; setJustPublished(next.job.id); }
+        }
       }).catch(() => {
         if (!controller.signal.aborted) setError('Could not check publication status.');
       });
@@ -121,6 +128,8 @@ export function PublicationControls({ token, pending, blocked }: { token: string
       setAttempt(value => value + 1);
     }}>Retry publication status</button> : <p role="status">Checking publication…</p>}
     {error && <p role="alert">{error}</p>}
+    {state?.job?.state === 'SUCCEEDED' && !publishing && justPublished === state.job.id
+      && <AiVideoPublishOffer token={token} publicationId={state.job.id} />}
     <dialog ref={dialog} className="lf-publication-dialog" aria-label="Portfolio publication details">
       <div className="lf-publication-card">
         <header className="lf-publication-card-head"><div>

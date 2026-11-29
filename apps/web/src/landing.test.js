@@ -22,6 +22,52 @@ after(() => vite.close());
 const { App } = await vite.ssrLoadModule('/src/Landing.tsx');
 const markup = renderToStaticMarkup(createElement(App));
 
+test('AI video plan offers labelled edits and enforces the filming limit', async () => {
+  const { VideoPlanEditor } = await vite.ssrLoadModule('/src/AiDemoVideo.tsx');
+  const plan = { language: 'en-US', steps: [{ action: 'type', target: { role: 'textbox', name: 'Title' }, value: 'Demo task', narration: 'Add a task.' }] };
+  const html = renderToStaticMarkup(createElement(VideoPlanEditor, { plan, change() {}, film() {}, remaining: 0 }));
+  assert.match(html, /Narration for step 1/);
+  assert.match(html, /Text to type for step 1/);
+  assert.match(html, /Move step 1 up/);
+  assert.match(html, /Delete step 1/);
+  assert.match(html, /disabled=""[^>]*>Film it \(0 of 3 left today\)/);
+  assert.match(html, /Estimated length/);
+});
+
+test('AI video result explains skipped steps and supports review before accepting', async () => {
+  const { VideoResult } = await vite.ssrLoadModule('/src/AiDemoVideo.tsx');
+  const html = renderToStaticMarkup(createElement(VideoResult, {
+    job: { state: 'READY', result: { videoUrl: 'https://example.test/draft.mp4', skipped: [{ index: 2, reason: "Couldn't find Add task." }] } },
+    accept() {}, discard() {}, edit() {},
+  }));
+  assert.match(html, /controls=""/);
+  assert.match(html, /Skipped steps/);
+  assert.match(html, /Step 3:/);
+  assert.match(html, /Use as demo video/);
+  assert.match(html, /Film again/);
+  assert.match(html, /Discard/);
+});
+
+test('AI video failure never offers acceptance without a video', async () => {
+  const { VideoResult } = await vite.ssrLoadModule('/src/AiDemoVideo.tsx');
+  const html = renderToStaticMarkup(createElement(VideoResult, {
+    job: { state: 'FAILED', error: 'More than half the steps failed.' }, accept() {}, discard() {}, edit() {},
+  }));
+  assert.match(html, /No video made/);
+  assert.match(html, /Edit the plan/);
+  assert.doesNotMatch(html, /Use as demo video|<video/);
+});
+
+test('AI video progress ticks finished stages and names the current one', async () => {
+  const { VideoProgress } = await vite.ssrLoadModule('/src/AiDemoVideo.tsx');
+  const html = renderToStaticMarkup(createElement(VideoProgress, {
+    job: { kind: 'film', state: 'RUNNING', progress: { label: 'Filming step 2 of 5', step: 2, total: 5 } },
+  }));
+  assert.match(html, /role="status" aria-live="polite"/);
+  assert.match(html, /data-state="done">Starting the demo<\/li><li data-state="done">Recording the voice<\/li>/);
+  assert.match(html, /data-state="current" aria-current="step">Filming step 2 of 5<\/li><li data-state="todo">Putting it together/);
+});
+
 test('public landing renders without an account or API response', () => {
   assert.match(markup, /Build a portfolio that brings your work to life/);
 });

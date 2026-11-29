@@ -24,6 +24,9 @@ from .models import (
 app = FastAPI(title="LiveFolio Preview Service", version="0.1.0")
 service = create_service()
 
+from .demo_videos import router as demo_video_router
+app.include_router(demo_video_router)
+
 
 @app.exception_handler(RequestValidationError)
 async def invalid_request(_request, _error):

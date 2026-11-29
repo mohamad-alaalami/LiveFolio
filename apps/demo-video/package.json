@@ -1,0 +1,1 @@
+{"name":"livefolio-demo-video","private":true,"type":"module","scripts":{"test":"node --test *.test.mjs"},"dependencies":{"playwright-core":"1.65.1"}}

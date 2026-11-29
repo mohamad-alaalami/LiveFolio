@@ -1,5 +1,15 @@
 # Platform environment manifest (P07)
 
+AI demo videos: `DEMO_VIDEO_PORTFOLIO_URL` is a public URL pattern containing
+`{subdomain}`, used on outro cards. Empty defaults to
+`https://{subdomain}.livefolio.site/`. Platform Terraform supplies the configured
+portfolio domain or distribution address. Preview-stack-only variables
+`DEMO_VIDEO_BUCKET`, `DEMO_VIDEO_PLAN_ARN`, `DEMO_VIDEO_FILM_ARN` and
+`DEMO_VIDEO_API_URL` are wired by Terraform. Optional `DEMO_VIDEO_PLAN_MODEL` picks the
+planning model (default `amazon.nova-pro-v1:0`; the worker role may also use Nova Lite). The backend continues to use
+`PREVIEW_API_BASE_URL` and `PREVIEW_API_REGION`; it gains no S3, Polly or Step
+Functions permissions. Its route allowlist must include `/v1/demo-videos/*`.
+
 > **Integration update, 2026-11-15:** the preview API is now deployed at
 > `https://yjnjp1r95b.execute-api.us-east-1.amazonaws.com/dev` (us-east-1,
 > AWS_IAM/SigV4). See [the platform/preview handoff](integration/platform-preview-handoff-2026-11-15.md)

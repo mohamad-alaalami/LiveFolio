@@ -3,6 +3,7 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
+COPY demo_video.py ./
 RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY main.py project_variables.py project_builds.py public_previews.py publication.py admin.py monitoring.py personal_draft.py image_assets.py media_storage.py project_editor.py project_video.py record_sections.py portfolio_entry.py api_errors.py authorization.py portfolio_storage.py owner_dashboard.py alembic.ini ./
 COPY migrations/ ./migrations/

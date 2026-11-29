@@ -109,6 +109,97 @@ def create_deployment(db, project, commit_sha=None, image_ref=None):
     ).fetchone()[0]
 
 
+def test_demo_video_daily_counts_and_cascade(db):
+    from demo_video import counts
+    owner = create_user(db, "video-quota-owner")
+    portfolio = create_portfolio(db, owner, "video-quota")
+    project = create_project(db, portfolio)
+    other = create_project(db, portfolio)
+    def job(pid, state, produced=False, kind="film", yesterday=False):
+        db.execute("""INSERT INTO demo_video_jobs(id,portfolio_id,project_id,kind,state,language,produced,fingerprint,created_at)
+            VALUES (%s,%s,%s,%s,%s,'en-US',%s,'test',now() - %s::interval)""",
+            (uuid4(), portfolio, pid, kind, state, produced, "1 day" if yesterday else "0 days"))
+    job(project, "ACCEPTED", True)
+    job(project, "DISCARDED", True)
+    job(project, "FAILED")
+    job(project, "RUNNING")
+    job(project, "READY", True, yesterday=True)
+    job(project, "READY", kind="plan")
+    job(other, "READY", True)
+    assert counts(db, portfolio, project) == {"projectRemaining": 0, "accountRemaining": 6, "runsRemaining": 2, "plansRemaining": 9}
+    db.execute("DELETE FROM projects WHERE id=%s", (project,))
+    assert db.execute("SELECT count(*) FROM demo_video_jobs WHERE project_id=%s", (project,)).fetchone()[0] == 0
+
+
+def test_demo_video_owner_flow_idempotency_and_acceptance(database, monkeypatch):
+    from fastapi.testclient import TestClient
+    from authorization import Identity
+    from main import create_app
+    import demo_video as video
+    import lumi
+    from io import BytesIO
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    monkeypatch.setattr(lumi, "_github_readme", lambda *_: "A task board")
+    monkeypatch.setattr(lumi, "_github_token_for", lambda *_: None)
+    monkeypatch.setattr(video, "eligibility", lambda *_: ("deploy", ("video-flow", {"name": "Owner"})))
+    plan = {"language": "en-US", "steps": [{"action": "scroll", "narration": "Explore the board."}]}
+    remote_jobs, starts, stored = {}, [], []
+    def remote(method, path, payload=None):
+        if path.endswith('/configuration'): return {"languages": [{"code": "en-US", "name": "English"}]}
+        if method == "POST":
+            starts.append(payload)
+            kind = "plan" if path.endswith('/plans') else "film"
+            remote_id = kind + '-' + uuid4().hex
+            remote_jobs[remote_id] = {"kind": kind, "state": "READY", **({"plan": plan} if kind == "plan" else
+                {"result": {"videoUrl": "https://draft.s3.us-east-1.amazonaws.com/video.mp4", "skipped": []}})}
+            return {"jobId": remote_id}
+        if method == "DELETE": return None
+        return remote_jobs[path.rsplit('/', 1)[1]]
+    monkeypatch.setattr(video, "preview_request", remote)
+    monkeypatch.setattr(video, "store_video", lambda key, stream, content: stored.append((key, stream.read(), content)))
+    class Download(BytesIO):
+        status = 200
+    class Opener:
+        def open(self, *args, **kwargs): return Download(b'\0\0\0\x18ftypisom' + b'\0'*24)
+    monkeypatch.setattr(video, "build_opener", lambda *_: Opener())
+    class Verifier:
+        def verify(self, token): return Identity("https://issuer.example.test/pool", token, False)
+    with TestClient(create_app(Verifier())) as client:
+        headers = {"Authorization": "Bearer video-flow-owner"}
+        client.post('/api/portfolio', headers=headers, json={"subdomain": "video-flow"})
+        with psycopg.connect(dsn) as db:
+            portfolio = db.execute("SELECT id FROM portfolios WHERE subdomain='video-flow'").fetchone()[0]
+            pid = create_project(db, portfolio)
+        base = f'/api/projects/{pid}/ai-video'
+        assert client.get(base+'/limits').status_code == 401
+        draft = {"requestId": str(uuid4()), "language": "en-US"}
+        response = client.post(base+'/plan', headers=headers, json=draft)
+        assert response.status_code == 200, response.text
+        plan_id = response.json()['jobId']
+        assert client.post(base+'/plan', headers=headers, json=draft).json()['jobId'] == plan_id
+        assert len(starts) == 1
+        assert client.get(base+'/'+plan_id, headers=headers).json()['plan'] == plan
+        filmed = client.post(base+'/film', headers=headers, json={"requestId": str(uuid4()), "language": "en-US", "planJobId": plan_id, "plan": plan})
+        assert filmed.status_code == 200, filmed.text
+        film_id = filmed.json()['jobId']
+        assert client.get(base+'/'+film_id, headers={"Authorization": "Bearer stranger"}).status_code == 404
+        accepted = client.post(base+'/'+film_id+'/accept', headers=headers, json={"replace": False})
+        assert accepted.status_code == 200, accepted.text
+        assert stored[0][0] == f'project-videos/{portfolio}/{pid}/{film_id}.mp4'
+        assert client.post(base+'/'+film_id+'/accept', headers=headers, json={}).status_code == 200
+        assert len(stored) == 1
+        with psycopg.connect(dsn) as db:
+            assert db.execute("SELECT produced,state FROM demo_video_jobs WHERE id=%s", (film_id,)).fetchone() == (True, 'ACCEPTED')
+        # The flag marks the current video as Lumi's; removing the video clears it.
+        def listed():
+            return next(p for p in client.get('/api/portfolio/projects', headers=headers).json() if p["id"] == str(pid))
+        assert listed()["aiVideoJobId"] == film_id and listed()["hasVideo"]
+        assert client.delete(f'/api/portfolio/projects/{pid}/video', headers=headers).status_code == 204
+        assert "aiVideoJobId" not in listed() and not listed()["hasVideo"]
+
+
 def test_unique_identity_owner_and_subdomain(db):
     owner = create_user(db, "owner")
     other = create_user(db, "other")

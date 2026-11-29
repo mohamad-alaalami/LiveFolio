@@ -229,6 +229,10 @@ variable "preview_api_routes" {
   type        = list(string)
   default = [
     "DELETE/v1/portfolios/*/visitor-sessions/*",
+    "GET/v1/demo-videos/*",
+    "POST/v1/demo-videos/plans",
+    "POST/v1/demo-videos/films",
+    "DELETE/v1/demo-videos/*",
     "GET/v1/deployments/*",
     "GET/v1/previews/*",
     "GET/v1/project-domains/*",

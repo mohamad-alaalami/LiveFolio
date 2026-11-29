@@ -402,7 +402,9 @@ class SourceTests(unittest.TestCase):
         block = text[text.index('variable "preview_api_routes"'):]
         block = block[: block.index("\n}\n")]
         routes = [line.strip().strip(",").strip('"') for line in block.splitlines() if line.strip().startswith('"') and "/" in line]
-        self.assertEqual(len(routes), 15)
+        self.assertEqual(len(routes), 19)
+        self.assertIn("POST/v1/demo-videos/films", routes)
+        self.assertIn("POST/v1/demo-videos/plans", routes)
         for route in routes:
             method, _, path = route.partition("/")
             self.assertIn(method, {"GET", "POST", "PUT", "DELETE"}, route)

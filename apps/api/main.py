@@ -19,6 +19,7 @@ from lumi import router as lumi_router
 from resume_import import router as resume_import_router
 from chatbot import owner_router as chatbot_owner_router, public_router as chatbot_public_router
 from project_editor import router as project_editor_router
+from demo_video import router as demo_video_router
 from project_builds import router as project_builds_router
 from project_variables import router as project_variables_router
 from project_secrets import router as project_secrets_router
@@ -64,6 +65,7 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     app.include_router(chatbot_public_router)
     app.include_router(record_sections_router)
     app.include_router(project_editor_router)
+    app.include_router(demo_video_router)
     app.include_router(project_builds_router)
     app.include_router(project_variables_router)
     app.include_router(project_secrets_router)

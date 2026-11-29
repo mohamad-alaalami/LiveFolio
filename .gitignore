@@ -25,3 +25,4 @@ apps/web/landing-demos/out/
 
 # Local Lambda build output
 apps/preview/.build/
+apps/demo-video/out/

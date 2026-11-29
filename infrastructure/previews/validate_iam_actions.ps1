@@ -2,7 +2,7 @@ param([string]$Profile = 'livefolio-infra')
 $ErrorActionPreference = 'Stop'
 # Action-name validation only. This does not simulate effective IAM permissions.
 $taskText = (Get-ChildItem $PSScriptRoot -Filter *.tf | Get-Content -Raw) -join "`n"
-$taskActions = [regex]::Matches($taskText, '"((?:cloudfront|elasticloadbalancing|dynamodb|ecs|iam|sqs|ssm|secretsmanager|codebuild|ecr|logs|cloudwatch|lambda|execute-api|sts):[A-Z][A-Za-z]+)"') |
+$taskActions = [regex]::Matches($taskText, '"((?:cloudfront|elasticloadbalancing|dynamodb|ecs|iam|sqs|ssm|secretsmanager|codebuild|ecr|logs|cloudwatch|lambda|execute-api|sts|states|events|s3|polly|bedrock):[A-Z][A-Za-z]+)"') |
     ForEach-Object { $_.Groups[1].Value } |
     Where-Object { $_ -notin @('iam:PassedToService', 'iam:PermissionsBoundary') } | Sort-Object -Unique
 $taskPolicy = @{ Version='2012-10-17'; Statement=@(@{Effect='Allow';Action=@($taskActions);Resource='*'}) } | ConvertTo-Json -Depth 5 -Compress

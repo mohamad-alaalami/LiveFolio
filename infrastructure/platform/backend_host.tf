@@ -44,6 +44,7 @@ locals {
       MONITORING_PLATFORM_LOG_GROUP = aws_cloudwatch_log_group.backend.name
       PORTFOLIO_MEDIA_BUCKET        = aws_s3_bucket.media.bucket
       PROJECT_VIDEO_BUCKET          = aws_s3_bucket.media.bucket
+      DEMO_VIDEO_PORTFOLIO_URL      = var.portfolio_domain != "" ? "https://{subdomain}.${var.portfolio_domain}/" : "https://${aws_cloudfront_distribution.portfolios.domain_name}/{subdomain}"
       PUBLISHED_BUCKET              = aws_s3_bucket.published.bucket
       PUBLISHED_DISTRIBUTION_ID     = aws_cloudfront_distribution.portfolios.id
       PUBLISH_WORKER_ENABLED        = "true"

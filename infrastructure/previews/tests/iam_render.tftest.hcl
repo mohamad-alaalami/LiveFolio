@@ -165,6 +165,18 @@ run "render_iam" {
     condition     = length(data.aws_iam_policy_document.domain_lifecycle.statement) > 0
     error_message = "IAM policy rendering must produce concrete statements."
   }
+  assert {
+    condition     = aws_ecs_task_definition.demo_video.task_role_arn == null || aws_ecs_task_definition.demo_video.task_role_arn == ""
+    error_message = "The recorder must use per-job signed URLs, never ambient AWS credentials."
+  }
+  assert {
+    condition     = aws_sfn_state_machine.demo_video["film"].type == "STANDARD" && aws_cloudwatch_log_group.demo_video.retention_in_days == 14
+    error_message = "Video runs need Standard orchestration and short log retention."
+  }
+  assert {
+    condition     = aws_s3_bucket_public_access_block.demo_video.block_public_policy && aws_s3_bucket_public_access_block.demo_video.restrict_public_buckets
+    error_message = "Unaccepted videos must stay private."
+  }
 }
 
 run "reject_unconfirmed_inventory" {

@@ -20,6 +20,7 @@ dev-preview:
 
 test:
 	npm test
+	node --test apps/demo-video/*.test.mjs
 	cd apps/api && ../../$(API_PYTHON) -m pytest
 	PYTHONPATH=apps/preview $(API_PYTHON) -m pytest apps/preview/tests
 	$(API_PYTHON) -m unittest discover -s infrastructure/platform/tests -q

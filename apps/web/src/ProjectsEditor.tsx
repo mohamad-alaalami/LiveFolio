@@ -1,4 +1,5 @@
 import { ProjectEnvironment } from './ProjectEnvironment';
+import { AiDemoVideo } from './AiDemoVideo';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from './ui/Icon';
 import { portraitError } from './personalFields.js';
@@ -14,6 +15,7 @@ export type Project = {
   repositoryUrl?: string | null;
   screenshotUrl?: string | null;
   hasVideo?: boolean;
+  aiVideoJobId?: string;
   hasImage?: boolean;
   imageAlt?: string;
   siteUrl?: string | null;
@@ -38,6 +40,11 @@ export function useProjects(accessToken?: string) {
   const [projects, setProjects] = useState<Project[]>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const refresh = () => setAttempt(value => value + 1);
+    window.addEventListener('livefolio-video-added', refresh);
+    return () => window.removeEventListener('livefolio-video-added', refresh);
+  }, []);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -48,7 +55,11 @@ export function useProjects(accessToken?: string) {
       cache: 'no-store',
     }).then(async response => {
       if (!response.ok) throw new Error();
-      setProjects(await response.json());
+      const saved: Project[] = await response.json();
+      setProjects(previous => saved.map(project => {
+        const before = previous?.find(item => item.id === project.id);
+        return { ...project, videoVersion: (before?.videoVersion ?? 0) + (before && before.aiVideoJobId !== project.aiVideoJobId ? 1 : 0) };
+      }));
     }).catch(() => {
       if (!controller.signal.aborted) setError(true);
     });
@@ -568,6 +579,7 @@ function ProjectCard({ project, busy, onEdit, onVideo, image, imageUrl, githubSt
           onClick={() => onVideo()}>Remove video</button>}
       </span>
       <small className="lf-hint">{live ? 'Shown on the project’s page when the live demo can’t run. ' : ''}MP4 or WebM. Up to 500 MB.</small>
+      {live && <AiDemoVideo project={project} accessToken={accessToken} onAccepted={() => {}} />}
     </div>
     {live && <div className="lf-project-live">
       <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={onEdit}>

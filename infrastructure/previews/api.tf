@@ -5,6 +5,8 @@ variable "control_api_package_path" {
 
 locals {
   control_routes = toset([
+    "GET /v1/demo-videos/configuration", "POST /v1/demo-videos/plans", "POST /v1/demo-videos/films",
+    "GET /v1/demo-videos/{jobId}", "DELETE /v1/demo-videos/{jobId}", "GET /v1/demo-videos/{jobId}/heartbeat",
     "PUT /v1/projects/{projectId}/secrets",
     "POST /v1/projects/{projectId}/redeploy",
     "POST /v1/projects/{projectId}/secrets/retention",
@@ -56,6 +58,9 @@ resource "aws_lambda_function" "control_api" {
   memory_size      = 512
   environment {
     variables = {
+      DEMO_VIDEO_BUCKET                   = aws_s3_bucket.demo_video.id
+      DEMO_VIDEO_PLAN_ARN                 = aws_sfn_state_machine.demo_video["plan"].arn
+      DEMO_VIDEO_FILM_ARN                 = aws_sfn_state_machine.demo_video["film"].arn
       LIVEFOLIO_PREVIEW_BACKEND           = "aws"
       LIVEFOLIO_PREVIEW_TABLE             = aws_dynamodb_table.preview_state.name
       LIVEFOLIO_DEPLOYMENT_QUEUE_URL      = aws_sqs_queue.deployment.id

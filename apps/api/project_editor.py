@@ -200,7 +200,7 @@ async def upload_project_video(project_id: UUID, identity: Owner, db: Database, 
     result = await run_in_threadpool(
         db.execute,
         """
-        UPDATE projects SET details = jsonb_set(details, '{videoKey}', %s)
+        UPDATE projects SET details = jsonb_set(details - 'aiVideoJobId', '{videoKey}', %s)
         WHERE id = %s AND portfolio_id = %s AND NOT retired
         """,
         (Jsonb(key), project_id, portfolio_id),
@@ -223,7 +223,7 @@ def get_project_video(project_id: UUID, identity: Owner, db: Database, response:
 @router.delete("/{project_id}/video", status_code=204, response_class=Response)
 def remove_project_video(project_id: UUID, identity: Owner, db: Database, response: Response):
     result = db.execute(
-        "UPDATE projects SET details = details - 'videoKey' WHERE id = %s AND portfolio_id = %s AND NOT retired",
+        "UPDATE projects SET details = details - 'videoKey' - 'aiVideoJobId' WHERE id = %s AND portfolio_id = %s AND NOT retired",
         (project_id, owner_portfolio(db, identity)),
     )
     if not result.rowcount:

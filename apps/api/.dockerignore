@@ -2,6 +2,7 @@
 !Dockerfile
 !requirements.txt
 !main.py
+!demo_video.py
 !alembic.ini
 !migrations/
 !migrations/versions/

@@ -5,6 +5,198 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/v1/demo-videos/configuration": {
+      "get": {
+        "summary": "Configuration",
+        "operationId": "configuration_v1_demo_videos_configuration_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/demo-videos/plans": {
+      "post": {
+        "summary": "Plan",
+        "operationId": "plan_v1_demo_videos_plans_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/demo-videos/films": {
+      "post": {
+        "summary": "Film",
+        "operationId": "film_v1_demo_videos_films_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/demo-videos/{job_id}": {
+      "get": {
+        "summary": "Status",
+        "operationId": "status_v1_demo_videos__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Discard",
+        "operationId": "discard_v1_demo_videos__job_id__delete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/demo-videos/{job_id}/heartbeat": {
+      "get": {
+        "summary": "Heartbeat",
+        "operationId": "heartbeat_v1_demo_videos__job_id__heartbeat_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{project_id}/secrets": {
       "put": {
         "summary": "Save Project Secrets",
@@ -1024,6 +1216,114 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "JobRequest": {
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Requestid"
+          },
+          "portfolioId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Portfolioid"
+          },
+          "projectId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Projectid"
+          },
+          "deploymentJobId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "title": "Deploymentjobid"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "default": "en-US"
+          },
+          "readme": {
+            "type": "string",
+            "maxLength": 6000,
+            "title": "Readme",
+            "default": ""
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Description",
+            "default": ""
+          },
+          "projectName": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Projectname",
+            "default": ""
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Plan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intro": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Intro"
+          },
+          "outro": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Outro"
+          },
+          "login": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 2,
+            "title": "Login"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "requestId",
+          "portfolioId",
+          "projectId",
+          "deploymentJobId"
+        ],
+        "title": "JobRequest"
+      },
+      "Plan": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Steps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language",
+          "steps"
+        ],
+        "title": "Plan"
+      },
       "PortfolioRuntimeStatus": {
         "properties": {
           "portfolioId": {
@@ -1527,6 +1827,98 @@
           "values"
         ],
         "title": "SecretUpdate"
+      },
+      "Step": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "click",
+              "type",
+              "login",
+              "scroll",
+              "goto"
+            ],
+            "title": "Action"
+          },
+          "narration": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Narration"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "narration"
+        ],
+        "title": "Step"
+      },
+      "Target": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "button",
+              "link",
+              "textbox",
+              "checkbox",
+              "radio",
+              "combobox",
+              "tab"
+            ],
+            "title": "Role"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "name"
+        ],
+        "title": "Target"
       },
       "ValidationError": {
         "properties": {
