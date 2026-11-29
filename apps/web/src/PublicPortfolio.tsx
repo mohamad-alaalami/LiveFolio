@@ -5,6 +5,7 @@ import { usePublicPreview } from './PublicProjectPreview';
 import { projectForSlug, projectSlugs } from './projectRoutes';
 import { publicProjectUrl } from './Publication';
 import { portfolioDataUrl } from './publishedData.js';
+import { ChatWidget } from './Chat';
 
 const labelPattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -142,11 +143,12 @@ export function PublishedPortfolioContent({ content, label, project = null, refr
     const current = projectForSlug(content.projects, slug);
     const others = (content.projects ?? []).filter(item => item.id !== current?.id && slugs.has(item.id))
       .map(item => link(item.id, slugs.get(item.id)!, item.name?.trim() || 'Project'));
-    return <PublicProjectPage key={slug} project={current} content={content} label={label}
+    return <><PublicProjectPage key={slug} project={current} content={content} label={label}
       configuration={configuration} configurationError={configurationError}
       onRetrySettings={() => refresh(value => value + 1)} preview={preview}
       back={link('portfolio', null, 'Back to portfolio')}
-      others={[...others, { ...link('portfolio', null, 'Full portfolio'), key: 'full-portfolio' }]} />;
+      others={[...others, { ...link('portfolio', null, 'Full portfolio'), key: 'full-portfolio' }]} />
+      <ChatWidget label={label} content={content} /></>;
   }
 
   return <main id="main" className="shell public-portfolio">
@@ -157,5 +159,6 @@ export function PublishedPortfolioContent({ content, label, project = null, refr
       return <a className="public-demo-jump" href={href} onClick={onClick}
         aria-label={`View live demo of ${item.name?.trim() || 'this project'}`}>View live demo<span aria-hidden="true"> →</span></a>;
     }} />
+    <ChatWidget label={label} content={content} />
   </main>;
 }

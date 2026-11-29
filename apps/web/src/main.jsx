@@ -23,6 +23,7 @@ import './design/editors.css';
 import './design/admin.css';
 import './design/bold-template.css';
 import './design/templates.css';
+import './design/chat.css';
 
 // A portfolio is <name>.<VITE_PORTFOLIO_DOMAIN>, or <VITE_PORTFOLIO_SITE>/<name> without a
 // domain; there the builder never loads. Older addresses (/p/<name> on the builder,

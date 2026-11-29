@@ -391,6 +391,13 @@ def finish_publish(db, job_id, portfolio_id, owner_id, subdomain, snapshot, flip
     except static_publisher.PublishError:
         logger.error("publish_prune_deferred")  # Only cost: the next synchronization prunes again.
     db.execute("UPDATE portfolios SET static_job_id = %s WHERE id = %s", (job_id, portfolio_id))
+    # The chatbot reads project READMEs; refresh them for the version just published.
+    from chatbot import refresh_readmes, settings_of
+    if settings_of(db, portfolio_id).get("enabled"):
+        try:
+            refresh_readmes(db, portfolio_id)
+        except Exception:  # never let a README fetch fail a publish
+            logger.error("chatbot_readme_refresh_failed")
     return succeed(db, job_id)
 
 

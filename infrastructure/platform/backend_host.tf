@@ -49,6 +49,8 @@ locals {
       PUBLISH_WORKER_ENABLED        = "true"
       PORTRAIT_CHECK_REGION         = var.aws_region
       IMAGE_ALT_TEXT_REGION         = var.aws_region
+      CHAT_GUARDRAIL_ID             = aws_bedrock_guardrail.chat.guardrail_id
+      CHAT_GUARDRAIL_VERSION        = aws_bedrock_guardrail_version.chat.version
       GITHUB_TOKEN_SECRET_PREFIX    = "/livefolio/${var.environment}/platform/github-tokens/"
     },
     var.preview_cluster_name == "" ? {} : { MONITORING_PREVIEW_CLUSTER_NAME = var.preview_cluster_name },

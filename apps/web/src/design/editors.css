@@ -492,3 +492,18 @@
 .lf-start-explainer { display: grid; gap: 6px; flex-basis: 100%; }
 .lf-start-explainer > .lf-btn { justify-self: start; gap: 6px; }
 .lf-start-explainer-text { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--lf-signal-soft); color: var(--lf-text); font-size: var(--lf-t-14); }
+
+/* Chatbot section */
+.lf-chatbot { display: grid; gap: var(--lf-s-5); }
+.lf-chatbot-switch { display: flex; gap: 10px; align-items: flex-start; padding: var(--lf-s-4); border: 1px solid var(--lf-line); border-radius: var(--lf-r-card); cursor: pointer; }
+.lf-chatbot-switch input { margin-top: 4px; flex: none; }
+.lf-chatbot-switch > span { display: grid; gap: 4px; }
+.lf-chatbot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--lf-t-14); }
+.lf-chatbot-row > span:first-child { margin-right: auto; }
+.lf-chatbot-test, .lf-chatbot-questions { display: grid; gap: 8px; }
+.lf-chatbot-test h3, .lf-chatbot-questions h3 { margin: 0; font-size: var(--lf-t-16); font-weight: 700; }
+.lf-chatbot-test .chat-conversation { height: 360px; border: 1px solid var(--lf-line); border-radius: var(--lf-r-card); overflow: hidden; background: #fff; }
+.lf-chatbot-questions ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.lf-chatbot-questions li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--lf-line); border-radius: 8px; font-size: var(--lf-t-14); }
+.lf-chatbot-questions li[data-answered="false"] { border-color: var(--lf-danger); }
+.lf-chatbot-tag { flex: none; font-size: var(--lf-t-12); color: var(--lf-text-3); }

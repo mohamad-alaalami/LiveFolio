@@ -1,7 +1,7 @@
 import type { IconName } from '../ui/Icon';
 
 export const sections = [
-  'Template', 'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links',
+  'Template', 'Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Chatbot',
 ] as const;
 
 export type Section = typeof sections[number];
@@ -22,6 +22,7 @@ export const sectionGroups: { label: string; items: Section[] }[] = [
   { label: 'Identity', items: ['Profile', 'About', 'Links'] },
   { label: 'Work', items: ['Projects', 'Skills'] },
   { label: 'Journey', items: ['Experience', 'Education'] },
+  { label: 'Visitors', items: ['Chatbot'] },
 ];
 
 export const sectionMeta: Record<Section, { icon: IconName; description: string }> = {
@@ -33,4 +34,5 @@ export const sectionMeta: Record<Section, { icon: IconName; description: string 
   Experience: { icon: 'experience', description: 'Roles that shaped how you build.' },
   Education: { icon: 'education', description: 'Degrees, programs, and courses worth mentioning.' },
   Template: { icon: 'template', description: 'How your portfolio is laid out when it is published.' },
+  Chatbot: { icon: 'chat', description: 'An AI assistant on your published portfolio that answers visitors’ questions about your work.' },
 };

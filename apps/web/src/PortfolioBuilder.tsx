@@ -19,6 +19,7 @@ import { StudioGuide } from './studio/StudioGuide';
 import { PreviewCanvas, contentRevision } from './studio/PreviewCanvas';
 import { PersonalSection } from './studio/PersonalSection';
 import { LumiGreeting } from './Lumi';
+import { ChatbotSection } from './ChatbotSection';
 
 const editablePersonalFields = Object.values(personalFields).flat();
 const minEditorWidth = 260;
@@ -263,6 +264,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
               records ? null : recordsError
                 ? <ErrorState message={recordsError} onRetry={retry} />
                 : <LoadingState label="Loading saved entries…" />
+            ) : section === 'Chatbot' ? (
+              <ChatbotSection accessToken={accessToken} firstName={(personal.fields.name || '').trim().split(/\s+/)[0] || 'you'} />
             ) : section === 'Projects' ? (
               projects ? null : projectsError
                 ? <ErrorState message="Could not load your projects." onRetry={retryProjects} />

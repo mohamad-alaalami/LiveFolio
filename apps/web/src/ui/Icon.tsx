@@ -3,6 +3,7 @@ import React, { type ReactNode } from 'react';
 // A small, consistent stroke icon set (24px grid, 1.75 stroke). Icons are
 // always decorative here: the adjacent text or aria-label carries meaning.
 const paths = {
+  chat: <path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-7l-4 3v-3H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" />,
   profile: <><circle cx="12" cy="8" r="3.75" /><path d="M4.5 20.25a7.5 7.5 0 0 1 15 0" /></>,
   about: <><path d="M5 6.5h14M5 11h14M5 15.5h8" /><path d="m16 18.5 1.5-3 3-1.5-3-1.5" /></>,
   links: <><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" /><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" /></>,

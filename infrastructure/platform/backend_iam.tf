@@ -167,6 +167,13 @@ data "aws_iam_policy_document" "backend" {
     resources = ["arn:aws:bedrock:${var.aws_region}::foundation-model/amazon.nova-lite-v1:0"]
   }
 
+  # chatbot.py: visitor questions and answers go through the chat guardrail (guardrail.tf).
+  statement {
+    sid       = "ChatGuardrail"
+    actions   = ["bedrock:ApplyGuardrail"]
+    resources = [aws_bedrock_guardrail.chat.guardrail_arn]
+  }
+
   # github_token.py: the backend stores one GitHub Personal Access Token per portfolio,
   # used by the preview build for private repo cloning and by Lumi for private README reads.
   # One secret per portfolio under /livefolio/<env>/platform/github-tokens/.

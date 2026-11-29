@@ -58,6 +58,7 @@ CREATED_TYPES = {
     "aws_s3_bucket_policy", "aws_s3_bucket_public_access_block",
     "aws_s3_bucket_server_side_encryption_configuration", "aws_s3_bucket_versioning",
     "aws_sns_topic", "aws_sns_topic_subscription", "aws_ssm_parameter",
+    "aws_bedrock_guardrail", "aws_bedrock_guardrail_version",
 }
 ALLOWED_UPDATE = {
     "aws_cognito_user_pool_client.web": {"callback_urls", "logout_urls"},
@@ -71,7 +72,7 @@ ALLOWED_ACTIONS = {
     "ssm:GetParametersByPath", "logs:CreateLogStream", "logs:PutLogEvents", "logs:FilterLogEvents",
     "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "cloudfront:CreateInvalidation",
     "cloudwatch:GetMetricData", "execute-api:Invoke",
-    "rekognition:DetectFaces", "rekognition:DetectModerationLabels", "bedrock:InvokeModel",
+    "rekognition:DetectFaces", "rekognition:DetectModerationLabels", "bedrock:InvokeModel", "bedrock:ApplyGuardrail",
     "secretsmanager:CreateSecret", "secretsmanager:TagResource", "secretsmanager:PutSecretValue",
     "secretsmanager:UpdateSecret", "secretsmanager:DescribeSecret", "secretsmanager:DeleteSecret",
 }

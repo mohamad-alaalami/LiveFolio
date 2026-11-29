@@ -2318,3 +2318,64 @@ def test_owner_activity_is_idempotent_and_isolated(database, monkeypatch):
         assert activity.json()["viewsLast30Days"] == 2
         assert sum(day["views"] for day in activity.json()["dailyViews"]) == 2
         assert client.get("/api/portfolio/dashboard", headers=theirs).json()["totalViews"] == 0
+
+
+def test_chatbot_answers_visitors_within_limits_and_records_questions(database, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import chatbot
+    from authorization import Identity
+    from main import create_app
+
+    url, schema, _, _ = database
+    dsn = psycopg.conninfo.make_conninfo(url, options=f"-c search_path={schema}")
+    monkeypatch.setenv("DATABASE_URL", dsn)
+    monkeypatch.setenv("IMAGE_ALT_TEXT_REGION", "us-east-1")
+    monkeypatch.setattr(chatbot, "VISITOR_LIMIT", 2)
+
+    class Reply:
+        def __init__(self):
+            self.text = '{"answer": "Chat Owner built Orbit.", "answered": true}'
+        def converse(self, **request):
+            return {"output": {"message": {"content": [{"text": self.text}]}}, "stopReason": "end_turn"}
+    bedrock = Reply()
+    monkeypatch.setattr(chatbot, "_bedrock", lambda: bedrock)
+
+    class TestVerifier:
+        def verify(self, token):
+            return Identity("https://issuer.example.test/pool", token, False)
+
+    with TestClient(create_app(TestVerifier())) as client:
+        owner = {"Authorization": "Bearer chat-owner"}
+        assert client.post("/api/portfolio", headers=owner, json={"subdomain": "chat-site"}).status_code == 201
+        assert client.get("/api/portfolio/chatbot", headers=owner).json()["enabled"] is False
+        # Not published and not enabled: visitors get nothing.
+        assert client.get("/api/public/portfolios/chat-site/chatbot").json() == {"enabled": False}
+        with psycopg.connect(dsn, autocommit=True) as db:
+            db.execute("""UPDATE portfolios SET published_1 = %s, active_slot = 1, is_published = true
+                          WHERE subdomain = 'chat-site'""",
+                       (psycopg.types.json.Jsonb({"name": "Chat Owner", "email": "owner@example.test", "projects": []}),))
+        assert client.get("/api/public/portfolios/chat-site/chatbot").json() == {"enabled": False}
+        settings = client.put("/api/portfolio/chatbot", headers=owner, json={"enabled": True, "notes": "Open to internships."}).json()
+        assert settings["enabled"] and settings["notes"] == "Open to internships."
+        assert client.get("/api/public/portfolios/chat-site/chatbot").json() == {"enabled": True, "name": "Chat Owner", "firstName": "Chat"}
+
+        visitor = {"question": "What did they build?", "visitorId": "visitor-abcdef12"}
+        first = client.post("/api/public/portfolios/chat-site/ask", json=visitor).json()
+        assert first == {"answer": "Chat Owner built Orbit.", "answered": True, "limited": False}
+        bedrock.text = '{"answer": "I don\'t know that. You can email Chat.", "answered": false}'
+        assert client.post("/api/public/portfolios/chat-site/ask", json=visitor | {"question": "GPA?"}).json()["answered"] is False
+        limited = client.post("/api/public/portfolios/chat-site/ask", json=visitor | {"question": "One more?"}).json()
+        assert limited["limited"] and "owner@example.test" in limited["answer"]
+        # Another visitor still gets answers.
+        assert client.post("/api/public/portfolios/chat-site/ask", json={"question": "Hi", "visitorId": "visitor-zzzzzz99"}).json()["limited"] is False
+
+        recent = client.get("/api/portfolio/chatbot/questions", headers=owner).json()["questions"]
+        assert [(q["question"], q["answered"]) for q in recent][::-1] == [("What did they build?", True), ("GPA?", False), ("Hi", False)]
+        # The owner's test chat is neither counted nor recorded.
+        bedrock.text = '{"answer": "Chat Owner is open to internships.", "answered": true}'
+        assert client.post("/api/portfolio/chatbot/test", headers=owner, json={"question": "Available?"}).json()["answered"]
+        assert len(client.get("/api/portfolio/chatbot/questions", headers=owner).json()["questions"]) == 3
+        # Switched off: visitors are refused again.
+        client.put("/api/portfolio/chatbot", headers=owner, json={"enabled": False, "notes": ""})
+        assert client.post("/api/public/portfolios/chat-site/ask", json=visitor).status_code == 404

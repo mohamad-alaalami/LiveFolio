@@ -1,0 +1,36 @@
+/* "Ask about me": a self-contained look so it sits well on every template (light or dark). */
+.chat-widget { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  z-index: 50; display: grid; justify-items: end; gap: 10px; font: 15px/1.45 "DM Sans Variable", system-ui, sans-serif; color: #1d1a22; }
+.chat-bubble { display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px 6px 6px; border: 1px solid #e3dfe8; border-radius: 999px;
+  background: #fff; color: #1d1a22; font: 600 14px/1 inherit; box-shadow: 0 10px 30px -12px rgb(20 10 30 / .45); cursor: pointer; }
+.chat-bubble:focus-visible, .chat-panel button:focus-visible, .chat-input input:focus-visible { outline: 3px solid #6e42a5; outline-offset: 2px; }
+.chat-avatar { display: grid; place-items: center; width: 32px; height: 32px; flex: none; overflow: hidden; border-radius: 50%;
+  background: #d8f35d; color: #251534; font-weight: 750; }
+.chat-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.chat-panel { display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100dvh - 110px));
+  overflow: hidden; border: 1px solid #e3dfe8; border-radius: 18px; background: #fff; box-shadow: 0 24px 60px -20px rgb(20 10 30 / .5); }
+.chat-panel header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px 12px 12px 14px;
+  border-bottom: 1px solid #efecf2; }
+.chat-panel header div { display: grid; min-width: 0; }
+.chat-panel header span:not(.chat-avatar) { color: #6a6472; font-size: 12px; }
+.chat-close { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
+.chat-conversation { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; }
+.chat-messages { margin: 0; padding: 14px; list-style: none; display: grid; align-content: start; gap: 10px; overflow-y: auto; }
+.chat-message { max-width: 85%; padding: 9px 12px; border-radius: 14px; }
+.chat-message p { margin: 0; overflow-wrap: anywhere; }
+.chat-message--assistant { justify-self: start; background: #f4f2f6; border-bottom-left-radius: 4px; }
+.chat-message--visitor { justify-self: end; background: #251534; color: #fff; border-bottom-right-radius: 4px; }
+.chat-contact { margin-top: 6px !important; font-size: 13px; }
+.chat-contact a { color: #4b2c6d; font-weight: 650; }
+.chat-typing { display: inline-flex; gap: 4px; padding: 12px; }
+.chat-typing span { width: 6px; height: 6px; border-radius: 50%; background: #9a93a3; animation: chat-dot 1s infinite; }
+.chat-typing span:nth-child(2) { animation-delay: .15s; } .chat-typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes chat-dot { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .chat-typing span { animation: none; } }
+.chat-suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+.chat-suggestions button { padding: 6px 10px; border: 1px solid #e3dfe8; border-radius: 999px; background: #fff; color: #1d1a22; font: 13px/1.2 inherit; cursor: pointer; }
+.chat-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 10px 12px; border-top: 1px solid #efecf2; }
+.chat-input input { min-width: 0; padding: 9px 12px; border: 1px solid #ddd8e2; border-radius: 10px; font: inherit; color: inherit; background: #fff; }
+.chat-input button { padding: 0 14px; border: 0; border-radius: 10px; background: #251534; color: #fff; font: 600 14px inherit; cursor: pointer; }
+.chat-input button:disabled { opacity: .45; cursor: default; }
+.chat-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
