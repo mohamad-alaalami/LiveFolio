@@ -1,9 +1,21 @@
-// Lumi: a small writing helper that sits beside the focused field. A lime ✦ at the
+// Lumi: a small writing helper that sits beside the focused field. Lumi's face at the
 // field's right edge opens a popover with field-specific actions (write from README,
 // polish, shorter, more professional, 3 headlines). Nothing changes until Insert.
 import React, { useEffect, useId, useRef, useState } from 'react';
 
 const path = '/api/portfolio/lumi/suggest';
+
+// Lumi's face: LiveFolio's lime "live" dot with eyes and a smile (the agreed design).
+export function LumiAvatar({ size = 24 }: { size?: number }) {
+  return <svg className="lumi-avatar" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+    <circle cx="20" cy="20" r="17" fill="#d8f35d" stroke="#251534" strokeWidth="2" />
+    <g className="lumi-eyes">
+      <ellipse cx="15" cy="18" rx="2.1" ry="2.7" fill="#251534" />
+      <ellipse cx="25" cy="18" rx="2.1" ry="2.7" fill="#251534" />
+    </g>
+    <path d="M15.5 24.5q4.5 3.4 9 0" fill="none" stroke="#251534" strokeWidth="2.2" strokeLinecap="round" />
+  </svg>;
+}
 
 export type LumiField =
   | 'about' | 'project_description' | 'experience_description' | 'education_description' | 'title';
@@ -43,7 +55,7 @@ function markGreeted() {
   try { localStorage.setItem(GREETING_KEY, 'done'); } catch {}
 }
 
-export function LumiGreeting({ accessToken }: { accessToken?: string }) {
+export function LumiGreeting({ accessToken, onShowMe }: { accessToken?: string; onShowMe?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [show, setShow] = useState(false);
 
@@ -64,19 +76,23 @@ export function LumiGreeting({ accessToken }: { accessToken?: string }) {
     markGreeted();
     setShow(false);
     dialog.current?.close();
-    // Focus the first empty, Lumi-enabled field.
-    requestAnimationFrame(() => {
-      const empty = Array.from(document.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('[data-lumi-field]'))
-        .find(element => !(element.value ?? '').trim());
-      empty?.focus();
-    });
+    // Go to About, put the cursor in the bio and open Lumi's card there, so the first
+    // visit shows what Lumi offers (the editor opens on Template, which has no Lumi fields).
+    onShowMe?.();
+    let tries = 0;
+    (function openOnBio() {
+      const bio = document.querySelector<HTMLTextAreaElement>('[data-lumi-field="about"]');
+      if (!bio) { if (++tries < 30) requestAnimationFrame(openOnBio); return; }
+      bio.focus();
+      bio.closest('.lumi-wrap')?.querySelector<HTMLButtonElement>('.lumi-trigger[aria-expanded="false"]')?.click();
+    })();
   }
 
   return <dialog ref={dialog} className="lumi-greeting" aria-label="Meet Lumi">
     {show && <div>
-      <div className="lumi-greeting-avatar" aria-hidden="true">✦</div>
+      <div className="lumi-greeting-avatar"><LumiAvatar size={64} /></div>
       <h2>Hi, I'm Lumi.</h2>
-      <p>I help you write your portfolio. Click into any field and I'll offer suggestions — write a description from your project's README, polish your bio, propose headlines. You decide what stays.</p>
+      <p>I help you write your portfolio. Click into any field and I'll offer suggestions. I can write a description from your project's README, polish your bio, or propose headlines. You decide what stays.</p>
       <footer>
         <button type="button" className="lf-btn lf-btn--secondary lf-btn--sm" onClick={dismiss}>Later</button>
         <button type="button" className="lf-btn lf-btn--primary lf-btn--sm" onClick={showMe}>Show me</button>
@@ -152,10 +168,10 @@ export function LumiHelper({ field, value, onInsert, context, accessToken, child
     <button ref={triggerRef} type="button" className="lumi-trigger" aria-expanded={open} aria-haspopup="dialog"
       aria-label={open ? 'Close Lumi' : 'Ask Lumi for help with this field'}
       onClick={() => { setOpen(value => !value); setError(''); setSuggestion(''); setOptions([]); }}>
-      <span aria-hidden="true">✦</span>
+      <LumiAvatar size={24} />
     </button>
     {open && <div id={id} className="lumi-popover" role="dialog" aria-label="Lumi suggestions">
-      <header><span aria-hidden="true">✦</span><strong>Lumi</strong></header>
+      <header><LumiAvatar size={20} /><strong>Lumi</strong></header>
       <div className="lumi-actions">{actions.map(action => {
         const enabled = isEnabled(action);
         const hint = !enabled

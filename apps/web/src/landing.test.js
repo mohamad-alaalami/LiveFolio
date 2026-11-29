@@ -65,7 +65,7 @@ test('builder exposes every editor section and starts with an empty preview', as
   for (const section of ['Profile', 'About', 'Education', 'Experience', 'Projects', 'Skills', 'Links', 'Template']) {
     assert.match(builder, new RegExp(`<button[^>]*>${section}</button>`));
   }
-  assert.match(builder, /aria-pressed="true">Template/);
+  assert.match(builder, /aria-pressed="true" aria-expanded="true">Template/);
   assert.match(builder, /Show filled example/);
   assert.match(builder, /id="portfolio-preview"/);
   assert.match(builder, /data-empty="true"/);

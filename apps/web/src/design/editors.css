@@ -401,21 +401,23 @@
 /* Lumi: the writing helper that sits beside the focused field. */
 .lumi-wrap { position: relative; }
 .lumi-trigger {
-  position: absolute; top: 6px; right: 6px; z-index: 2;
-  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
-  border: 1px solid var(--lf-line); border-radius: 50%;
-  background: var(--lf-paper); color: var(--lf-text-2);
-  font-size: 13px; cursor: pointer;
-  opacity: 0; transition: opacity 180ms var(--lf-ease), background 180ms, color 180ms;
+  position: absolute; top: 5px; right: 5px; z-index: 2;
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; cursor: pointer;
+  opacity: 0; transition: opacity 180ms var(--lf-ease), transform 180ms var(--lf-ease);
 }
 .lumi-trigger:hover, .lumi-trigger:focus-visible,
 .lumi-wrap:hover .lumi-trigger, .lumi-wrap:focus-within .lumi-trigger { opacity: 1; }
-.lumi-trigger:hover, .lumi-trigger[aria-expanded="true"] { background: var(--lf-signal); color: var(--lf-ink); border-color: var(--lf-ink); }
+.lumi-trigger:hover, .lumi-trigger[aria-expanded="true"] { transform: scale(1.12); }
+.lumi-avatar { display: block; }
+.lumi-eyes { transform-origin: 20px 18px; animation: lumi-blink 6s infinite; }
+@keyframes lumi-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@media (prefers-reduced-motion: reduce) { .lumi-eyes { animation: none; } }
 .lumi-trigger:focus-visible { outline: 3px solid var(--lf-focus-halo); outline-offset: 2px; }
 
 .lumi-popover {
-  position: absolute; top: calc(100% + 6px); right: 0; z-index: 10;
-  width: min(360px, calc(100vw - 32px));
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 10;
+  min-width: 0;  /* exactly as wide as the field, so the editor panel never clips it */
   padding: var(--lf-s-4); display: grid; gap: var(--lf-s-3);
   background: var(--lf-paper); color: var(--lf-text);
   border: 1px solid var(--lf-line); border-radius: var(--lf-r-card);
@@ -439,12 +441,7 @@
 }
 .lumi-greeting::backdrop { background: rgb(20 10 30 / .45); }
 .lumi-greeting > div { display: grid; gap: var(--lf-s-4); padding: var(--lf-s-5); text-align: center; }
-.lumi-greeting-avatar {
-  justify-self: center; display: grid; place-items: center;
-  width: 56px; height: 56px; border-radius: 50%;
-  background: var(--lf-signal); color: var(--lf-ink);
-  font-size: 28px; font-weight: 700;
-}
+.lumi-greeting-avatar { justify-self: center; }
 .lumi-greeting h2 { margin: 0; font-size: var(--lf-t-24); font-weight: 750; }
 .lumi-greeting p { margin: 0; color: var(--lf-text-2); }
 .lumi-greeting footer { display: flex; justify-content: center; gap: var(--lf-s-3); margin-top: var(--lf-s-2); }

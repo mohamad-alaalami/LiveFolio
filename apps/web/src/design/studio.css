@@ -702,3 +702,10 @@
   .lf-studio[data-section] .lf-section-rail .lf-nav-button { min-width: 64px; }
   .lf-studio[data-section][data-view="preview"] .lf-section-rail { display: none; }
 }
+
+/* The editor panel can be hidden (press the open section again, or drag the divider
+   far left); the preview then takes the full width. Desktop layout only. */
+@media (min-width: 900px) {
+  .lf-studio[data-editor="hidden"] .lf-workspace { grid-template-columns: 0 8px minmax(0, 1fr); }
+  .lf-studio[data-editor="hidden"] .lf-inspector { display: none; }
+}

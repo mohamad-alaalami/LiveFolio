@@ -26,6 +26,8 @@ const minPreviewWidth = 320;
 const dividerWidth = 8;
 const defaultEditorWidth = 320;
 const editorWidthKey = 'livefolio:studio-editor-width:v1';
+// Dragging the divider this far past the minimum width hides the editor panel.
+const collapseDistance = 120;
 
 function savedEditorWidth() {
   try {
@@ -45,6 +47,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     typeof window === 'undefined' ? 'Template' : sectionFromSearch(window.location.search));
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const [showExample, setShowExample] = useState(false);
+  const [editorHidden, setEditorHidden] = useState(false);
   const [editorWidth, setEditorWidth] = useState(() => typeof window === 'undefined' ? defaultEditorWidth : savedEditorWidth());
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -149,7 +152,21 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
 
   function moveResize(event: React.PointerEvent<HTMLDivElement>) {
     if (!draggingDivider.current || !workspaceRef.current) return;
-    resizeEditor(event.clientX - workspaceRef.current.getBoundingClientRect().left);
+    const width = event.clientX - workspaceRef.current.getBoundingClientRect().left;
+    // Pushed well past the minimum: the panel snaps shut. Dragging back out reopens it.
+    if (width < minEditorWidth - collapseDistance) { setEditorHidden(true); return; }
+    setEditorHidden(false);
+    resizeEditor(width);
+  }
+
+  // Pressing the section that is already open hides the editor panel; any section reopens it.
+  function pressSection(item: Section) {
+    if (item === section && !editorHidden && window.matchMedia('(min-width: 900px)').matches) {
+      setEditorHidden(true);
+      return;
+    }
+    setEditorHidden(false);
+    navigate(item);
   }
 
   function stopResize(event: React.PointerEvent<HTMLDivElement>) {
@@ -160,6 +177,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
 
   function resizeWithKeyboard(event: React.KeyboardEvent<HTMLDivElement>) {
     const currentWidth = Math.min(editorWidth, editorWidthLimit());
+    if (editorHidden && (event.key === 'ArrowRight' || event.key === 'End')) { event.preventDefault(); setEditorHidden(false); return; }
+    if (event.key === 'ArrowLeft' && currentWidth <= minEditorWidth) { event.preventDefault(); setEditorHidden(true); return; }
     const next = event.key === 'ArrowLeft' ? currentWidth - 24
       : event.key === 'ArrowRight' ? currentWidth + 24
         : event.key === 'Home' ? minEditorWidth
@@ -195,8 +214,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   </>;
 
   return (
-    <div className="lf-studio" data-view={view} data-section={section}>
-      <LumiGreeting accessToken={accessToken} />
+    <div className="lf-studio" data-view={view} data-section={section} data-editor={editorHidden ? 'hidden' : undefined}>
+      <LumiGreeting accessToken={accessToken} onShowMe={() => navigate('About')} />
       {headerSlot ? createPortal(studioChrome, headerSlot) : <header className="lf-studio-bar">{studioChrome}</header>}
 
       <div className="lf-view-switch lf-segmented" role="group" aria-label="Studio view">
@@ -211,7 +230,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
             {group.items.map(item => (
               <li key={item} className="lf-nav-item">
                 <button type="button" className="lf-nav-button" aria-controls="portfolio-editor"
-                  aria-pressed={section === item} onClick={() => navigate(item)}>{item}</button>
+                  aria-pressed={section === item} aria-expanded={section === item ? !editorHidden : undefined}
+                  onClick={() => pressSection(item)}>{item}</button>
                 <Icon name={sectionMeta[item].icon} className="lf-nav-icon" />
                 {counts[item] ? <span className="lf-nav-meta" aria-hidden="true">{counts[item]}</span> : null}
               </li>
@@ -256,9 +276,10 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
         <div className="lf-resize-divider" role="separator" tabIndex={0}
           aria-label="Resize editor and preview" aria-orientation="vertical"
           aria-valuemin={minEditorWidth} aria-valuemax={Math.round(editorWidthLimit())}
-          aria-valuenow={Math.round(Math.min(editorWidth, editorWidthLimit()))}
+          aria-valuenow={editorHidden ? 0 : Math.round(Math.min(editorWidth, editorWidthLimit()))}
+          aria-valuetext={editorHidden ? 'Editor hidden' : undefined}
           onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={stopResize}
-          onPointerCancel={stopResize} onKeyDown={resizeWithKeyboard} onDoubleClick={() => resizeEditor(defaultEditorWidth, true)} />
+          onPointerCancel={stopResize} onKeyDown={resizeWithKeyboard} onDoubleClick={() => { setEditorHidden(false); resizeEditor(defaultEditorWidth, true); }} />
 
         <PreviewCanvas address={address} empty={!exampleActive && !hasPreviewContent}
           revision={contentRevision(displayedContent)}>
