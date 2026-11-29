@@ -413,7 +413,7 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
               setPendingVideo(file);
               setMessage('');
             }} />
-          <p className="lf-hint">{kind === 'live' ? 'Plays on the project’s page when the live demo can’t run, and while it starts. ' : ''}MP4 or WebM, up to 500 MB. {pendingVideo ? `${pendingVideo.name} will upload when you save.` : project?.hasVideo ? 'A demo video is already uploaded.' : ''}</p>
+          <p className="lf-hint">{kind === 'live' ? 'Plays on the project’s page while the live demo starts, and when it can’t run. ' : 'Plays on the project’s own page. The portfolio links to it. '}MP4 or WebM, up to 500 MB. {pendingVideo ? `${pendingVideo.name} will upload when you save.` : project?.hasVideo ? 'A demo video is already uploaded.' : ''}</p>
           {project?.hasVideo && <button type="button" className="lf-btn lf-btn--danger lf-btn--sm" onClick={() => {
             setPendingVideo(undefined);
             void updateVideo(project.id);

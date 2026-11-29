@@ -10,7 +10,8 @@ export type Configuration = { activationMode: string; autoStartProjectIds: strin
 export type PageLink = { key: string; label: string; href: string; onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void };
 type Status = { text: string; tone: 'live' | 'busy' | 'video' | 'idle' | 'off' };
 
-// A live project's own page: a slim bar on top and the project filling the rest.
+// A project's own page (live projects, and projects with a demo video): a slim bar on top
+// and the project filling the rest.
 export function ProjectPageFrame({ as: Tag = 'main', template, projectName, portfolioName, back, repositoryUrl, status, fullScreen = false, children }: {
   as?: 'main' | 'div';
   template?: string;
@@ -140,7 +141,7 @@ export function LaunchProgress({ state, projectName, onWatchVideo }: {
       <p className="lf-visually-hidden" aria-live="polite">{labels[step]}</p>
       <p className="launch-progress-note">{note}</p>
       {onWatchVideo && <button type="button" className="button button-outline" onClick={onWatchVideo}>
-        <Icon name="play" size={14} />Watch the recorded demo while you wait
+        <Icon name="play" size={14} />Watch the demo video while you wait
       </button>}
     </div>
   </div>;
@@ -194,11 +195,16 @@ export function PublicProjectPage({ project, content, label, configuration, conf
   const autoStart = Boolean(project && configuration?.autoStartProjectIds.includes(project.id));
   const [requested, setRequested] = useState(false);
   const [watching, setWatching] = useState(false);
+  // Once the visitor picks the video or the progress view themselves, we stop choosing for them.
+  const [chose, setChose] = useState(false);
   const runtime = useProjectRuntime(preview, project?.id, runnable && (autoStart || requested));
   const current = runtime.state.state;
   const url = current === 'READY' ? runtime.state.url : undefined;
   const starting = current !== 'IDLE' && !url && (runtime.submitting || startingStates.includes(current));
   const failed = current !== 'IDLE' && !url && !starting;
+  // While the demo starts, its video plays; when the demo is ready the visitor switches over.
+  if (video && starting && !chose && !watching) setWatching(true);
+  const choose = (value: boolean) => { setChose(true); setWatching(value); };
 
   useEffect(() => {
     const previous = document.title;
@@ -223,22 +229,37 @@ export function PublicProjectPage({ project, content, label, configuration, conf
     stage = <DemoNotice icon="search" title="This project isn’t here" actions={backButton} {...more}>
       <p>That address doesn’t match a project in {portfolioName}’s portfolio. It may have been renamed.</p>
     </DemoNotice>;
+  } else if (project.kind !== 'live') {
+    // A regular project's page exists for its demo video, which plays here instead of on the main page.
+    if (video) {
+      status = { text: 'Demo video', tone: 'video' };
+      fullScreen = true;
+      stage = <RecordedDemo src={video} name={name} />;
+    } else {
+      status = { text: 'Unavailable', tone: 'off' };
+      stage = <DemoNotice icon="video" title="This demo video isn’t here" actions={<>{backButton}{repoButton}</>} {...more}>
+        <p>It may have been removed. You can still explore {portfolioName}’s other projects.</p>
+      </DemoNotice>;
+    }
   } else if (url && !watching) {
     status = { text: 'Live', tone: 'live' };
     fullScreen = true;
     stage = <iframe title={name} src={url} sandbox="allow-scripts allow-forms allow-same-origin"
       referrerPolicy="no-referrer" allowFullScreen />;
-  } else if (watching && video) {
-    status = { text: 'Recorded demo', tone: 'video' };
+  } else if (watching && video && !failed) {
+    status = url ? { text: 'Live demo ready', tone: 'live' } : starting ? { text: 'Starting…', tone: 'busy' } : { text: 'Demo video', tone: 'video' };
     fullScreen = true;
     stage = <RecordedDemo src={video} name={name}
-      note={url ? 'The live demo is ready.' : starting ? 'The live demo is still starting in the background.' : undefined}
-      action={url ? <button type="button" className="button button-primary" onClick={() => setWatching(false)}>Switch to the live demo</button>
-        : runnable && !starting ? <button type="button" className="button button-outline" onClick={() => setWatching(false)}>Back to the live demo</button>
-          : undefined} />;
+      note={url ? 'The interactive demo is ready.' : starting ? 'The interactive demo is starting. You can switch to it when it’s ready.' : undefined}
+      action={url ? <button type="button" className="button button-primary" onClick={() => choose(false)}>
+        <Icon name="play" size={14} />Show the interactive demo</button>
+        : starting ? <button type="button" className="button button-outline" onClick={() => choose(false)}>Show progress</button>
+          : runnable ? <button type="button" className="button button-primary" onClick={() => setRequested(true)}>
+            <Icon name="play" size={14} />Launch live demo</button>
+            : undefined} />;
   } else if (starting) {
     status = { text: 'Starting…', tone: 'busy' };
-    stage = <LaunchProgress state={runtime.state} projectName={name} onWatchVideo={video ? () => setWatching(true) : undefined} />;
+    stage = <LaunchProgress state={runtime.state} projectName={name} onWatchVideo={video ? () => choose(true) : undefined} />;
   } else if (!project.canLaunch || disabled || configurationError || failed) {
     const [title, body, retryLabel] = !project.canLaunch
       ? ['This live demo isn’t available right now', `You can still look at the code, or explore ${portfolioName}’s other projects.`, '']
@@ -267,9 +288,10 @@ export function PublicProjectPage({ project, content, label, configuration, conf
     status = { text: 'Ready to launch', tone: 'idle' };
     stage = <DemoNotice icon="play" title={`Try ${name} live`}
       actions={<>
-        <button type="button" className="button button-primary" onClick={() => { setWatching(false); setRequested(true); }}>
+        <button type="button" className="button button-primary" onClick={() => setRequested(true)}>
           <Icon name="play" size={14} />Launch live demo</button>
-        {video && <button type="button" className="button button-outline" onClick={() => setWatching(true)}>Watch the recorded demo</button>}
+        {video && <button type="button" className="button button-outline" onClick={() => choose(true)}>
+          <Icon name="video" size={14} />Watch demo video</button>}
         {repoButton}
       </>}>
       {project.description?.trim() ? <p>{project.description}</p> : <p>Run the real project right here in your browser.</p>}

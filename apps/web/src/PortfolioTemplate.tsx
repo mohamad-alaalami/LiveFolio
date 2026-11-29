@@ -1,7 +1,7 @@
 import React, { type ReactNode } from 'react';
 
 import { mediaUrl, webUrl, type PortfolioContent } from './portfolioContent';
-import { BentoPortfolio, ConsolePortfolio, DemoToggle, IndexPortfolio, ProjectImage, ShowcasePortfolio, SiteLink } from './templateLayouts';
+import { BentoPortfolio, ConsolePortfolio, IndexPortfolio, ProjectImage, ShowcasePortfolio, SiteLink, VideoPoster } from './templateLayouts';
 import { templateId } from './templates';
 import { LiveFolioCredit } from './LiveFolioCredit';
 
@@ -58,20 +58,18 @@ function BoldPortfolio({ content, portrait, projectMedia, projectAction }: {
       <h4><span>Selected</span> projects</h4>
       <ul className="bold-project-list">{projects.map((project, index) => {
         const screenshot = mediaUrl(project.screenshotUrl);
-        // A live project's video is its fallback demo, shown on the project's own page.
+        // Videos play on the project's own page; here only a still of the first frame stands in for a photo.
         const video = project.kind === 'live' ? undefined : mediaUrl(project.videoUrl);
         const repo = webUrl(project.repositoryUrl);
         return <li key={project.id}>
           <div className="bold-project-visual">{screenshot ? <ProjectImage project={project} />
-            : <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}</div>
+            : video ? <VideoPoster src={video} /> : <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>}</div>
           <div className="bold-project-copy"><span className="bold-row-label">Project {String(index + 1).padStart(2, '0')}</span>
             <h5>{project.name}</h5>{project.description?.trim() && <p>{project.description}</p>}
             {repo && <a href={repo}>Repository ↗</a>}
             <SiteLink project={project} />
             {projectAction?.(project)}
           </div>
-          {video && (screenshot ? <DemoToggle project={project} />
-            : <video src={video} controls playsInline preload="none" aria-label={`Demo of ${project.name}`} />)}
           {projectMedia?.(project.id)}
         </li>;
       })}</ul>

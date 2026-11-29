@@ -156,8 +156,9 @@ export function PublishedPortfolioContent({ content, label, project = null, refr
       const target = slugs.get(item.id);
       if (!target) return null;
       const { href, onClick } = link(item.id, target, '');
+      const [text, label] = item.kind === 'live' ? ['View live demo', 'View live demo of'] : ['▶ Watch demo video', 'Watch the demo video of'];
       return <a className="public-demo-jump" href={href} onClick={onClick}
-        aria-label={`View live demo of ${item.name?.trim() || 'this project'}`}>View live demo<span aria-hidden="true"> →</span></a>;
+        aria-label={`${label} ${item.name?.trim() || 'this project'}`}>{text}<span aria-hidden="true"> →</span></a>;
     }} />
     <ChatWidget label={label} content={content} />
   </main>;

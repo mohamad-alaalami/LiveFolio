@@ -121,9 +121,8 @@ test('portfolio template renders all populated sections with text and media', as
   for (const value of ['Sam Example', 'Software Engineer', 'I build web apps.', 'Computer Science', 'Python', 'Orbit', 'orbit.png', 'portrait.png']) {
     assert.ok(populated.includes(value), value);
   }
-  // With both, the photo fills the slot and the video waits behind its own button.
-  assert.match(populated, /<button type="button" aria-expanded="false">▶ Watch demo<\/button>/);
-  assert.doesNotMatch(populated, /orbit\.mp4/);
+  // With both, the photo fills the slot; the video plays only on the project's own page.
+  assert.doesNotMatch(populated, /Watch demo|<video|orbit\.mp4/);
   assert.match(populated, /alt="Portrait of Sam Example"/);
   assert.match(populated, /mailto:sam%40example.test/);
 });
@@ -168,7 +167,7 @@ test('a project page address names the portfolio and one of its projects', async
   assert.equal(publishedRoute('/weather-app', 'example.com', 'example.com'), null);
 });
 
-test('project slugs come from names, stay unique and ignore regular projects', async () => {
+test('project slugs come from names, stay unique, and only live or video projects get one', async () => {
   const { projectSlugs, projectForSlug } = await vite.ssrLoadModule('/src/projectRoutes.ts');
   const projects = [
     { id: 'a', kind: 'live', name: 'Weather App' },
@@ -177,8 +176,13 @@ test('project slugs come from names, stay unique and ignore regular projects', a
     { id: 'd', kind: 'live', name: 'Café Crème' },
     { id: 'e', kind: 'live', name: 'تطبيق' },
     { id: 'f', kind: 'live', name: '  ' },
+    { id: 'g', kind: 'regular', name: 'Weather App', videoUrl: '/published/sam/media/g.mp4' },
+    { id: 'h', kind: 'regular', name: 'Sketches', hasVideo: true },
+    { id: 'i', kind: 'regular', name: 'Unsafe', videoUrl: 'javascript:alert(1)' },
   ];
-  assert.deepEqual([...projectSlugs(projects)], [['a', 'weather-app'], ['b', 'weather-app-2'], ['d', 'cafe-creme'], ['e', 'project']]);
+  // Live projects are numbered first, so adding a video never moves a live project's address.
+  assert.deepEqual([...projectSlugs(projects)], [['a', 'weather-app'], ['b', 'weather-app-2'], ['d', 'cafe-creme'], ['e', 'project'],
+    ['g', 'weather-app-3'], ['h', 'sketches']]);
   assert.equal(projectForSlug(projects, 'weather-app-2')?.id, 'b');
   assert.equal(projectForSlug(projects, 'missing'), undefined);
 });
@@ -198,11 +202,13 @@ test('the published page links each live project to its own page and shows no de
   }));
   assert.match(markup, /<a class="public-demo-jump" href="\/p\/sam\/calculator"[^>]*>View live demo/);
   assert.match(markup, /<a class="public-demo-jump" href="\/p\/sam\/planner"[^>]*>View live demo/);
-  assert.equal(markup.match(/public-demo-jump/g)?.length, 2);
+  assert.match(markup, /<a class="public-demo-jump" href="\/p\/sam\/design-study" aria-label="Watch the demo video of Design study">▶ Watch demo video/);
+  assert.equal(markup.match(/public-demo-jump/g)?.length, 3);
   assert.doesNotMatch(markup, /Live demos|<iframe|Launch/);
   assert.doesNotMatch(markup, /a\.mp4/, 'a live project video is its fallback, shown on its page');
-  assert.match(markup, /<video src="\/published\/sam\/media\/b.mp4"/,
-    'static published media addresses are shown');
+  assert.match(markup, /<video class="tpl-video-poster" src="\/published\/sam\/media\/b.mp4#t=0.1" muted="" playsInline="" preload="metadata" tabindex="-1" aria-hidden="true">/,
+    'without a photo, the video’s first frame is a still');
+  assert.doesNotMatch(markup, /controls/, 'no video plays on the main page');
   assert.equal(markup.match(/Add numbers/g)?.length, 1);
 });
 
@@ -245,10 +251,23 @@ test('the start setting decides whether a project starts or waits for Launch', a
   assert.doesNotMatch(automatic, /Launch live demo/);
 });
 
-test('while starting, a fallback video is offered instead of waiting', async () => {
+test('while starting, the demo video plays and the interactive demo waits for the visitor', async () => {
   const view = await projectPage({ ...live, videoUrl: '/published/sam/media/demo.mp4' },
     { activationMode: 'PREWARM_ALL', autoStartProjectIds: ['weather'] });
-  assert.match(view, /Watch the recorded demo while you wait/);
+  assert.match(view, /<video src="\/published\/sam\/media\/demo.mp4" controls=""/);
+  assert.match(view, /The interactive demo is starting/);
+  assert.match(view, />Show progress</);
+  assert.doesNotMatch(view, /progressbar/);
+  const idle = await projectPage({ ...live, videoUrl: '/published/sam/media/demo.mp4' }, { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.match(idle, />Launch live demo<[\s\S]*>Watch demo video</);
+});
+
+test('a regular project’s page plays its demo video, with no live demo', async () => {
+  const view = await projectPage({ id: 'study', kind: 'regular', name: 'Design study', videoUrl: '/published/sam/media/b.mp4' },
+    { activationMode: 'MANUAL', autoStartProjectIds: [] });
+  assert.match(view, /<video src="\/published\/sam\/media\/b.mp4" controls=""[^>]*aria-label="Recorded demo of Design study"/);
+  assert.match(view, /role="status">Demo video/);
+  assert.doesNotMatch(view, /Launch live demo|live demo isn/);
 });
 
 test('a demo that cannot run shows its video, or a page that still helps', async () => {
@@ -335,7 +354,8 @@ test('each new template shows the owner, their work and the live demo action', a
     }
     assert.equal(markup.match(/View live demo/g)?.length, 1, `${template}: one live project, one demo action`);
     assert.match(markup, /href="https:\/\/github.com\/maya\/orbit"/, template);
-    assert.match(markup, /src="\/published\/maya\/media\/notes.mp4"/, `${template} plays a regular project's video`);
+    assert.match(markup, /src="\/published\/maya\/media\/notes.mp4#t=0.1"/, `${template} shows a still of a regular project's video`);
+    assert.doesNotMatch(markup, /controls/, `${template}: no video plays on the main page`);
     assert.doesNotMatch(markup, /fallback\.mp4/, `${template}: a live project's video stays on its page`);
     assert.doesNotMatch(markup, /javascript:/, template);
   }

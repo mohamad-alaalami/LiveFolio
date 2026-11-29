@@ -83,8 +83,8 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
     : projects;
   const previewContent = {
     ...draft, ...displayedRecords,
-    projects: displayedProjects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage, imageAlt, kind }) => ({
-      id, name, description, repositoryUrl, kind, imageAlt, screenshotUrl: hasImage ? projectImages[id] : screenshotUrl,
+    projects: displayedProjects?.map(({ id, name, description, repositoryUrl, screenshotUrl, hasImage, imageAlt, kind, hasVideo }) => ({
+      id, name, description, repositoryUrl, kind, imageAlt, hasVideo, screenshotUrl: hasImage ? projectImages[id] : screenshotUrl,
     })),
   };
   const hasPreviewContent = Boolean(
@@ -95,7 +95,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
   const selectedTemplate = templateId(draft.template);
   const displayedContent = exampleActive ? { ...templateSample, template: selectedTemplate } : previewContent;
   const unsaved = Boolean(personal.pending) || Object.keys(recordEdits).length > 0 || Boolean(projectEdit);
-  // Clicking "View live demo" in the preview shows that project's page, as visitors see it.
+  // Clicking "View live demo" or "Watch demo video" in the preview shows that project's page, as visitors see it.
   const [previewProjectId, setPreviewProjectId] = useState<string>();
   const previewSlugs = projectSlugs(previewContent.projects);
   const previewProject = exampleActive ? undefined
@@ -309,15 +309,10 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
           </ProjectPageFrame>
             : (exampleActive || hasPreviewContent) && <PortfolioTemplate content={displayedContent}
               portrait={!exampleActive && portrait.url ? <img className="builder-portrait" src={portrait.url} alt="" width={80} height={80} /> : undefined}
-              projectMedia={(id) => {
-                if (exampleActive) return undefined;
-                const project = projects?.find(item => item.id === id);
-                return project && project.kind !== 'live' ? <DraftProjectMedia project={project} accessToken={accessToken} /> : undefined;
-              }}
               projectAction={project => !exampleActive && previewSlugs.has(project.id) &&
                 <button type="button" className="public-demo-jump" onClick={() => setPreviewProjectId(project.id)}
-                  aria-label={`View live demo of ${project.name?.trim() || 'this project'}`}>
-                  View live demo<span aria-hidden="true"> →</span></button>} />}
+                  aria-label={`${project.kind === 'live' ? 'View live demo of' : 'Watch the demo video of'} ${project.name?.trim() || 'this project'}`}>
+                  {project.kind === 'live' ? 'View live demo' : '▶ Watch demo video'}<span aria-hidden="true"> →</span></button>} />}
         </PreviewCanvas>
       </div>
       </div>
