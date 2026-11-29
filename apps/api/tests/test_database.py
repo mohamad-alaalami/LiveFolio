@@ -629,6 +629,34 @@ def test_owner_image_uploads_validate_and_persist(database, monkeypatch, tmp_pat
         # Other owner has their own, empty record.
         assert client.get("/api/portfolio/github-token", headers=other).json() == {"connected": False, "login": None}
 
+        # Lumi: suggest a polish for the project description using Nova Lite (faked).
+        import lumi
+
+        class FakeBedrock:
+            def __init__(self, reply):
+                self.reply = reply
+                self.calls = []
+            def converse(self, **request):
+                self.calls.append(request)
+                return {"output": {"message": {"content": [{"text": self.reply}]}}}
+
+        monkeypatch.setenv("IMAGE_ALT_TEXT_REGION", "us-east-1")  # Lumi uses this region
+        monkeypatch.setattr(lumi, "_bedrock", lambda: FakeBedrock("A task board for small teams."))
+        polish = client.post("/api/portfolio/lumi/suggest", headers=owner, json={
+            "action": "polish", "field": "project_description",
+            "current_text": "it is a task board thingy for small teams u know",
+        })
+        assert polish.status_code == 200 and polish.json()["text"] == "A task board for small teams."
+        # Empty text: 422 with a friendly message.
+        empty = client.post("/api/portfolio/lumi/suggest", headers=owner, json={
+            "action": "polish", "field": "project_description", "current_text": "   ",
+        })
+        assert empty.status_code == 422 and empty.json()["error"]["code"] == "empty_text"
+        # Three headlines come as options.
+        monkeypatch.setattr(lumi, "_bedrock", lambda: FakeBedrock("Backend engineer building reliable APIs\nAPIs, queues, databases — shipped\nFull-stack developer with a backend heart"))
+        heads = client.post("/api/portfolio/lumi/suggest", headers=owner, json={"action": "headlines", "field": "title"})
+        assert heads.status_code == 200 and len(heads.json()["options"]) == 3
+
 
 def test_personal_draft_autosave_does_not_modify_published_snapshot(database, monkeypatch):
     from fastapi.testclient import TestClient

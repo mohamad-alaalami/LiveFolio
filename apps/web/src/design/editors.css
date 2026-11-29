@@ -397,3 +397,54 @@
 .lf-github-dialog p { color: var(--lf-text-2); font-size: var(--lf-t-14); }
 .lf-github-dialog a { color: var(--lf-text); font-weight: 650; }
 .lf-github-dialog footer { display: flex; justify-content: flex-end; gap: var(--lf-s-2); }
+
+/* Lumi: the writing helper that sits beside the focused field. */
+.lumi-wrap { position: relative; }
+.lumi-trigger {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 1px solid var(--lf-line); border-radius: 50%;
+  background: var(--lf-paper); color: var(--lf-text-2);
+  font-size: 13px; cursor: pointer;
+  opacity: 0; transition: opacity 180ms var(--lf-ease), background 180ms, color 180ms;
+}
+.lumi-trigger:hover, .lumi-trigger:focus-visible,
+.lumi-wrap:hover .lumi-trigger, .lumi-wrap:focus-within .lumi-trigger { opacity: 1; }
+.lumi-trigger:hover, .lumi-trigger[aria-expanded="true"] { background: var(--lf-signal); color: var(--lf-ink); border-color: var(--lf-ink); }
+.lumi-trigger:focus-visible { outline: 3px solid var(--lf-focus-halo); outline-offset: 2px; }
+
+.lumi-popover {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 10;
+  width: min(360px, calc(100vw - 32px));
+  padding: var(--lf-s-4); display: grid; gap: var(--lf-s-3);
+  background: var(--lf-paper); color: var(--lf-text);
+  border: 1px solid var(--lf-line); border-radius: var(--lf-r-card);
+  box-shadow: var(--lf-shadow-pop);
+}
+.lumi-popover header { display: flex; align-items: center; gap: 6px; color: var(--lf-text-2); font-size: var(--lf-t-13); }
+.lumi-popover header strong { color: var(--lf-text); }
+.lumi-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.lumi-status { color: var(--lf-text-2); font-size: var(--lf-t-13); }
+.lumi-error { color: var(--lf-danger); font-size: var(--lf-t-13); }
+.lumi-draft { width: 100%; min-height: 80px; font-size: var(--lf-t-14); }
+.lumi-options { display: grid; gap: 4px; }
+.lumi-option { display: flex; gap: 8px; padding: 6px 8px; border: 1px solid var(--lf-line); border-radius: 8px; cursor: pointer; font-size: var(--lf-t-14); }
+.lumi-option--on { border-color: var(--lf-ink); background: var(--lf-signal-soft); }
+.lumi-popover footer { display: flex; justify-content: flex-end; gap: 6px; }
+
+.lumi-greeting {
+  border: 1px solid var(--lf-line); border-radius: var(--lf-r-panel); padding: 0;
+  max-width: 440px; width: calc(100vw - 32px);
+  background: var(--lf-paper); color: var(--lf-text);
+}
+.lumi-greeting::backdrop { background: rgb(20 10 30 / .45); }
+.lumi-greeting > div { display: grid; gap: var(--lf-s-4); padding: var(--lf-s-5); text-align: center; }
+.lumi-greeting-avatar {
+  justify-self: center; display: grid; place-items: center;
+  width: 56px; height: 56px; border-radius: 50%;
+  background: var(--lf-signal); color: var(--lf-ink);
+  font-size: 28px; font-weight: 700;
+}
+.lumi-greeting h2 { margin: 0; font-size: var(--lf-t-24); font-weight: 750; }
+.lumi-greeting p { margin: 0; color: var(--lf-text-2); }
+.lumi-greeting footer { display: flex; justify-content: center; gap: var(--lf-s-3); margin-top: var(--lf-s-2); }

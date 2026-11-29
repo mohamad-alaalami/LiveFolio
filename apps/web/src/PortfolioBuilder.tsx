@@ -18,6 +18,7 @@ import { portfolioGuide } from './studio/guide';
 import { StudioGuide } from './studio/StudioGuide';
 import { PreviewCanvas, contentRevision } from './studio/PreviewCanvas';
 import { PersonalSection } from './studio/PersonalSection';
+import { LumiGreeting } from './Lumi';
 
 const editablePersonalFields = Object.values(personalFields).flat();
 const minEditorWidth = 260;
@@ -195,6 +196,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
 
   return (
     <div className="lf-studio" data-view={view} data-section={section}>
+      <LumiGreeting accessToken={accessToken} />
       {headerSlot ? createPortal(studioChrome, headerSlot) : <header className="lf-studio-bar">{studioChrome}</header>}
 
       <div className="lf-view-switch lf-segmented" role="group" aria-label="Studio view">
@@ -228,7 +230,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
           {section !== 'Template' && <StudioGuide guide={guide} ready={personal.status === 'ready' && Boolean(records && projects)} onNavigate={navigate} />}
           <div className="lf-inspector-body" key={section}>
             {personalSection ? (
-              <PersonalSection section={personalSection} personal={personal} autosave={autosave} portrait={portrait} />
+              <PersonalSection section={personalSection} personal={personal} autosave={autosave} portrait={portrait} accessToken={accessToken} />
             ) : recordSection ? (
               records ? null : recordsError
                 ? <ErrorState message={recordsError} onRetry={retry} />
@@ -246,7 +248,7 @@ export function PortfolioBuilder({ subdomain, accessToken }: { subdomain: string
           </div>}
           {records && Object.values(recordLabels).map((key) => (
             <div key={key} className="lf-inspector-body lf-inspector-persistent" hidden={recordSection !== key}>
-              <RecordEditor section={key} saved={records[key]} save={saveRecords} onPreview={previewRecords} />
+              <RecordEditor section={key} saved={records[key]} save={saveRecords} onPreview={previewRecords} accessToken={accessToken} />
             </div>
           ))}
         </section>

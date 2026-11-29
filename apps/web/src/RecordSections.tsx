@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useDraftAutosave } from './useDraftAutosave';
+import { LumiHelper, type LumiField } from './Lumi';
 import { Icon } from './ui/Icon';
 import { SyncStatus } from './ui/SyncStatus';
 
@@ -55,9 +56,10 @@ function monthLabel(value?: string | null) {
   return new Date(Date.UTC(year, month - 1)).toLocaleDateString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-export function RecordEditor({ section, saved, save, onPreview }: {
+export function RecordEditor({ section, saved, save, onPreview, accessToken }: {
   onPreview: (section: RecordSection, entries: Entry[]) => void;
   section: RecordSection; saved: Entry[]; save: (section: RecordSection, entries: Entry[]) => Promise<void>;
+  accessToken?: string;
 }) {
   const [entries, setRows] = useState(() => saved.map((entry, id) => ({ id, entry })));
   const [nextId, setNextId] = useState(saved.length);
@@ -173,7 +175,14 @@ export function RecordEditor({ section, saved, save, onPreview }: {
                       ? <p className="lf-error lf-span-2" role="alert"><Icon name="alert" />Choose a start month on or before the end month.</p>
                       : <p id={`${field}-end`} className="lf-hint lf-span-2">Leave the end month empty if this is ongoing.</p>}
                     <label className="lf-field lf-span-2"><span className="lf-label">Description</span>
-                      <textarea className="lf-textarea" rows={3} maxLength={1000} value={entry.description ?? ''} onChange={event => change('description', event.target.value)} />
+                      {(() => {
+                        const lumiField: LumiField | null = section === 'experience' ? 'experience_description'
+                          : section === 'education' ? 'education_description' : null;
+                        const control = <textarea className="lf-textarea" rows={3} maxLength={1000} value={entry.description ?? ''} onChange={event => change('description', event.target.value)} />;
+                        if (!lumiField || !accessToken) return control;
+                        return <LumiHelper field={lumiField} value={entry.description ?? ''} accessToken={accessToken}
+                          onInsert={text => change('description', text)}>{control}</LumiHelper>;
+                      })()}
                     </label>
                   </div>
                 </fieldset>

@@ -3,6 +3,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from './ui/Icon';
 import { portraitError } from './personalFields.js';
 import { GithubConnectButton, useGithubToken } from './GithubConnect';
+import { LumiHelper } from './Lumi';
 
 export type Project = {
   id: string;
@@ -135,6 +136,8 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
 }) {
   const [selected, setSelected] = useState<Project | 'new'>();
   const [kind, setKind] = useState<Project['kind']>('regular');
+  const [descriptionDraft, setDescriptionDraft] = useState('');
+  const [repositoryDraft, setRepositoryDraft] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -151,6 +154,8 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
     setMessage('');
     setConfirmRemove(false);
     setKind(next === 'new' ? 'regular' : next.kind);
+    setDescriptionDraft(next === 'new' ? '' : (next.description ?? ''));
+    setRepositoryDraft(next === 'new' ? '' : (next.repositoryUrl ?? ''));
     setDraftEnvironment([]);
     setPendingVideo(undefined);
     setDraftSettingsPending(next === 'new');
@@ -318,8 +323,13 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
         <label className="lf-field"><span className="lf-label">Project name</span>
           <input className="lf-input" name="name" required maxLength={120} defaultValue={project?.name} placeholder="What is it called…" autoComplete="off" /></label>
         <label className="lf-field"><span className="lf-label">Description</span>
-          <textarea className="lf-textarea" name="description" rows={4} maxLength={2000} defaultValue={project?.description}
-            placeholder="What does it do, and what was your part in it…" autoComplete="off" /></label>
+          <LumiHelper field="project_description" value={descriptionDraft} accessToken={accessToken}
+            context={{ projectId: project?.id, hasRepository: Boolean(repositoryDraft.trim()) }}
+            onInsert={text => setDescriptionDraft(text)}>
+            <textarea className="lf-textarea" name="description" rows={4} maxLength={2000}
+              value={descriptionDraft} onChange={event => setDescriptionDraft(event.target.value)}
+              placeholder="What does it do, and what was your part in it…" autoComplete="off" />
+          </LumiHelper></label>
         <div className="lf-field">
           <label className="lf-label" htmlFor={typeId}>Project type</label>
           <select id={typeId} className="lf-select" value={kind} aria-describedby={`${typeId}-hint`}
@@ -336,7 +346,8 @@ export function ProjectsEditor({ projects, change, changeVideo, patchProject, im
             <input className="lf-input" name="repository" required={kind === 'live'} autoComplete="off" spellCheck={false}
               pattern={String.raw`\s*((https?://)?(www\.)?github\.com/)?[A-Za-z0-9\-]+/[\w.\-]+/?\s*`}
               title="Enter it as username/repository, like ada/orbit."
-              placeholder="username/repository" defaultValue={githubPath(project?.repositoryUrl)} /></span></label>
+              placeholder="username/repository" value={githubPath(repositoryDraft)}
+              onChange={event => setRepositoryDraft(githubUrl(event.target.value) ?? '')} /></span></label>
         {kind === 'live' && (!project || draftSettingsPending) && <section className="lf-project-draft-settings" aria-label="Environment variables">
           <h3>Environment variables</h3>
           <p className="lf-hint">Add values such as DATABASE_URL, API_KEY, or NODE_ENV. All values are stored in AWS Secrets Manager when you save the project.</p>

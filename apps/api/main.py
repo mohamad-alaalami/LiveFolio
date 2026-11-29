@@ -15,6 +15,7 @@ from personal_draft import router as personal_draft_router
 from portfolio_entry import router as portfolio_entry_router
 from image_assets import router as image_assets_router
 from github_token import router as github_token_router
+from lumi import router as lumi_router
 from project_editor import router as project_editor_router
 from project_builds import router as project_builds_router
 from project_variables import router as project_variables_router
@@ -55,6 +56,7 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
     app.include_router(publication_router)
     app.include_router(personal_draft_router)
     app.include_router(github_token_router)
+    app.include_router(lumi_router)
     app.include_router(record_sections_router)
     app.include_router(project_editor_router)
     app.include_router(project_builds_router)

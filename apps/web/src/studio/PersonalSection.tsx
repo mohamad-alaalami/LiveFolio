@@ -5,6 +5,7 @@ import type { usePersonalDraft } from '../usePersonalDraft';
 import type { useDraftAutosave } from '../useDraftAutosave';
 import { Icon, type IconName } from '../ui/Icon';
 import { SyncStatus } from '../ui/SyncStatus';
+import { LumiHelper, type LumiField } from '../Lumi';
 
 type Field = { key: string; label: string; limit: number; multiline?: boolean; type?: string; prefix?: string };
 
@@ -21,11 +22,12 @@ const placeholders: Record<string, string> = {
   linkedin: 'username',
 };
 
-export function PersonalSection({ section, personal, autosave, portrait }: {
+export function PersonalSection({ section, personal, autosave, portrait, accessToken }: {
   section: 'Profile' | 'About' | 'Links';
   personal: ReturnType<typeof usePersonalDraft>;
   autosave: ReturnType<typeof useDraftAutosave>;
   portrait: ReturnType<typeof useImageAsset>;
+  accessToken?: string;
 }) {
   const fields: Field[] = personalFields[section];
 
@@ -64,11 +66,17 @@ export function PersonalSection({ section, personal, autosave, portrait }: {
                 {value.length}/{field.limit}
               </span>}
             </div>
-            {field.multiline
-              ? <textarea {...props} className="lf-textarea" rows={8} />
-              : icon
-                ? <span className="lf-affix"><Icon name={icon} /><input {...props} className="lf-input" type={field.type ?? 'text'} /></span>
-                : <input {...props} className={field.key === 'name' ? 'lf-input lf-input--display' : 'lf-input'} type={field.type ?? 'text'} />}
+            {(() => {
+              const lumiField: LumiField | null = field.key === 'about' ? 'about' : field.key === 'title' ? 'title' : null;
+              const control = field.multiline
+                ? <textarea {...props} className="lf-textarea" rows={8} />
+                : icon
+                  ? <span className="lf-affix"><Icon name={icon} /><input {...props} className="lf-input" type={field.type ?? 'text'} /></span>
+                  : <input {...props} className={field.key === 'name' ? 'lf-input lf-input--display' : 'lf-input'} type={field.type ?? 'text'} />;
+              if (!lumiField || !accessToken) return control;
+              return <LumiHelper field={lumiField} value={value} accessToken={accessToken}
+                onInsert={text => personal.edit(field.key, text, !fieldError(field, text))}>{control}</LumiHelper>;
+            })()}
             {error && <p id={`${id}-error`} className="lf-error" role="alert"><Icon name="alert" />{error}</p>}
             {field.key === 'about' && <ul id={`${id}-prompts`} className="lf-prompts" aria-label="Writing prompts">
               <li>What kind of problems do you like solving?</li>
