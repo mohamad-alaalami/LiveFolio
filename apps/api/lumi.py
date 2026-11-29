@@ -200,7 +200,7 @@ def _github_token_for(db, portfolio_id) -> str | None:
     try:
         import boto3 as _boto3
         from botocore.exceptions import BotoCoreError as _BE, ClientError as _CE
-        value = _boto3.client("secretsmanager", region_name=_region() or os.getenv("AWS_DEFAULT_REGION") or "us-east-1").get_secret_value(SecretId=secret_name)
+        value = _boto3.client("secretsmanager", region_name=_region() or os.getenv("MONITORING_AWS_REGION") or "us-east-1").get_secret_value(SecretId=secret_name)
         return value.get("SecretString")
     except (BotoCoreError, ClientError, Exception):
         return None

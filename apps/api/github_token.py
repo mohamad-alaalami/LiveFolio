@@ -40,7 +40,7 @@ def _secret_name(portfolio_id) -> str:
 
 
 def _secrets_client():
-    return boto3.client("secretsmanager", region_name=os.getenv("AWS_DEFAULT_REGION") or "us-east-1",
+    return boto3.client("secretsmanager", region_name=os.getenv("MONITORING_AWS_REGION") or "us-east-1",
                         config=Config(connect_timeout=3, read_timeout=8, retries={"max_attempts": 2}))
 
 
