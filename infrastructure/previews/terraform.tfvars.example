@@ -10,3 +10,8 @@ platform_distribution_inventory_confirmed = false
 tags = {
   Owner = "HasanHijazi"
 }
+
+# Lambda package built by apps/preview/build_lambda.ps1 (Python 3.12):
+control_api_package_path = "../../apps/preview/.build/control-api.zip"
+# Recorder image tag printed by scripts/push-demo-video-image.ps1 (the short git commit):
+# demo_video_image_tag = "0123456789ab"

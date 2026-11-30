@@ -15,3 +15,11 @@ environment    = "dev" # dev | staging | prod
 # preview_task_log_group       = "/livefolio/dev/preview-tasks"
 # preview_sync_enabled = true   # only once migration 0006_preview_sync is in the deployed image
 # alarm_email          = "ops@example.com"
+
+# Free-plan sizing used by the course deployment (see docs/backend-deployment.md):
+# nat_instance_type        = "t4g.micro"
+# db_backup_retention_days = 1
+# Own domain for the Cognito sign-in pages (a direct subdomain of portfolio_domain):
+# auth_domain = "auth.example.com"
+# CodeBuild log group of live-project builds, read by the build-failure explainer:
+# preview_build_log_group = "/livefolio/dev/preview-builds"
