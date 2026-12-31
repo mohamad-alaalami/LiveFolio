@@ -1,14 +1,13 @@
 """Durable backend/preview reconciliation. Work is leased and retried safely."""
 import asyncio
 import logging
-import os
 import re
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-import psycopg
 from fastapi import HTTPException
 
 from admin import preview_request
+from database import connect_database
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -83,7 +82,7 @@ def process_project(db, project_id):
 
 def run_once():
     token = uuid4()
-    with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as db:
+    with connect_database() as db:
         with db.transaction():
             rows = db.execute("""
                 WITH selected AS (

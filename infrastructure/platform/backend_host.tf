@@ -38,6 +38,7 @@ locals {
       COGNITO_CLIENT_ID             = aws_cognito_user_pool_client.web.id
       COGNITO_ADMIN_GROUP           = aws_cognito_user_group.admin.name
       COGNITO_ADMIN_SUBJECT         = var.cognito_admin_subject
+      DATABASE_SECRET_ARN           = aws_db_instance.main.master_user_secret[0].secret_arn
       RESERVED_PORTFOLIO_SUBDOMAINS = var.reserved_portfolio_subdomains
       MONITORING_AWS_REGION         = var.aws_region
       MONITORING_EC2_INSTANCE_ID    = aws_instance.backend.id

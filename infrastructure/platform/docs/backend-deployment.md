@@ -70,6 +70,18 @@ Local development has no CDN: without `VITE_PUBLISHED_BASE` the page reads the A
 3. A timer calls `GET /health` every minute and restarts the service after three failures. A CloudWatch alarm recovers the instance if the hardware check fails.
 4. A release is a new image tag: `deploy-backend.ps1` pushes it, sets the `image-tag` parameter and restarts the service.
 
+The runtime also receives `DATABASE_SECRET_ARN` through Parameter Store. A shared
+connection factory uses the startup credentials until a connection fails, then
+reads the current RDS secret and retries connection establishment once. Concurrent
+requests and workers share the refreshed credentials; a ten-second cooldown
+bounds Secrets Manager traffic during an outage. No SQL or transaction is retried.
+The host still obtains fresh credentials for migrations on every startup.
+
+`GET /health` is deliberately a liveness probe. `GET /api/ready` additionally
+checks PostgreSQL with a lightweight query and returns 503 if unavailable. Use
+readiness for end-to-end checks and alerts, not automatic container restarts
+on database outages. Both are reachable through the existing CloudFront routes.
+
 ## Configuration the backend receives
 
 From Parameter Store under `/livefolio/dev/platform/backend/env/` (not secret) except `DATABASE_URL`.
@@ -78,6 +90,7 @@ From Parameter Store under `/livefolio/dev/platform/backend/env/` (not secret) e
 | --- | --- |
 | `COGNITO_ISSUER`, `COGNITO_CLIENT_ID`, `COGNITO_ADMIN_GROUP`, `COGNITO_ADMIN_SUBJECT` | The deployed pool, client, `admins` group and exact approved administrator subject |
 | `DATABASE_URL` | Built at start-up from the generated RDS credentials |
+| `DATABASE_SECRET_ARN` | ARN of the same RDS-managed secret; used for runtime credential refresh |
 | `RESERVED_PORTFOLIO_SUBDOMAINS` | `www,api,app,admin,auth,preview` |
 | `PORTFOLIO_MEDIA_BUCKET`, `PROJECT_VIDEO_BUCKET` | The media bucket |
 | `PUBLISH_WORKER_ENABLED`, `PUBLISHED_BUCKET`, `PUBLISHED_DISTRIBUTION_ID` | `true`, the published bucket, the distribution |
@@ -154,7 +167,7 @@ The backend no longer has a public address, which removes the $3.65 it would oth
 1. Re-plan immediately before applying; compare with the approved plan; apply only the saved plan. RDS, the VPC origin and CloudFront take about 15 minutes. The host boots and waits for an image.
 2. Verify infrastructure read-only: resources exist, the NAT forwards (the backend host appears in Systems Manager), RDS is private and encrypted, no drift.
 3. `deploy-backend.ps1`: build, push, point the host at the image. It migrates the database and starts the container.
-4. Smoke tests: `/health` on the host through Session Manager, then through CloudFront (this proves the VPC origin), `/api/session` without a token returns 401 JSON.
+4. Smoke tests: `/health` on the host through Session Manager, then through CloudFront (this proves the VPC origin); `/api/ready` returns 200 (database connectivity), and `/api/session` without a token returns 401 JSON.
 5. `deploy-frontend.ps1`, then a **real publish** with a test account: portfolio with one live project, watch progress, open `/p/<name>` (static `site.json` and media from CloudFront), publish again unchanged (no rebuild), rollback, unpublish, then launch a project through Hijazi's service.
 6. Test sign-in with the CloudFront callback; give the distribution ARN to the preview workstream's protected inventory; set `alarm_email`.
 

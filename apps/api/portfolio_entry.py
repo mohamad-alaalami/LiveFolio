@@ -9,6 +9,7 @@ from psycopg import Connection, errors
 from psycopg.types.json import Jsonb
 
 from authorization import Identity, authenticated_identity
+from database import connect_database
 
 router = APIRouter(prefix="/api/portfolio")
 
@@ -29,13 +30,8 @@ class CreatePortfolio(BaseModel):
 
 
 def portfolio_db():
-    # Platform deployment injects DATABASE_URL for private RDS PostgreSQL.
-    # Local development uses the same migrations and queries against local PostgreSQL.
-    url = os.getenv("DATABASE_URL")
-    if not url:
-        raise HTTPException(503)
     try:
-        with psycopg.connect(url, connect_timeout=5) as connection:
+        with connect_database() as connection:
             yield connection
     except psycopg.OperationalError:
         raise HTTPException(503) from None
