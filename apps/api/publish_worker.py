@@ -5,17 +5,14 @@ leased, so a restart or a second backend process never loses or duplicates work.
 """
 import asyncio
 import logging
-import os
-
-import psycopg
-
+from database import connect_database
 import publish_pipeline
 
 logger = logging.getLogger("uvicorn.error")
 
 
 def tick():
-    with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as db:
+    with connect_database() as db:
         return publish_pipeline.run_once(db)
 
 

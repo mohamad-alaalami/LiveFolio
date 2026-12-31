@@ -4,11 +4,13 @@ from contextlib import asynccontextmanager, suppress
 
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Response
+import psycopg
+from fastapi import Depends, FastAPI, HTTPException, Response
 
 from admin import router as admin_router
 from api_errors import install_error_handlers
 from authorization import CognitoTokenVerifier, Identity, authenticated_identity
+from database import connect_database
 import monitoring  # Registers CloudWatch endpoints on the admin router.
 import preview_diagnostics  # Admin-only preview build status and redacted project logs.
 from personal_draft import router as personal_draft_router
@@ -73,6 +75,16 @@ def create_app(token_verifier: CognitoTokenVerifier | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/api/ready")
+    def ready(response: Response) -> dict[str, str]:
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            with connect_database() as db:
+                db.execute("SELECT 1")
+        except psycopg.Error:
+            raise HTTPException(503, headers={"Cache-Control": "no-store"}) from None
         return {"status": "ok"}
 
     @app.get("/api/session")
